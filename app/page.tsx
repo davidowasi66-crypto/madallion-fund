@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
@@ -307,6 +308,21 @@ export default function Home() {
 
           <div className="relative mx-auto w-full max-w-[520px]">
             <div className="absolute -inset-5 rounded-[2.4rem] bg-[#b9f47f]/25 blur-2xl" aria-hidden="true" />
+            <div className="relative overflow-hidden rounded-[2.5rem] border border-white/70 shadow-[0_30px_90px_rgba(21,77,52,.18)]">
+              <div className="relative aspect-[4/5] w-full overflow-hidden">
+                <Image
+                  src="/images/hero-investor.jpg"
+                  alt="An investor reviewing plan terms on a smartphone while relaxing outdoors"
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 520px"
+                  className="object-cover object-[center_30%]"
+                  priority
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0b4537]/55 via-transparent to-transparent" aria-hidden="true" />
+              </div>
+            </div>
+
+            <div className="relative -mt-24 mx-3 sm:mx-5">
             <div className="relative overflow-hidden rounded-[2rem] border border-white/80 bg-white/85 p-5 shadow-[0_30px_90px_rgba(21,77,52,.15)] backdrop-blur sm:p-7">
               <div className="flex items-center justify-between gap-3">
                 <span className="rounded-full bg-[#eef7eb] px-3 py-1 text-[10px] font-bold uppercase tracking-[.16em] text-[#2f7a4a]">
@@ -378,6 +394,7 @@ export default function Home() {
               <p className="mt-3 text-[11px] leading-5 text-[#829088]">
                 Illustrative only. Returns are not guaranteed. Review plan terms and the risk disclosure before investing.
               </p>
+            </div>
             </div>
           </div>
         </div>
@@ -484,11 +501,27 @@ export default function Home() {
               Adjust the amount and compare plan terms. The calculator uses the current catalogue and labels every figure as illustrative.
             </p>
           </div>
-          <div className="mt-8">
-            <PlanCalculator
-              plans={plans}
-              sourceNote={liveTerms ? 'Live plan catalogue.' : 'Sample plan terms until the live catalogue loads.'}
-            />
+          <div className="mt-10 grid items-center gap-10 lg:grid-cols-[1fr_.9fr]">
+            <div className="relative mx-auto w-full max-w-[460px]">
+              <div className="absolute -inset-4 rounded-[2.2rem] bg-[#b9f47f]/20 blur-2xl" aria-hidden="true" />
+              <div className="relative overflow-hidden rounded-[2rem] border border-white/70 shadow-[0_30px_80px_rgba(21,77,52,.18)]">
+                <div className="relative aspect-[4/5] w-full overflow-hidden">
+                  <Image
+                    src="/images/invest-app-closeup.jpg"
+                    alt="Close-up of hands entering an investment amount into the Madallion fund app"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 460px"
+                    className="object-cover object-[center_45%]"
+                  />
+                </div>
+              </div>
+            </div>
+            <div>
+              <PlanCalculator
+                plans={plans}
+                sourceNote={liveTerms ? 'Live plan catalogue.' : 'Sample plan terms until the live catalogue loads.'}
+              />
+            </div>
           </div>
         </div>
       </section>
