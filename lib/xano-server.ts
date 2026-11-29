@@ -54,7 +54,7 @@ export async function getXanoServiceToken(): Promise<string> {
   const email = (process.env.XANO_CRON_EMAIL ?? process.env.XANO_ADMIN_EMAIL ?? '').trim()
   const password = process.env.XANO_CRON_PASSWORD ?? process.env.XANO_ADMIN_PASSWORD ?? ''
   if (!email || !password) {
-    throw new Error('Xano service auth is not configured. Set XANO_CRON_TOKEN or XANO_CRON_EMAIL + XANO_CRON_PASSWORD.')
+    throw new Error('Xano admin auth is not configured. Set XANO_CRON_TOKEN to an admin bearer token, or XANO_CRON_EMAIL + XANO_CRON_PASSWORD for an admin account.')
   }
 
   const payload = await request<Record<string, unknown>>('r2YmAApr', '/auth/login', undefined, {

@@ -61,6 +61,7 @@ async function sendNotices(now: number) {
   let sent = 0
   let skipped = 0
   let deduped = 0
+  let failed = 0
 
   const { investments, pages, total } = await fetchInvestments(token)
 
@@ -131,6 +132,7 @@ async function sendNotices(now: number) {
       sent += 1
       results.push({ investment_id: investmentId, user_id: userId, days, amount, status: 'sent' })
     } catch (cause) {
+      failed += 1
       if (claim === 'claimed') await releaseNotice(noticeKey)
       results.push({
         investment_id: investmentId,
@@ -148,6 +150,7 @@ async function sendNotices(now: number) {
     sent,
     skipped,
     deduped,
+    failed,
     pages,
     total,
     windowDays,
@@ -159,10 +162,14 @@ async function sendNotices(now: number) {
 
 export const POST = handleSchedule(async (metadata) => {
   const summary = await sendNotices(metadata.scheduledAt.getTime())
-  console.log(JSON.stringify({
+  const output = {
     schedule: metadata.name,
     execution_id: metadata.executionId,
     scheduled_at: metadata.scheduledAt.toISOString(),
     ...summary,
-  }))
+  }
+  console.log(JSON.stringify(output))
+  if (summary.due > 0 && summary.sent === 0 && summary.failed > 0) {
+    throw new Error('All maturity notifications failed. Check the Xano admin token and permissions.')
+  }
 })
