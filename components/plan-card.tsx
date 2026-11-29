@@ -73,6 +73,11 @@ export function PlanCard({ plan }: { plan: Plan }) {
             </dd>
           </div>
         </dl>
+        {plan.max_amount ? (
+          <p className="plan-muted mt-3 text-[10px] leading-4">
+            Positions that grow past {money(Number(plan.max_amount))} are reviewed for the next active tier automatically.
+          </p>
+        ) : null}
 
         {(() => {
           const capacityPercent = plan.capacity_percent != null

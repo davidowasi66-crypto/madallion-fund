@@ -1,5 +1,4 @@
 import { xanoRequest } from '@/lib/xano-auth'
-import { isPendingRoute } from '@/lib/pending-route'
 import { unwrapList } from '@/lib/investment-api'
 
 export type PublicProof = {
@@ -14,12 +13,6 @@ export type PublicProof = {
   share_url?: string
   is_sample: boolean
 }
-
-const PROOF_PATHS = [
-  '/api:ledger-api/public-proofs',
-  '/api:ledger-api/proofs/public',
-  '/api:ledger-api/public-shares',
-]
 
 function httpsUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -45,52 +38,44 @@ function optionalString(value: unknown): string | undefined {
   return String(value)
 }
 
-function normalizeProof(row: Record<string, any>): PublicProof | null {
-  const url = httpsUrl(row.share_url ?? row.signed_share_url ?? row.proof_url)
-  const privateProof =
-    row.is_public === false ||
-    row.permissioned === false ||
-    row.consent === false ||
-    String(row.visibility ?? '').toLowerCase() === 'private'
-  const publicProof =
-    row.is_public === true ||
-    row.permissioned === true ||
-    row.consent === true ||
-    String(row.visibility ?? '').toLowerCase() === 'public' ||
-    Boolean(url)
-  if (privateProof || !publicProof) return null
+function normalizeActivityProof(row: Record<string, any>, index: number): PublicProof | null {
+  const kind = String(row.type ?? row.kind ?? row.event_type ?? row.transaction_type ?? '').toLowerCase()
+  const isPayout = kind.includes('payout') || kind.includes('maturity')
+  const isWithdrawal = kind.includes('withdraw') || kind.includes('cashout') || kind.includes('cash out')
+  const isDeposit = kind.includes('deposit')
+  if (!isPayout && !isWithdrawal && !isDeposit) return null
 
-  const id = row.id ?? row.proof_id ?? row.share_id
-  if (id == null) return null
-  const amount = Number(row.amount ?? row.principal ?? row.value ?? 0)
+  const currency = String(row.currency ?? row.currency_code ?? 'NGN').toUpperCase()
+  if (!['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(currency)) return null
+
+  const amount = Number(row.amount ?? row.value ?? row.total_amount ?? 0)
+  if (!Number.isFinite(amount) || amount <= 0) return null
+
   return {
-    id: String(id),
-    kind: optionalString(row.kind ?? row.type ?? row.proof_type) ?? 'Payment proof',
-    amount: Number.isFinite(amount) ? Math.abs(amount) : 0,
-    currency: optionalString(row.currency) ?? 'NGN',
+    id: String(row.id ?? row.event_id ?? row.transaction_id ?? `feed-${index}`),
+    kind: isPayout ? 'Maturity payout' : isWithdrawal ? 'Withdrawal paid' : 'Deposit confirmed',
+    amount: Math.abs(amount),
+    currency: 'NGN',
     status: optionalString(row.status) ?? 'Recorded',
-    created_at: row.created_at ?? row.createdAt ?? row.posted_at,
-    member: maskName(row.display_name ?? row.member_name ?? row.name),
+    created_at: row.created_at ?? row.createdAt ?? row.timestamp ?? row.date,
+    member: maskName(row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name),
     reference: optionalString(row.reference ?? row.txn_ref ?? row.payment_reference),
-    share_url: url,
+    share_url: httpsUrl(row.share_url ?? row.signed_share_url ?? row.proof_url),
     is_sample: false,
   }
 }
 
-/** Public proof cards only render rows explicitly marked public/permissioned by the ledger. */
+/** Public proof cards use the sanitized public activity feed. */
 export async function getPublicProofs(): Promise<{ rows: PublicProof[]; available: boolean }> {
-  for (const path of PROOF_PATHS) {
-    try {
-      const payload = await xanoRequest(path, { method: 'GET' })
-      const rows = unwrapList(payload, ['proofs', 'items', 'shares', 'data'])
-        .map((row) => normalizeProof(row))
-        .filter((row): row is PublicProof => row !== null)
-      if (rows.length) return { rows, available: true }
-    } catch (cause) {
-      if (isPendingRoute(cause)) continue
-    }
+  try {
+    const payload = await xanoRequest('/api:ledger-api/activity/feed', { method: 'GET' })
+    const rows = unwrapList(payload, ['items', 'activities', 'events', 'feed', 'data'])
+      .map(normalizeActivityProof)
+      .filter((row): row is PublicProof => row !== null)
+    return { rows, available: rows.length > 0 }
+  } catch {
+    return { rows: [], available: false }
   }
-  return { rows: [], available: false }
 }
 
 const SAMPLE_ANCHOR = Date.now()

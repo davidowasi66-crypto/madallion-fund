@@ -7,6 +7,7 @@ import useSWR from 'swr'
 import { ArrowDownLeft, ArrowUpRight, Bell, Settings2 } from 'lucide-react'
 import { NotificationPreferences } from '@/components/notification-preferences'
 import { getMemberTransactions } from '@/lib/xano-ledger'
+import { getMemberNotifications, type MemberNotification } from '@/lib/notifications-api'
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { toNumeric, toTitleCase } from '@/lib/xano-client'
 import { MemberTabBar } from '@/components/member-tab-bar'
@@ -56,6 +57,11 @@ export function NotificationCenter() {
     sessionReady && authenticated ? 'notification-center-ledger-events' : null,
     getMemberTransactions,
   )
+  const { data: serverNotifications } = useSWR(
+    sessionReady && authenticated ? 'notification-center-server-notifications' : null,
+    getMemberNotifications,
+  )
+  const alerts = useMemo(() => (serverNotifications ?? []).slice(0, 8), [serverNotifications])
   const rows = useMemo(() => rowsFrom(data).slice(0, 30), [data])
   const errorMessage = error instanceof Error ? error.message : ''
   useEffect(() => {
@@ -89,7 +95,24 @@ export function NotificationCenter() {
             </div>
             <Link href="/dashboard/activity" className="text-sm font-semibold text-[#0b4537]">View activity</Link>
           </div>
-          <p className="mt-2 text-xs leading-5 text-[#708079]">These entries come from your authenticated ledger. Delivery, unread state, and product alerts will appear when the notification API is available.</p>
+          <p className="mt-2 text-xs leading-5 text-[#708079]">Account alerts from the notification service appear first, followed by your authenticated ledger activity.</p>
+
+          {alerts.length > 0 && (
+            <div className="mt-5 space-y-2" aria-live="polite">
+              {alerts.map((alert: MemberNotification) => (
+                <article key={alert.id} className="rounded-2xl border border-[#dcebdd] bg-[#f6faf5] p-3">
+                  <div className="flex items-start gap-2">
+                    <span className={`mt-1 size-2 shrink-0 rounded-full ${alert.read ? 'bg-[#b7cbbd]' : 'bg-[#4f9b4a]'}`} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#173c30]">{alert.title}</p>
+                      {alert.message && <p className="mt-1 text-xs leading-5 text-[#60716b]">{alert.message}</p>}
+                      <p className="mt-1 text-[11px] text-[#829088]">{eventDate(alert.created_at)}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
 
           <div className="mt-5 divide-y divide-[#e7eee8]" aria-live="polite">
             {!sessionReady || isLoading ? (

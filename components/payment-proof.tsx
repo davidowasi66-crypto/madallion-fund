@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import { Share2 } from 'lucide-react'
-import { dateLabel, makeQrDataUrl, money, renderPng, shareImage, stableShareId, xml } from '@/lib/shareable-image'
+import { useEffect, useMemo, useState } from 'react'
+import useSWR from 'swr'
+import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2, X } from 'lucide-react'
+import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
+import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 
 type Row = Record<string, any>
 
@@ -24,6 +26,7 @@ function proofSvg({
   qrDataUrl,
   accentA,
   accentB,
+  title = 'Payment Proof',
 }: {
   typeLabel: string
   headline: string
@@ -38,9 +41,10 @@ function proofSvg({
   qrDataUrl: string
   accentA: string
   accentB: string
+  title?: string
 }) {
   const nameSize = holder.length > 28 ? 34 : holder.length > 20 ? 40 : 48
-  const urlSize = displayUrl.length > 34 ? 24 : 28
+  const urlSize = displayUrl.length > 50 ? 18 : displayUrl.length > 40 ? 21 : displayUrl.length > 30 ? 24 : 28
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
@@ -78,7 +82,7 @@ function proofSvg({
 
     <path d="M88 116h84" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"/>
     <text x="88" y="176" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="5">MADALLION FUND</text>
-    <text x="88" y="238" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">Payment Proof</text>
+    <text x="88" y="238" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">${xml(title)}</text>
     <text x="88" y="278" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="2">${xml(typeLabel)}</text>
 
     <g transform="translate(914 132)">
@@ -128,53 +132,114 @@ function proofSvg({
 }
 
 export function PaymentProof({ transaction, memberName = '' }: { transaction: Row; memberName?: string }) {
+  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const status = String(transaction.status ?? 'recorded')
-  const confirmed = /paid|completed|success|settled|credited|approved/i.test(status)
-  if (!confirmed) return <span className="text-[10px] text-[#829088]">Proof after confirmation</span>
-
+  const [copied, setCopied] = useState(false)
+  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [qrDataUrl, setQrDataUrl] = useState('')
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareMessage, setShareMessage] = useState('')
+  const [shareError, setShareError] = useState('')
   const kind = String(transaction.type ?? transaction.kind ?? transaction.description ?? '').toLowerCase()
-  const rawAmount = Number(transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
-  const withdrawal = /withdraw|cash.?out|payout|disburs/.test(kind) || rawAmount < 0
+  const rawTransactionAmount = Number(transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
+  const withdrawal = /withdraw|cash.?out|payout|disbur/.test(kind) || rawTransactionAmount < 0
+  const withdrawalId = withdrawal ? transaction.withdrawal_id ?? transaction.withdrawalId ?? transaction.id : null
+  const { data: certificate, isLoading: certificateLoading, mutate: mutateCertificate } = useSWR(
+    open && withdrawalId != null ? ['withdrawal-certificate', withdrawalId] : null,
+    () => getWithdrawalCertificate(withdrawalId!),
+  )
+  const signedUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
+  const status = String(certificate?.status ?? transaction.status ?? 'recorded')
+  const confirmed = Boolean(certificate) || /paid|completed|success|settled|credited|approved|verified/i.test(status)
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
   const headline = withdrawal ? 'Payout confirmed' : 'Deposit confirmed'
-  const currency = String(transaction.currency ?? 'NGN')
+  const currency = String(certificate?.currency ?? transaction.currency ?? 'NGN')
+  const rawAmount = Number(certificate?.amount ?? transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
   const amount = money(Math.abs(rawAmount), currency)
-  const date = dateLabel(transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date, 'Today')
-  const reference = String(transaction.reference ?? transaction.txn_ref ?? transaction.id ?? 'Ledger entry').slice(0, 34)
-  const holder = memberName.trim() || 'Madallion member'
-  const proofId = stableShareId(withdrawal ? 'MDF-P' : 'MDF-D', [transaction.id ?? reference, date, kind])
+  const date = dateLabel(
+    certificate?.settled_at ?? certificate?.created_at ?? transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date,
+    'Today',
+  )
+  const reference = String(
+    certificate?.reference ?? certificate?.payout_reference ?? transaction.reference ?? transaction.txn_ref ?? transaction.id ?? 'Ledger entry',
+  ).slice(0, 34)
+  const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
+  const proofId = certificate?.certificate_id ?? stableShareId(withdrawal ? 'MDF-P' : 'MDF-D', [transaction.id ?? reference, date, kind])
+  const verifyUrl = signedUrl || `${origin}/proof?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`
+  const plansUrl = `${origin}/plans?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`
+  const displayHost = origin.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  const certificateDisplayUrl = (() => {
+    if (!signedUrl) return `${displayHost}/proof`
+    try { return new URL(signedUrl).host } catch { return displayHost }
+  })()
+  const caption = `${headline} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') setOrigin(window.location.origin)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    makeQrDataUrl(verifyUrl)
+      .then((value) => { if (active) setQrDataUrl(value) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [open, verifyUrl])
+
+  const svg = useMemo(
+    () => proofSvg({
+      typeLabel,
+      headline,
+      holder,
+      amount,
+      status: titleCase(status),
+      date,
+      reference,
+      proofId,
+      displayUrl: certificateDisplayUrl,
+      plansUrl: `${displayHost}/plans`,
+      qrDataUrl,
+      accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
+      accentB: withdrawal ? '#f5b84b' : '#8fe35c',
+      title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
+    }),
+    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal],
+  )
+  const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
+
+  if (!confirmed) return <span className="text-[10px] text-[#829088]">Proof after confirmation</span>
+
+  async function createFile() {
+    const qr = qrDataUrl || await makeQrDataUrl(verifyUrl)
+    const exportSvg = proofSvg({
+      typeLabel,
+      headline,
+      holder,
+      amount,
+      status: titleCase(status),
+      date,
+      reference,
+      proofId,
+      displayUrl: certificateDisplayUrl,
+      plansUrl: `${displayHost}/plans`,
+      qrDataUrl: qr,
+      accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
+      accentB: withdrawal ? '#f5b84b' : '#8fe35c',
+      title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
+    })
+    const blob = await renderPng(exportSvg, 1080, 1350)
+    return new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-proof-${proofId}.png`, { type: 'image/png' })
+  }
 
   async function share() {
     setBusy(true)
     setMessage('')
     try {
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://madallion-fund.vercel.app'
-      const verifyUrl = `${origin}/proof?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`
-      const plansUrl = `${origin}/plans`
-      const displayHost = origin.replace(/^https?:\/\//, '').replace(/\/$/, '')
-      const qrDataUrl = await makeQrDataUrl(verifyUrl)
-      const svg = proofSvg({
-        typeLabel,
-        headline,
-        holder,
-        amount,
-        status: titleCase(status),
-        date,
-        reference,
-        proofId,
-        displayUrl: `${displayHost}/proof`,
-        plansUrl: `${displayHost}/plans`,
-        qrDataUrl,
-        accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
-        accentB: withdrawal ? '#f5b84b' : '#8fe35c',
-      })
-      const blob = await renderPng(svg, 1080, 1350)
-      const file = new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-proof-${proofId}.png`, { type: 'image/png' })
-      const caption = `${headline} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
-      const result = await shareImage(file, 'Madallion payment proof', caption)
-      setMessage(result === 'shared' ? 'Proof shared.' : 'Proof downloaded. Share the image anywhere.')
+      const file = await createFile()
+      const result = await shareImage(file, withdrawal ? 'Madallion withdrawal certificate' : 'Madallion payment proof', caption)
+      setMessage(result === 'shared' ? 'Certificate shared.' : 'Certificate downloaded. Share the image anywhere.')
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return
       setMessage(cause instanceof Error ? cause.message : 'Unable to share this proof.')
@@ -183,17 +248,155 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     }
   }
 
+  async function download() {
+    setBusy(true)
+    setMessage('')
+    try {
+      saveFile(await createFile())
+      setMessage('Certificate image downloaded.')
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to download this proof.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createShare() {
+    if (withdrawalId == null) return
+    setShareBusy(true)
+    setShareMessage('')
+    setShareError('')
+    try {
+      const result = await createWithdrawalCertificateShare(withdrawalId, { duration_days: 30 })
+      if (!result) {
+        setShareError('Xano did not generate a withdrawal certificate share.')
+        return
+      }
+      await mutateCertificate(result, { revalidate: false })
+      setShareMessage(result.signed_share_url ? 'Signed certificate link created.' : 'Withdrawal certificate generated.')
+    } catch (cause) {
+      setShareError(cause instanceof Error ? cause.message : 'Unable to create the certificate share.')
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(caption)
+      setCopied(true)
+      setMessage('Caption copied. Paste it with your certificate image.')
+      window.setTimeout(() => setCopied(false), 2200)
+    } catch {
+      setMessage('Copy is unavailable in this browser — select the caption text manually.')
+    }
+  }
+
   return (
-    <span className="inline-flex flex-col items-end gap-1">
+    <>
       <button
         type="button"
-        onClick={() => void share()}
-        disabled={busy}
-        className="inline-flex items-center gap-1 rounded-lg border border-[#dfe8e2] bg-white px-2 py-1 text-[10px] font-semibold text-[#0b4537] disabled:opacity-50 lg:border-white/15 lg:bg-transparent lg:text-[#b9f47f]"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 rounded-lg border border-[#dfe8e2] bg-white px-2 py-1 text-[10px] font-semibold text-[#0b4537] lg:border-white/15 lg:bg-transparent lg:text-[#b9f47f]"
       >
-        <Share2 size={10} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share proof'}
+        <Share2 size={10} aria-hidden="true" /> {withdrawal ? 'Share certificate' : 'Share proof'}
       </button>
-      {message && <span role="status" className="max-w-40 text-right text-[9px] leading-3 text-[#829088]">{message}</span>}
-    </span>
+
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`payment-proof-${proofId}`}
+            className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#C7A566]/35 bg-[#06130F] p-4 shadow-2xl sm:p-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">{withdrawal ? 'Withdrawal certificate' : 'Payment certificate'}</p>
+                <h2 id={`payment-proof-${proofId}`} className="mt-1 text-xl font-semibold text-[#F3F6F2]">{withdrawal ? 'Your payout milestone, ready to share' : 'Your deposit milestone, ready to share'}</h2>
+                <p className="mt-1 max-w-sm text-xs leading-5 text-[#A8C7B8]">
+                  Generated from your ledger record. The QR code opens the public proof page; the caption links visitors back to Madallion plans.
+                </p>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close share certificate" className="rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-[#F3F6F2]">
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-2">
+              <a href={verifyUrl} target="_blank" rel="noopener noreferrer" aria-label="Open public proof page" className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]">
+                <img src={previewSrc} alt={`Madallion ${withdrawal ? 'withdrawal' : 'payment'} certificate for ${holder}`} className="block w-full rounded-xl" />
+                <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  Open public proof ↗
+                </span>
+              </a>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[
+                ['Amount', amount],
+                ['Status', titleCase(status)],
+                ['Date', date],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-white/10 bg-white/[.045] px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
+                  <p className="mt-1 truncate text-xs font-semibold text-[#F3F6F2]">{value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" disabled={busy} onClick={() => void share()} className="soft-3d-button inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:cursor-wait disabled:opacity-50">
+                <Share2 size={14} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share image'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-50">
+                <Download size={14} aria-hidden="true" /> Download
+              </button>
+              <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
+                <MessageCircle size={14} aria-hidden="true" /> WhatsApp
+              </a>
+              <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
+                {copied ? <CheckCircle2 size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? 'Caption copied' : 'Copy caption'}
+              </button>
+              <a href={safeHttpsUrl(verifyUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
+                <Link2 size={14} aria-hidden="true" /> {withdrawal ? 'Public certificate' : 'Public proof'}
+              </a>
+              <a href={plansUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#C7A566] underline underline-offset-4">
+                Explore plans ↗
+              </a>
+            </div>
+            <p className="mt-3 text-[10px] leading-4 text-[#8eaea0]">No account access is shared. The public proof page shows only the masked payment record.</p>
+            {withdrawal && (
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/[.045] p-3">
+                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Verified withdrawal certificate</p>
+                {certificateLoading ? (
+                  <p className="mt-1 text-[11px] text-[#A8C7B8]">Checking for a signed certificate…</p>
+                ) : certificate ? (
+                  <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">
+                    {certificate.is_verified ? 'Verified by Madallion Fund.' : 'Certificate generated.'}
+                    {certificate.expires_at ? ` Link expires ${dateLabel(certificate.expires_at, 'per terms')}.` : ''}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">Generate a signed public certificate for this payout.</p>
+                )}
+                {!signedUrl && (
+                  <button
+                    type="button"
+                    disabled={shareBusy || withdrawalId == null}
+                    onClick={() => void createShare()}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#E7D3A1] disabled:opacity-50"
+                  >
+                    <Link2 size={11} aria-hidden="true" /> {shareBusy ? 'Creating…' : 'Create signed certificate'}
+                  </button>
+                )}
+                {shareMessage && <p role="status" className="mt-2 text-[10px] text-[#b9f47f]">{shareMessage}</p>}
+                {shareError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{shareError}</p>}
+              </div>
+            )}
+            {message && <p role="status" className="mt-2 text-xs text-[#E7D3A1]">{message}</p>}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

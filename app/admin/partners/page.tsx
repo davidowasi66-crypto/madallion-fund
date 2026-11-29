@@ -73,7 +73,7 @@ export default function PartnersPage() {
     try {
       const result = await saveAdminPartner({ ...form, ...(editingId ? { id: editingId } : {}) })
       if (!result) {
-        setFailure('The fn_admin_save_partner route is not available in Xano.')
+        setFailure('Xano did not save this partner.')
         return
       }
       setMessage(editingId ? 'Partner updated.' : 'Partner created.')
@@ -105,7 +105,7 @@ export default function PartnersPage() {
         status: settlement.status,
       })
       if (!result) {
-        setFailure('The fn_admin_record_partner_settlement route is not available in Xano.')
+        setFailure('Xano did not record this settlement.')
         return
       }
       setMessage('Partner settlement recorded.')

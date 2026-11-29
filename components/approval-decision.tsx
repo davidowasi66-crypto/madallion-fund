@@ -40,7 +40,7 @@ export function ApprovalDecisionForm({
       })
 
       if (!result) {
-        setError('Approvals need the fn_approval_decision route in Xano. This request was left pending.')
+        setError('Xano did not accept this approval decision. The request remains pending.')
         return
       }
       if (result.status === 'failed') {

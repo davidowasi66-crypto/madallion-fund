@@ -29,7 +29,7 @@ export default function ApprovalsPage() {
     try {
       const result = await backfillDepositLedgers(dryRun)
       if (!result) {
-        setRepairError('The fn_admin_backfill_deposit_ledgers route is not available in Xano.')
+        setRepairError('Xano did not run the deposit-ledger backfill.')
         return
       }
       setRepairResult(result)

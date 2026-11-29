@@ -38,6 +38,7 @@ export type Plan = {
   capacity?: number
   capacity_used?: number
   capacity_percent?: number
+  metadata?: Record<string, unknown>
 }
 
 export type Investment = {
@@ -66,6 +67,7 @@ export type Investment = {
   matures_at?: number | string
   withdrawal_window_ends_at?: number | string
   rollover_enabled?: boolean
+  rollover_mode?: 'both' | 'principal_only'
   auto_compound_enabled?: boolean
   auto_compound?: boolean
   next_rollover_at?: number | string
@@ -122,6 +124,19 @@ export const normalizePlan = (row: any): Plan | null => {
   const name = String(row.name ?? '').trim()
   const duration = Number(row.duration_days ?? 0)
   if (!name || duration <= 0) return null
+  const rawMetadata = typeof row.metadata === 'string'
+    ? (() => { try { return JSON.parse(row.metadata) } catch { return null } })()
+    : row.metadata
+  const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata) ? rawMetadata : {}
+  const cents = (value: unknown) => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed / 100 : undefined
+  }
+  const cap = (direct: unknown, metaValue: unknown, metaCents: unknown) => {
+    const parsed = Number(direct ?? metaValue)
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    return cents(metaCents)
+  }
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
@@ -129,8 +144,8 @@ export const normalizePlan = (row: any): Plan | null => {
     daily_rate_bps: row.daily_rate_bps == null ? undefined : Number(row.daily_rate_bps),
     roi_percent: row.roi_percent == null ? undefined : Number(row.roi_percent),
     duration_days: duration,
-    min_amount: row.min_amount ?? row.minimum_amount ?? undefined,
-    max_amount: row.max_amount ?? row.maximum_amount ?? undefined,
+    min_amount: cap(row.min_amount ?? row.minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
+    max_amount: cap(row.max_amount ?? row.maximum_amount, metadata.max_amount ?? metadata.maximum_amount, metadata.max_deposit_cents),
     principal_returned: row.principal_returned == null ? undefined : Boolean(row.principal_returned),
     status: row.status == null ? undefined : String(row.status),
     is_paused: row.is_paused == null ? undefined : Boolean(row.is_paused),
@@ -156,6 +171,7 @@ export const normalizePlan = (row: any): Plan | null => {
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),
     capacity_percent: row.capacity_percent == null ? undefined : Number(row.capacity_percent),
+    metadata,
   }
 }
 

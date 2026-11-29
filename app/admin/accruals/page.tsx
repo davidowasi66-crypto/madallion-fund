@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
@@ -61,7 +62,7 @@ export default function AccrualsPage() {
     try {
       const result = await runAccrual(1)
       if (!result) {
-        setRunError('The accrual engine route is not available in Xano.')
+        setRunError('Xano did not run the accrual engine.')
         return
       }
       setRunMessage('Accrual and maturity engine completed. Refreshing investments.')
@@ -180,6 +181,9 @@ export default function AccrualsPage() {
         Accruals come from the ledger&apos;s investment records. Each row shows the principal, interest accrued to date, projected
         yield at maturity, and the maturity date. Use the filters to review one plan at a time.
       </p>
+      <Link href="/admin/maturities" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-400/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+        <CalendarClock size={14} aria-hidden="true" /> Open maturity payouts
+      </Link>
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
         <Metric label="Total principal" value={naira(totals.principal)} detail="Across returned investments" tone="good" icon={Wallet} />
@@ -199,6 +203,10 @@ export default function AccrualsPage() {
           <p className="max-w-3xl text-xs leading-5 text-slate-400">
             Runs the daily interest accrual and matured principal return engine with idempotency protection. Run it after
             reviewing the plan totals below.
+          </p>
+          <p className="mt-2 max-w-3xl text-[11px] leading-5 text-amber-200/80">
+            Vercel Schedules runs <code className="text-slate-300">accrual-run</code> daily at 00:10 Africa/Lagos.
+            The Xano engine is idempotent, so a manual run is safe if the scheduled run needs a retry.
           </p>
           <button type="button" onClick={() => void runEngine()} disabled={running} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60">
             <Play size={16} />

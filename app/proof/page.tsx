@@ -1,7 +1,9 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { ArrowRight, FileCheck2 } from 'lucide-react'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PaymentProofGallery } from '@/components/payment-proof-gallery'
+import { PublicProofVerification } from '@/components/public-proof-verification'
 
 export default function ProofPage() {
   return (
@@ -18,6 +20,7 @@ export default function ProofPage() {
         <section className="mt-10 overflow-hidden rounded-[2rem] border border-[#dfe8e2] bg-white p-4 shadow-sm sm:p-6" aria-label="Recent ledger activity">
           <ActivityTicker variant="landing" />
         </section>
+        <Suspense fallback={null}><PublicProofVerification /></Suspense>
         <PaymentProofGallery />
         <Link href="/register" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#0b4537] px-5 py-3 text-sm font-semibold text-white">
           <ArrowRight size={16} aria-hidden="true" />

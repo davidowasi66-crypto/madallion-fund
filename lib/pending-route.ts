@@ -1,8 +1,6 @@
 /**
- * The repo's "pending-xano-routes" state (see PRODUCT_FEATURE_BACKEND_STATUS in
- * lib/product-feature-contracts.ts): the member/admin contract is documented and
- * the UI is ready, but the Xano route does not exist yet. Those calls answer 404,
- * which is an expected "not connected" state rather than an application error.
+ * Treats 404s from optional Xano records and legacy routes as an unavailable
+ * state rather than a page-breaking application error.
  */
 export function isPendingRoute(cause: unknown): boolean {
   const message = cause instanceof Error ? cause.message : String(cause ?? '')

@@ -51,7 +51,8 @@ const groups: { label: string; items: { href: string; label: string; icon: Lucid
     { href: '/admin/disbursements', label: 'Disbursements', icon: Banknote },
     { href: '/admin/channels', label: 'Money Channels', icon: Network },
     { href: '/admin/partners', label: 'Partners', icon: Handshake },
-    { href: '/admin/accruals', label: 'Accruals & Maturity', icon: CalendarClock },
+    { href: '/admin/accruals', label: 'Accruals', icon: CalendarClock },
+    { href: '/admin/maturities', label: 'Maturity Payouts', icon: CalendarClock },
   ] },
   { label: 'System', items: [{ href: '/admin/settings', label: 'Settings', icon: Settings }] },
 ]

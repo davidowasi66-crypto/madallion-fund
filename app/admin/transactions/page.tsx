@@ -67,7 +67,7 @@ export default function AdminTransactionsPage() {
     } catch (cause) {
       setDetailError(
         isPendingRoute(cause)
-          ? 'The transaction detail route is not available in Xano.'
+          ? 'Xano did not return this transaction detail.'
           : cause instanceof Error ? cause.message : 'Unable to load this transaction.',
       )
     } finally {
@@ -85,7 +85,7 @@ export default function AdminTransactionsPage() {
     try {
       const result = await reverseLedgerTransaction(Number(id), reverseReason)
       if (!result) {
-        setDetailError('The transaction reversal route is not available in Xano.')
+        setDetailError('Xano did not accept this reversal.')
         return
       }
       setReverseMessage('Reversal posted. The original transaction is now void.')

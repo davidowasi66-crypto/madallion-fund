@@ -2,7 +2,7 @@ import { xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
 
 export type ApprovalKind = 'deposits' | 'withdrawals' | 'kyc'
-export type ApprovalDecision = 'approve' | 'reject'
+export type ApprovalDecision = 'approve' | 'reject' | 'pay'
 
 export const APPROVAL_REASONS = [
   { value: 'verified-proof', label: 'Proof verified against the bank credit' },
@@ -10,6 +10,7 @@ export const APPROVAL_REASONS = [
   { value: 'duplicate-request', label: 'Duplicate of an existing request' },
   { value: 'suspected-fraud', label: 'Suspected fraud or third-party account' },
   { value: 'policy-limit', label: 'Outside programme limits' },
+  { value: 'maturity-payout', label: 'Maturity payout approved' },
   { value: 'other', label: 'Other (explain in the note)' },
 ] as const
 
@@ -115,7 +116,7 @@ export async function submitApprovalDecision(input: ApprovalReviewInput): Promis
       }
     }
     return {
-      status: optionalString(body.decision) ?? (input.decision === 'approve' ? 'approved' : 'rejected'),
+      status: optionalString(body.decision) ?? (input.decision === 'approve' ? 'approved' : input.decision === 'pay' ? 'paid' : 'rejected'),
       requiresSecondApprover: optionalBoolean(body.requires_second_approver) ?? false,
       message: optionalString(body.message),
     }

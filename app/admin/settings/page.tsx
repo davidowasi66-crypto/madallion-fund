@@ -1,26 +1,17 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import useSWR from 'swr'
-import { ArrowLeftRight, BookOpen, Check, Landmark, LayoutGrid, LineChart, ListChecks, RefreshCw, Rocket, Scale, ScrollText, UserCheck } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, Landmark, LayoutGrid, LineChart, RefreshCw, Scale, ScrollText } from 'lucide-react'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
 import { ReportTable } from '@/components/admin-report-table'
-import { getLaunchSettings, updateLaunchSettings } from '@/lib/admin-settings-api'
 import { getAdminAuditLogs, reportRows } from '@/lib/admin-reports-api'
 import { syncBankTransaction } from '@/lib/admin-ops-api'
-import type { WaitlistSettings } from '@/lib/product-feature-contracts'
 
 export default function SettingsPage() {
-  const launch = useSWR<WaitlistSettings | null>('launch-settings', getLaunchSettings, { revalidateOnFocus: false })
   const audit = useSWR('admin-audit-logs', () => getAdminAuditLogs(1, 25), { revalidateOnFocus: false })
 
-  const [mode, setMode] = useState<WaitlistSettings['mode']>('open')
-  const [registrationEnabled, setRegistrationEnabled] = useState(true)
-  const [waitlistEnabled, setWaitlistEnabled] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
-  const [failure, setFailure] = useState('')
   const [bank, setBank] = useState({
     ledger_id: '1',
     reference: '',
@@ -36,37 +27,6 @@ export default function SettingsPage() {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [syncError, setSyncError] = useState('')
-
-  useEffect(() => {
-    if (!launch.data) return
-    setMode(launch.data.mode)
-    setRegistrationEnabled(launch.data.registration_enabled)
-    setWaitlistEnabled(launch.data.waitlist_enabled)
-  }, [launch.data])
-
-  async function save() {
-    setSaving(true)
-    setMessage('')
-    setFailure('')
-    try {
-      const updated = await updateLaunchSettings({
-        mode,
-        registration_enabled: registrationEnabled,
-        waitlist_enabled: waitlistEnabled,
-        expected_updated_at: launch.data?.updated_at,
-      })
-      if (!updated) {
-        setFailure('This needs the GET|PATCH /api:ledger-api/admin/launch-settings route in Xano. Nothing was saved.')
-        return
-      }
-      await launch.mutate()
-      setMessage('Launch settings saved. New signups follow this mode.')
-    } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : 'Unable to save launch settings.')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   async function syncBank(event: React.FormEvent) {
     event.preventDefault()
@@ -87,7 +47,7 @@ export default function SettingsPage() {
         ...(bank.description ? { description: bank.description } : {}),
       })
       if (!result) {
-        setSyncError('The bank sync route is not available in Xano.')
+        setSyncError('The bank sync route did not accept this transaction.')
         return
       }
       setSyncMessage('Bank transaction synced into the ledger.')
@@ -101,57 +61,19 @@ export default function SettingsPage() {
   }
 
   const auditRows = reportRows(audit.data, ['items', 'rows', 'logs', 'entries'])
-  const launchPending = launch.data === null
 
   return (
     <AdminShell eyebrow="Platform configuration" title="Settings">
       <p className="max-w-2xl text-sm leading-6 text-slate-400">
-        Registration release and the admin audit trail are live from Xano. The reporting links below cover the rest of the
-        operational controls.
+        The admin audit trail and bank sync are live from Xano. The reporting links below cover the rest of the operational controls.
       </p>
 
-      {message && <div role="status" className="mt-5 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">{message}</div>}
-      {failure && <div role="alert" className="mt-5 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{failure}</div>}
-      {launch.error && <div role="alert" className="mt-5 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">Unable to load launch settings: {launch.error.message}</div>}
-
-      <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <Metric label="Launch mode" value={launch.isLoading ? '…' : launchPending ? '—' : mode === 'invite_only' ? 'Invite only' : 'Open'} detail="Current signup policy" tone="good" icon={Rocket} />
-        <Metric label="Registration" value={launch.isLoading ? '…' : registrationEnabled ? 'Enabled' : 'Disabled'} detail="New account creation" icon={UserCheck} />
-        <Metric label="Waitlist" value={launch.isLoading ? '…' : waitlistEnabled ? 'On' : 'Off'} detail="Queue new applicants" icon={ListChecks} />
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Metric label="Audit entries" value={audit.isLoading ? '…' : String(auditRows.length)} detail="Latest 25 actions" icon={ScrollText} />
+        <Metric label="Audit status" value={audit.data === null ? 'No data' : audit.isLoading ? 'Loading' : 'Live'} detail="GET /fn_admin_audit_logs" icon={LayoutGrid} />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Registration release" action={launch.isLoading ? 'Loading' : launchPending ? 'Route pending' : 'Live Xano data'} icon={Rocket}>
-          {launchPending ? (
-            <p className="py-6 text-sm text-slate-400">
-              The launch-settings route is not available yet. Create <code className="text-emerald-300">GET|PATCH /api:ledger-api/admin/launch-settings</code> in Xano.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              <label className="block text-xs font-medium text-slate-400">
-                Mode
-                <select value={mode} onChange={(event) => setMode(event.target.value as WaitlistSettings['mode'])} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-slate-200">
-                  <option value="open">Open registration</option>
-                  <option value="invite_only">Invite only</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3">
-                <input type="checkbox" checked={registrationEnabled} onChange={(event) => setRegistrationEnabled(event.target.checked)} className="h-4 w-4 accent-emerald-400" />
-                <span className="text-sm text-slate-200">Registration enabled</span>
-              </label>
-              <label className="flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3">
-                <input type="checkbox" checked={waitlistEnabled} onChange={(event) => setWaitlistEnabled(event.target.checked)} className="h-4 w-4 accent-emerald-400" />
-                <span className="text-sm text-slate-200">Waitlist enabled</span>
-              </label>
-              <button onClick={() => void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-60">
-                <Check size={16} />{saving ? 'Saving…' : 'Save launch settings'}
-              </button>
-              {launch.data?.updated_at && <p className="text-xs text-slate-500">Last updated {new Date(launch.data.updated_at).toLocaleString('en-NG')}</p>}
-            </div>
-          )}
-        </SectionCard>
-
+      <div className="mt-6">
         <SectionCard title="Operational reports" action="Open a report" icon={LayoutGrid}>
           <div className="grid gap-3 sm:grid-cols-2">
             {([
@@ -173,15 +95,13 @@ export default function SettingsPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Admin audit log" action={audit.isLoading ? 'Loading' : audit.data ? `${auditRows.length} rows` : 'Route pending'} icon={ScrollText}>
+        <SectionCard title="Admin audit log" action={audit.isLoading ? 'Loading' : audit.data ? `${auditRows.length} rows` : 'No data'} icon={ScrollText}>
           <div className="mb-4 flex items-center justify-between gap-3">
             <p className="text-xs text-slate-400">Every approval, channel change, and money movement should appear here.</p>
             <button onClick={() => void audit.mutate()} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:border-emerald-400/50"><RefreshCw size={16} /> Refresh</button>
           </div>
           {audit.data === null ? (
-            <p className="py-6 text-sm text-slate-400">
-              The audit route is not available yet. Create <code className="text-emerald-300">fn_admin_audit_logs</code> in Xano.
-            </p>
+            <p className="py-6 text-sm text-slate-400">No audit entries were returned by the admin audit route.</p>
           ) : (
             <ReportTable rows={auditRows} empty="No audit entries returned." maxColumns={7} />
           )}

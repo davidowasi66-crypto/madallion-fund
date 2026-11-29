@@ -3,9 +3,10 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { useSWRConfig } from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { ArrowRight } from 'lucide-react'
-import { createInvestment, planDailyRate, type Investment, type Plan } from '@/lib/investment-api'
+import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, type Plan } from '@/lib/investment-api'
+import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
@@ -33,6 +34,7 @@ function createdInvestment(result: unknown, plan: Plan, amount: number): Investm
 export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant?: 'light' | 'dark' | 'gold' | 'plan' }) {
   const router = useRouter()
   const { mutate } = useSWRConfig()
+  const { data: planCatalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
@@ -94,6 +96,20 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     return ''
   }
 
+  const intendedAmount = Number(amount)
+  const suggestedPlan =
+    Number.isFinite(intendedAmount) && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && planCatalogue?.plans?.length
+      ? findPlansForAmount(planCatalogue.plans, intendedAmount, Number(plan.id))[0] ?? null
+      : null
+
+  function chooseSuggestedPlan(next: Plan) {
+    const value = Math.round(Number(amount))
+    if (!Number.isFinite(value) || value <= 0) return
+    rememberPendingPlan(next, value)
+    setOpen(false)
+    router.push(authenticated ? planDepositHref(next, value) : registerForPlanHref(next, value))
+  }
+
   function continueToDeposit(event: React.FormEvent) {
     event.preventDefault()
     const problem = amountError()
@@ -125,7 +141,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         rollover_mode: mode,
       })
       if (!result) {
-        setError('The investment route is not available yet.')
+        setError('Xano did not accept this investment.')
         return
       }
       clearPendingPlan()
@@ -189,27 +205,65 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               {minimum ? `Minimum ${money(minimum)}` : 'Minimum shown at deposit'}{maximum ? ` · Maximum ${money(maximum)}` : ''}
             </p>
 
+            {suggestedPlan && (
+              <div className="mt-3 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">A better-fit tier</p>
+                <p className="mt-1 text-xs leading-5 text-[#EAF2ED]">
+                  {money(intendedAmount)} is {intendedAmount < planMinimum(plan) ? 'below' : 'above'} {plan.name}. It fits {suggestedPlan.name} ({money(planMinimum(suggestedPlan))}
+                  {planMaximum(suggestedPlan) ? `–${money(planMaximum(suggestedPlan))}` : '+'} · {planDailyRate(suggestedPlan).toFixed(2)}% daily).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => chooseSuggestedPlan(suggestedPlan)}
+                  className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
+                >
+                  Continue with {suggestedPlan.name} <ArrowRight size={12} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {!suggestedPlan && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && (
+              <p className="mt-2 text-[11px] leading-5 text-[#E7D3A1]">No active tier fits this amount yet. Adjust the amount or contact support.</p>
+            )}
+
             <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">When you activate</p>
-              <label className="mt-2 flex items-center gap-3">
-                <input type="checkbox" checked={rollover} onChange={(e) => setRollover(e.target.checked)} className="h-4 w-4 accent-[#C7A566]" />
-                <span className="text-sm text-[#EAF2ED]">Auto-rollover at maturity</span>
-              </label>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Reinvestment preference</p>
+                  <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest earnings</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
+                    At maturity, renew this plan with your chosen balance. This is a standing preference, not a one-time action.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rollover}
+                  aria-label={`Auto-reinvest earnings is ${rollover ? 'on' : 'off'}. Turn ${rollover ? 'off' : 'on'}.`}
+                  onClick={() => setRollover((current) => !current)}
+                  className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[10px] font-bold transition ${rollover ? 'border-transparent bg-[#C7A566] text-[#171208]' : 'border-white/10 bg-white/5 text-[#EAF2ED]'}`}
+                >
+                  <span className={`relative inline-flex h-4 w-7 rounded-full transition ${rollover ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
+                    <span className={`absolute top-0.5 size-3 rounded-full bg-current transition-transform ${rollover ? 'translate-x-3' : 'translate-x-0.5'}`} />
+                  </span>
+                  {rollover ? 'On' : 'Off'}
+                </button>
+              </div>
               <label className="mt-3 block">
-                <span className="text-xs text-[#94A69D]">Rollover mode</span>
+                <span className="text-xs text-[#94A69D]">What gets reinvested</span>
                 <select value={mode} onChange={(e) => setMode(e.target.value as 'both' | 'principal_only')} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
-                  <option value="both">Principal + interest</option>
-                  <option value="principal_only">Principal only (interest to wallet)</option>
+                  <option value="both">Principal + earnings</option>
+                  <option value="principal_only">Principal only (earnings to wallet)</option>
                 </select>
               </label>
+              <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">Frequency: at maturity · Destination: same plan. You can change this later from the investment.</p>
             </div>
 
-            <button disabled={submitting} className="plan-cta mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-60">
+            <button disabled={submitting || Boolean(amountError())} className="plan-cta mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-60">
               Continue to deposit
             </button>
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || Boolean(amountError())}
               onClick={() => void investFromWallet()}
               className="plan-inset plan-muted mt-2 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-60"
             >

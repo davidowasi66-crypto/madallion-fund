@@ -212,6 +212,23 @@ export async function xanoRequestReset(email: string) {
   return xanoRequest<{ message: string }>(`${endpoints.requestReset}?email=${encodeURIComponent(email)}`, { method: "GET" })
 }
 
+export async function xanoMagicLinkLogin(magicToken: string, email?: string) {
+  const payload = await xanoRequest<any>('/api:r2YmAApr/reset/magic-link-login', {
+    method: 'POST',
+    body: JSON.stringify({ magic_token: magicToken, ...(email ? { email } : {}) }),
+  })
+  const session = normalizeAuthSession(payload)
+  saveXanoSession(session)
+  return session
+}
+
+export async function xanoUpdatePassword(password: string, confirmPassword: string) {
+  return xanoRequest<{ message?: string }>('/api:r2YmAApr/reset/update_password', {
+    method: 'POST',
+    body: JSON.stringify({ password, confirm_password: confirmPassword }),
+  }, { auth: true })
+}
+
 export async function xanoMe() { return xanoRequest<Record<string, unknown>>(endpoints.me, {}, { auth: true }) }
 export async function xanoAdminDashboard() { return xanoRequest<Record<string, unknown>>("/api:yYNRHo4K/fn_admin_dashboard", {}, { auth: true }) }
 export async function xanoAdminPending() { return xanoRequest<Record<string, unknown>>("/api:yYNRHo4K/fn_admin_pending", {}, { auth: true }) }

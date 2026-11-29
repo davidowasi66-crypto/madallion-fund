@@ -61,7 +61,10 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
       clearTimeout(timeout)
     }
 
-    const isAuthResponse = group === 'r2YmAApr' && path[0] === 'auth' && ['login', 'signup'].includes(path[1] ?? '')
+    const isAuthResponse =
+      group === 'r2YmAApr' &&
+      ((path[0] === 'auth' && ['login', 'signup', 'secure-login'].includes(path[1] ?? '')) ||
+        (path[0] === 'reset' && path[1] === 'magic-link-login'))
     const responseHeaders = new Headers(response.headers)
     for (const header of ['connection', 'content-encoding', 'content-length', 'transfer-encoding', 'set-cookie']) responseHeaders.delete(header)
 

@@ -59,6 +59,12 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
         ))}
       </dl>
 
+      {maximum > 0 && (
+        <p className="plan-muted relative mt-3 text-[10px] leading-4">
+          Positions that grow past {money(maximum)} are reviewed for the next active tier automatically.
+        </p>
+      )}
+
       <div className="plan-inset relative mt-4 rounded-2xl border p-4">
         <p className="plan-muted text-[9px] font-bold uppercase tracking-[.16em]">Illustrative at minimum</p>
         <p className="plan-accent mt-1 text-lg font-semibold">{illustrativeEarnings == null ? '—' : money(illustrativeEarnings)}</p>

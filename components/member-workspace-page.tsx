@@ -25,7 +25,7 @@ import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib
 import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
-import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary } from '@/components/investment-widgets'
+import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
@@ -33,6 +33,7 @@ import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { PaymentProof } from '@/components/payment-proof'
+import { WithdrawalProofPanel } from '@/components/withdrawal-proof-panel'
 
 type Section = 'investments' | 'wallet' | 'activity'
 type Row = Record<string, any>
@@ -448,6 +449,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </>
               )}
 
+              {mode === 'withdraw' && <WithdrawalProofPanel />}
+
               {mode === 'deposit' && (
                 <>
                   <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
@@ -670,6 +673,18 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           className="scroll-mt-24 space-y-3"
                         >
                           <MaturityProgressBar investment={investment} />
+                          <TierMigrationNotice
+                            investment={investment}
+                            onMigrated={(target) =>
+                              setRows((current) =>
+                                current.map((row) =>
+                                  row.id != null && row.id === investment.id
+                                    ? { ...row, plan: target, plan_id: target.id, plan_name: target.name }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
                           <MaturityActions investment={investment} />
                           <AutoRolloverToggle
                             investment={investment}

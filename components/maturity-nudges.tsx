@@ -53,7 +53,7 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
           </h2>
           <p className="mt-1 text-xs leading-5 text-[#708079] lg:text-[#a8c7b8]">
             {matured.length
-              ? `${matured.length} matured ${matured.length === 1 ? 'investment needs' : 'investments need'} a payout or rollover instruction.`
+              ? `${matured.length} matured ${matured.length === 1 ? 'investment needs' : 'investments need'} a payout or reinvestment instruction.`
               : `${focus ? planName(focus.investment) : 'Your investment'} matures ${focus ? formatTimestamp(focus.maturity) : 'soon'}. Reinvest or set a reminder now so the decision is not rushed.`}
           </p>
         </div>

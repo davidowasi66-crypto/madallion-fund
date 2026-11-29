@@ -34,7 +34,7 @@ export function DepositProof({ amount }: { amount: number }) {
         narration: narration.trim() || undefined,
       })
       if (!result) {
-        setError('Receipt links need the deposit proof route in Xano. Nothing was sent.')
+        setError('Xano did not accept this deposit receipt.')
         return
       }
       if (result.success === false) {

@@ -44,13 +44,6 @@ export type InvestmentSchedule = {
   rollover_mode?: string
 }
 
-/** GET /api:ledger-api/investments/{investment_id}/withdrawal-window */
-export type WithdrawalWindow = {
-  opens_at?: string
-  closes_at?: string
-  is_open: boolean
-}
-
 export type RolloverMode = 'both' | 'principal_only'
 
 export type RolloverPreference = {
@@ -61,6 +54,17 @@ export type RolloverPreference = {
 }
 
 export type MaturityResolutionAction = 'payout_all' | 'rollover_all' | 'rollover_principal'
+
+export type TierMigrationResult = {
+  success?: boolean
+  status?: string
+  message?: string
+  investment_id?: string
+  from_plan_id?: number
+  to_plan_id?: number
+  target_plan_id?: number
+  migrated_at?: string
+}
 
 export type MaturityResolution = {
   success?: boolean
@@ -232,16 +236,33 @@ export async function setAutoRollover(
   }
 }
 
-export async function getWithdrawalWindow(investmentId: string | number): Promise<WithdrawalWindow | null> {
+/** POST /api:ledger-api/investments/{investment_id}/migrate — move a position to a higher tier. */
+export async function migrateInvestmentTier(
+  investmentId: string | number,
+  targetPlanId: number,
+  reason = 'cap_growth',
+): Promise<TierMigrationResult | null> {
   try {
     const body = unwrap(
-      await xanoRequest(investmentPath(investmentId, '/withdrawal-window'), { method: 'GET' }, { auth: true }),
+      await xanoRequest(
+        investmentPath(investmentId, '/migrate'),
+        { method: 'POST', body: JSON.stringify({ target_plan_id: targetPlanId, reason }) },
+        { auth: true },
+      ),
     )
-    if (!Object.keys(body).length) return null
+    if (!Object.keys(body).length) {
+      return { success: true, status: 'recorded', investment_id: String(investmentId), target_plan_id: targetPlanId }
+    }
+    const success = optionalBoolean(body.success)
     return {
-      opens_at: optionalString(body.opens_at),
-      closes_at: optionalString(body.closes_at),
-      is_open: optionalBoolean(body.is_open) ?? false,
+      success,
+      status: optionalString(body.status) ?? (success === false ? 'failed' : 'recorded'),
+      message: optionalString(body.message),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      from_plan_id: optionalNumber(body.from_plan_id),
+      to_plan_id: optionalNumber(body.to_plan_id) ?? optionalNumber(body.target_plan_id) ?? targetPlanId,
+      target_plan_id: optionalNumber(body.target_plan_id) ?? targetPlanId,
+      migrated_at: optionalString(body.migrated_at),
     }
   } catch (cause) {
     if (isPendingRoute(cause)) return null

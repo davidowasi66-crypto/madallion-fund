@@ -64,7 +64,7 @@ export default function MoneyChannelsPage() {
         bank_account_number: draft.bank_account_number?.trim() || undefined,
       })
       if (!result) {
-        setFailure('This needs the fn_admin_save_channel route in Xano. Nothing was saved.')
+        setFailure('Xano did not save this channel.')
         return
       }
       await mutate()
@@ -84,7 +84,7 @@ export default function MoneyChannelsPage() {
     try {
       const result = await toggleMoneyChannel(channel.id, isPaused(channel) ? 'active' : 'paused')
       if (!result) {
-        setFailure('This needs the fn_admin_toggle_channel route in Xano.')
+        setFailure('Xano did not change this channel status.')
         return
       }
       await mutate()
@@ -104,7 +104,7 @@ export default function MoneyChannelsPage() {
     try {
       const result = await deleteMoneyChannel(confirmDelete.id)
       if (!result) {
-        setFailure('This needs the DELETE /fn_admin_channel/{id} route in Xano.')
+        setFailure('Xano did not delete this channel.')
         return
       }
       await mutate()
@@ -146,7 +146,7 @@ export default function MoneyChannelsPage() {
         <SectionCard title="Channel catalogue" action={isLoading ? 'Loading' : pending ? 'Xano route pending' : `${channels.length} channels`} icon={Network}>
           {pending ? (
             <p className="py-8 text-center text-sm text-slate-400">
-              Money channels need the <code className="text-emerald-300">fn_admin_list_channels</code> route in Xano. Until then the forms use the built-in channels.
+              No money channels were returned. The forms still use the built-in channels.
             </p>
           ) : (
             <div className="overflow-x-auto">

@@ -63,7 +63,7 @@ const trustItems = [
   {
     icon: Clock3,
     title: 'Maturity tracking',
-    copy: 'Follow progress, payout dates, and rollover status from your dashboard.',
+    copy: 'Follow progress, payout dates, and reinvestment status from your dashboard.',
   },
   {
     icon: LockKeyhole,
@@ -118,7 +118,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'What happens at maturity?',
-    'At maturity, the plan is settled according to its terms. Principal treatment and payout cadence are shown before you confirm. You can choose rollover settings when you subscribe.',
+    'At maturity, the plan is settled according to its terms. Principal treatment and payout cadence are shown before you confirm. You can choose auto-reinvest settings when you subscribe.',
   ],
   [
     'Are returns guaranteed?',
@@ -535,7 +535,7 @@ export default function Home() {
               {[
                 'Plan terms shown before you confirm',
                 'Ledger entries for deposits, accruals, and payouts',
-                'Maturity and rollover status in your dashboard',
+                'Maturity and auto-reinvest status in your dashboard',
                 'A saved bank destination for withdrawals',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-2.5">
@@ -594,14 +594,14 @@ export default function Home() {
             {[
               {
                 icon: TrendingUp,
-                title: 'Auto-rollover',
-                copy: 'Choose whether principal and interest renew at maturity, or return to your wallet.',
+                title: 'Auto-reinvest earnings',
+                copy: 'Choose whether principal and earnings renew at maturity, or return to your wallet.',
                 href: '/dashboard/investments',
               },
               {
                 icon: Clock3,
                 title: 'Maturity tracking',
-                copy: 'See progress, payout dates, and rollover status without guessing.',
+                copy: 'See progress, payout dates, and reinvestment status without guessing.',
                 href: '/dashboard/investments',
               },
               {

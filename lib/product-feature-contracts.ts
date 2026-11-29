@@ -152,13 +152,6 @@ export type MaturityResolutionRequest = {
   idempotency_key: string
 }
 
-export type WithdrawalWindow = {
-  opens_at: string
-  closes_at: string
-  is_open: boolean
-  source: 'server'
-}
-
 export type ProductPlanLimit = PlanSoftLimit & {
   warning_threshold?: number
   enforcement: 'soft' | 'hard'
@@ -178,18 +171,19 @@ export type InvestmentSchedule = {
 export const PRODUCT_FEATURE_API_CONTRACT = {
   referralSummary: { method: 'GET', path: '/api:ledger-api/referral/me' },
   referralCredits: { method: 'GET', path: '/api:ledger-api/referral/credits' },
-  notificationList: { method: 'GET', path: '/api:ledger-api/notifications' },
+  notificationList: { method: 'GET|POST', path: '/api:ledger-api/notifications' },
   notificationPreferences: { method: 'GET|PUT', path: '/api:ledger-api/notification-preferences' },
-  waitlistSettings: { method: 'GET|PATCH', path: '/api:ledger-api/admin/launch-settings' },
-  publicInvestmentShare: { method: 'GET|POST', path: '/api:ledger-api/public-shares' },
+  publicInvestmentShare: { method: 'POST', path: '/api:ledger-api/public-shares' },
   publicInvestmentShareRevoke: { method: 'DELETE', path: '/api:ledger-api/public-shares/{share_id}' },
   planLimitFields: {
     source: 'GET /api:ledger-api/plans',
     fields: ['featured', 'availability_status', 'soft_limits'] as const,
   },
-  investmentSchedule: { method: 'GET', path: '/api:ledger-api/investments/{investment_id}/schedule' },
   autoRolloverPreference: { method: 'GET|PATCH', path: '/api:ledger-api/investments/{investment_id}/rollover' },
-  maturityResolution: { method: 'GET|POST', path: '/api:ledger-api/investments/{investment_id}/maturity-resolution' },
+  maturityResolution: { method: 'POST', path: '/api:ledger-api/investments/{investment_id}/maturity-resolution' },
+  investmentTierMigration: { method: 'POST', path: '/api:ledger-api/investments/{investment_id}/migrate' },
+  withdrawalCertificate: { method: 'GET|POST', path: '/api:ledger-api/withdrawals/{id}/certificate' },
+  withdrawalProof: { method: 'GET|POST', path: '/api:ledger-api/withdrawal/proof' },
   feePolicy: { method: 'GET', path: '/api:ledger-api/fee-policy' },
   investmentFeeSummary: { method: 'GET', path: '/api:ledger-api/investments/{investment_id}/fees' },
   signupReferralAttribution: {
@@ -197,23 +191,28 @@ export const PRODUCT_FEATURE_API_CONTRACT = {
     field: 'referral_code',
   },
   referralCreditHistory: { method: 'GET', path: '/api:ledger-api/referral/credits' },
-  depositProof: { method: 'GET|POST', path: '/api:ledger-api/deposit/proof' },
+  depositProof: { method: 'POST', path: '/api:ledger-api/deposit/proof' },
   approvalDecision: { method: 'POST', path: '/api:yYNRHo4K/fn_approval_decision' },
 } as const
 
 export const PRODUCT_FEATURE_BACKEND_STATUS = {
   referrals: 'live',
   notifications: 'live',
+  notificationCreate: 'live',
   notificationPreferences: 'live',
-  waitlistSettings: 'pending-xano-routes',
   publicInvestmentShares: 'live',
-  cohorts: 'live-schedule-only',
+  cohorts: 'not-in-current-api',
   rollover: 'live',
   maturityResolution: 'live',
   feePolicy: 'live',
   feePosting: 'live',
   planLimits: 'read-only-when-present-in-plan-response',
+  planTierCaps: 'metadata-backed',
   referralCreditHistory: 'live',
   depositProof: 'live',
+  withdrawalProof: 'live',
   approvalDecisions: 'live',
+  investmentTierMigration: 'live',
+  withdrawalCertificateShare: 'live',
+  maturityPayoutWorkflow: 'live',
 } as const

@@ -8,18 +8,43 @@ export type AdminPlan = {
   daily_rate_bps: number
   duration_days: number
   principal_returned: boolean
+  min_amount?: number
+  max_amount?: number
   active_investments: number
   total_aum_cents: number
   description?: string
   status?: 'active' | 'paused' | 'archived' | string
   is_paused?: boolean
+  metadata?: Record<string, unknown>
 }
 
 type PlansResponse = AdminPlan[] | { items?: AdminPlan[]; plans?: AdminPlan[]; data?: AdminPlan[] }
 
+function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
+  const rawMetadata = typeof plan.metadata === 'string'
+    ? (() => { try { return JSON.parse(plan.metadata as string) } catch { return null } })()
+    : plan.metadata
+  const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata) ? rawMetadata : {}
+  const cents = (value: unknown) => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed / 100 : undefined
+  }
+  const cap = (direct: unknown, metaValue: unknown, metaCents: unknown) => {
+    const parsed = Number(direct ?? metaValue)
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    return cents(metaCents)
+  }
+  return {
+    ...plan,
+    metadata,
+    min_amount: cap(plan.min_amount ?? (plan as any).minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
+    max_amount: cap(plan.max_amount ?? (plan as any).maximum_amount, metadata.max_amount ?? metadata.maximum_amount, metadata.max_deposit_cents),
+  }
+}
+
 function unwrapPlans(payload: PlansResponse): AdminPlan[] {
-  if (Array.isArray(payload)) return payload
-  return payload.items ?? payload.plans ?? payload.data ?? []
+  if (Array.isArray(payload)) return payload.map(normalizeAdminPlan)
+  return (payload.items ?? payload.plans ?? payload.data ?? []).map(normalizeAdminPlan)
 }
 
 export async function getAdminPlans() {

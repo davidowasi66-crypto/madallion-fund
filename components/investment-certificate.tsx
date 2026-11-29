@@ -75,7 +75,7 @@ export function certificateSvg({
 }) {
   const nameSize = holder.length > 28 ? 36 : holder.length > 20 ? 44 : 54
   const planSize = plan.length > 30 ? 24 : plan.length > 20 ? 28 : 32
-  const urlSize = displayUrl.length > 34 ? 25 : 30
+  const urlSize = displayUrl.length > 50 ? 18 : displayUrl.length > 40 ? 21 : displayUrl.length > 30 ? 24 : 30
   const qr = qrDataUrl
     ? `<image href="${qrDataUrl}" x="890" y="1182" width="100" height="100" />`
     : `<rect x="890" y="1182" width="100" height="100" rx="12" fill="#b9f47f" opacity=".2" /><text x="940" y="1240" text-anchor="middle" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">SCAN</text>`

@@ -7,8 +7,9 @@ import { RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
 import { memberSafeError } from '@/lib/member-routes'
-import { getAutoRollover, setAutoRollover } from '@/lib/investment-controls-api'
+import { getAutoRollover, migrateInvestmentTier, setAutoRollover } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
@@ -137,7 +138,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         rollover_enabled: true,
         rollover_mode: 'both',
       })
-      if (!result) throw new Error('The investment route is not available yet.')
+      if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
       markCurrentInvestorReferralQualified()
       const plan = catalogue?.plans.find((item) => Number(item.id) === pendingPlan.plan_id) ?? {
@@ -207,7 +208,10 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       ) : active.length ? (
         <div className="mt-5 grid gap-4">
           {active.slice(0, 3).map((investment, index) => (
-            <MaturityProgressBar key={investment.id ?? index} investment={investment} variant="light" />
+            <div key={investment.id ?? index} className="space-y-3">
+              <MaturityProgressBar investment={investment} variant="light" />
+              <TierMigrationNotice investment={investment} onMigrated={() => void mutate()} />
+            </div>
           ))}
         </div>
       ) : pendingPlan ? (
@@ -303,7 +307,6 @@ export function MaturityProgressBar({
   const matured = !scheduled && (now >= endMs || percent >= 100)
   const planLabel = investment.plan_name ?? plan.name ?? (investment.plan_id ? `Plan #${investment.plan_id}` : 'Investment')
   const theme = planTheme(plan)
-  const rollover = investment.rollover_enabled
   const milestone = matured ? 'Maturity reached' : percent >= 75 ? 'Final quarter' : percent >= 50 ? 'Halfway' : percent >= 25 ? 'Building momentum' : 'Early stage'
   const statusText = scheduled
     ? `Starts in ${daysUntilStart} ${daysUntilStart === 1 ? 'day' : 'days'}`
@@ -392,15 +395,147 @@ export function MaturityProgressBar({
       </div>
 
       <div className="plan-rule relative mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 text-[10px] plan-muted">
-        <span className="plan-accent font-semibold">
-          {rollover == null ? 'Auto-roll preference pending' : `Auto-roll ${rollover ? 'on' : 'off'}`}
-        </span>
         <span>{milestone}</span>
         <span>Illustrative at maturity: {projected == null ? 'Pending' : money(principal + projected)}</span>
         {investment.withdrawal_window_ends_at != null && <span>Withdrawal window ends {date(investment.withdrawal_window_ends_at)}</span>}
         {investment.fee_total != null && <span>Fees {money(Number(investment.fee_total))}</span>}
       </div>
+
+      <div className="relative mt-3">
+        <AutoReinvestQuickToggle investment={investment} />
+      </div>
     </article>
+  )
+}
+
+type ReinvestMode = 'both' | 'principal_only'
+
+function investmentPlan(investment: Investment): Plan {
+  return investment.plan ?? { name: investment.plan_name ?? 'this investment', duration_days: 30 }
+}
+
+function reinvestProjection(investment: Investment, mode: ReinvestMode) {
+  const plan = investmentPlan(investment)
+  const principal = Number(investment.principal ?? 0)
+  const dailyPercent =
+    investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const termDays = Math.max(1, Number(plan.duration_days ?? 30) || 30)
+  if (!(principal > 0) || !(dailyPercent > 0) || !Number.isFinite(dailyPercent)) return null
+  const dailyRate = dailyPercent / 100
+  const value =
+    mode === 'principal_only'
+      ? principal * (1 + dailyRate * 365)
+      : principal * Math.pow(1 + dailyRate * termDays, 365 / termDays)
+  return { value, dailyPercent, termDays, principal }
+}
+
+function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) => void) {
+  const investmentId = investment.id
+  const planLabel = investment.plan_name ?? investment.plan?.name ?? 'this investment'
+  const initial = typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null
+  const [enabled, setEnabled] = useState<boolean | null>(initial)
+  const [mode, setMode] = useState<ReinvestMode>(investment.rollover_mode ?? 'both')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const { data: remote, mutate } = useSWR(
+    investmentId != null ? `rollover-${investmentId}` : null,
+    () => getAutoRollover(investmentId!),
+    { revalidateOnFocus: false },
+  )
+
+  useEffect(() => {
+    if (typeof remote?.rollover_enabled === 'boolean') setEnabled(remote.rollover_enabled)
+    if (remote?.rollover_mode === 'both' || remote?.rollover_mode === 'principal_only') setMode(remote.rollover_mode)
+  }, [remote?.rollover_enabled, remote?.rollover_mode])
+
+  async function persist(nextEnabled: boolean, nextMode: ReinvestMode) {
+    if (investmentId == null) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const saved = await setAutoRollover(investmentId, nextEnabled, nextMode)
+      if (!saved) {
+        setError('Xano did not save the auto-reinvest preference.')
+        return
+      }
+      if (saved.success === false) {
+        setError('The ledger did not accept the auto-reinvest preference.')
+        return
+      }
+      const savedValue = saved.rollover_enabled ?? nextEnabled
+      const savedMode =
+        saved.rollover_mode === 'both' || saved.rollover_mode === 'principal_only' ? saved.rollover_mode : nextMode
+      setEnabled(savedValue)
+      setMode(savedMode)
+      onChange?.(savedValue)
+      await mutate(
+        { success: true, investment_id: String(investmentId), rollover_enabled: savedValue, rollover_mode: savedMode },
+        { revalidate: false },
+      )
+      setMessage(
+        savedValue
+          ? savedMode === 'principal_only'
+            ? `Auto-reinvest is on for ${planLabel}. Principal will renew at maturity; earnings return to your wallet.`
+            : `Auto-reinvest is on for ${planLabel}. Future payouts will be reinvested into this plan at maturity.`
+          : `Auto-reinvest is off for ${planLabel}. Principal and earnings return to your wallet at maturity.`,
+      )
+    } catch (cause) {
+      setError(memberSafeError(cause, 'Unable to save the auto-reinvest preference.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return {
+    enabled,
+    mode,
+    busy,
+    message,
+    error,
+    toggle: () => persist(!(enabled ?? false), mode),
+    changeMode: (nextMode: ReinvestMode) => {
+      setMode(nextMode)
+      return persist(enabled ?? false, nextMode)
+    },
+  }
+}
+
+export function AutoReinvestQuickToggle({ investment }: { investment: Investment }) {
+  const reinvest = useAutoReinvest(investment)
+  if (investment.id == null) return null
+  const on = reinvest.enabled === true
+  return (
+    <div className="plan-inset relative flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-[10px] font-bold uppercase tracking-[.12em] plan-muted">Auto-reinvest earnings</p>
+        <p className="mt-0.5 truncate text-[11px] font-semibold">
+          {reinvest.enabled == null
+            ? 'Preference pending'
+            : on
+              ? `On · ${reinvest.mode === 'principal_only' ? 'principal renews' : 'principal + earnings'}`
+              : 'Off · paid to wallet'}
+        </p>
+      </div>
+      <div className="flex flex-col items-end gap-1">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={`Auto-reinvest earnings is ${reinvest.enabled == null ? 'not set' : on ? 'on' : 'off'}. Turn ${on ? 'off' : 'on'}.`}
+          disabled={reinvest.busy}
+          onClick={() => void reinvest.toggle()}
+          className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[10px] font-bold transition disabled:cursor-wait disabled:opacity-60 ${on ? 'plan-cta border-transparent' : 'plan-inset plan-muted'}`}
+        >
+          <span className={`relative inline-flex h-4 w-7 rounded-full transition ${on ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
+            <span className={`absolute top-0.5 size-3 rounded-full bg-current transition-transform ${on ? 'translate-x-3' : 'translate-x-0.5'}`} />
+          </span>
+          {reinvest.busy ? 'Saving…' : on ? 'On' : 'Off'}
+        </button>
+        {reinvest.error && <span role="alert" className="max-w-[10rem] text-right text-[9px] leading-3 text-rose-300">{reinvest.error}</span>}
+      </div>
+    </div>
   )
 }
 
@@ -411,98 +546,228 @@ export function AutoRolloverToggle({
   investment: Investment
   onChange?: (enabled: boolean) => void
 }) {
+  const reinvest = useAutoReinvest(investment, onChange)
+  const plan = investmentPlan(investment)
+  const projection = reinvestProjection(investment, reinvest.mode)
+  const on = reinvest.enabled === true
+
+  if (investment.id == null) return null
+
+  return (
+    <section
+      className="plan-card relative rounded-[1.6rem] border p-4 sm:p-5"
+      style={planThemeStyle(planTheme(plan))}
+      aria-labelledby={`auto-reinvest-${investment.id}`}
+    >
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
+            <RotateCw size={17} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Investment preference</p>
+            <h3 id={`auto-reinvest-${investment.id}`} className="mt-1 text-sm font-semibold">Auto-reinvest earnings</h3>
+            <p className="plan-muted mt-1 max-w-md text-xs leading-5">
+              Automatically renew this plan at maturity so your principal and earnings keep working. This stays on for future maturity cycles until you turn it off.
+            </p>
+            <p className="plan-muted mt-2 text-[11px] leading-5">
+              Currently <span className="plan-accent font-semibold">{reinvest.enabled == null ? 'pending' : on ? 'On' : 'Off'}</span>
+              {reinvest.enabled == null ? ' — waiting for the ledger.' : on ? ` · ${reinvest.mode === 'principal_only' ? 'principal renews; earnings go to your wallet' : 'principal + earnings renew into this plan'}.` : ' · nothing is reinvested; funds return to your wallet.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col items-stretch gap-2 sm:items-end">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={`Auto-reinvest earnings is ${reinvest.enabled == null ? 'not set' : on ? 'on' : 'off'}. Turn ${on ? 'off' : 'on'}.`}
+            disabled={reinvest.busy}
+            onClick={() => void reinvest.toggle()}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60 ${on ? 'plan-cta' : 'plan-inset plan-muted border'}`}
+          >
+            <span className={`relative inline-flex h-5 w-9 rounded-full transition ${on ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
+              <span className={`absolute top-0.5 size-4 rounded-full bg-current transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+            </span>
+            {reinvest.busy ? 'Saving…' : on ? 'On' : 'Off'}
+          </button>
+          <p className="plan-muted text-right text-[10px]">Future payouts · not one-time</p>
+        </div>
+      </div>
+
+      <div className="relative mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <label className="block">
+            <span className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">What gets reinvested</span>
+            <select
+              value={reinvest.mode}
+              disabled={reinvest.busy}
+              onChange={(event) => void reinvest.changeMode(event.target.value as ReinvestMode)}
+              className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[.055] px-2.5 py-2 text-xs font-semibold text-[#F3F6F2] outline-none focus:border-[#C7A566]"
+            >
+              <option value="both">Principal + earnings</option>
+              <option value="principal_only">Principal only · earnings to wallet</option>
+            </select>
+          </label>
+          <div className="plan-muted mt-3 flex items-center justify-between gap-2 text-[10px]">
+            <span>Frequency</span>
+            <span className="font-semibold">At maturity</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Destination</span>
+            <span className="font-semibold">Same plan</span>
+          </div>
+        </div>
+
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">
+            {reinvest.mode === 'principal_only' ? 'Estimated total after 12 months' : 'Estimated value after 12 months if reinvested'}
+          </p>
+          <p className="plan-accent mt-1 text-xl font-semibold tabular-nums">
+            {projection ? money(Math.round(projection.value)) : 'Rate pending'}
+          </p>
+          <p className="plan-muted mt-1 text-[10px] leading-4">
+            {projection
+              ? reinvest.mode === 'principal_only'
+                ? `Assumes ${projection.dailyPercent.toFixed(2)}% daily on ${money(projection.principal)} for 365 days; earnings go to your wallet.`
+                : `Assumes ${projection.dailyPercent.toFixed(2)}% daily, compounded at each ${projection.termDays}-day maturity for 365 days.`
+              : 'The live plan rate is needed before we can estimate a value.'}
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-3 min-h-5" aria-live="polite">
+        {reinvest.message && <p role="status" className="plan-accent text-[11px] leading-5">{reinvest.message}</p>}
+        {reinvest.error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{reinvest.error}</p>}
+      </div>
+      <p className="plan-muted relative mt-1 text-[10px] leading-4">
+        Illustrative only, before fees and tax. Rates can change, and investments carry risk. The ledger applies the saved preference when the plan matures.
+      </p>
+    </section>
+  )
+}
+
+export function TierMigrationNotice({
+  investment,
+  onMigrated,
+}: {
+  investment: Investment
+  onMigrated?: (target: Plan) => void
+}) {
   const investmentId = investment.id
-  const initial = typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null
-  const [enabled, setEnabled] = useState<boolean | null>(initial)
+  const plan = investmentPlan(investment)
+  const cap = planMaximum(plan)
+  const currentValue = investmentCurrentValue(investment)
+  const projectedValue = investmentProjectedValue(investment)
+  const crossed = cap > 0 && currentValue > cap
+  const projectedCross = cap > 0 && !crossed && projectedValue > cap
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
+  const target = cap > 0 ? nextPlanForValue(catalogue?.plans ?? [], plan, crossed ? currentValue : projectedValue) : null
+  const targetFits = target ? planFitsAmount(target, crossed ? currentValue : projectedValue) : false
+  const targetCanMigrate = Boolean(target && Number(target.id) > 0 && targetFits)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const theme = planTheme(investment.plan ?? { name: investment.plan_name ?? 'Investment', duration_days: 30 })
-  const { data: remote } = useSWR(
-    investmentId != null ? `rollover-${investmentId}` : null,
-    () => getAutoRollover(investmentId!),
-    { revalidateOnFocus: false },
-  )
+  const [autoStarted, setAutoStarted] = useState(false)
+  const [migrated, setMigrated] = useState(false)
+  const autoKey = investmentId != null && target?.id != null ? `madallion-tier-migration-${investmentId}-${target.id}` : ''
 
-  useEffect(() => {
-    if (typeof remote?.rollover_enabled === 'boolean') setEnabled(remote.rollover_enabled)
-  }, [remote?.rollover_enabled])
-
-  if (investmentId == null) return null
-
-  async function toggleRollover() {
-    const next = !(enabled ?? false)
+  async function migrate(automatic = false) {
+    if (investmentId == null || target?.id == null || Number(target.id) <= 0) return
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      const saved = await setAutoRollover(investmentId!, next)
-      if (!saved) {
-        setError('The ledger could not save the auto-roll preference. Nothing was changed.')
+      const result = await migrateInvestmentTier(investmentId, target.id)
+      if (!result) {
+        setError('Xano did not accept the tier migration. The position may not be eligible yet.')
         return
       }
-      if (saved.success === false) {
-        setError('The ledger did not accept the auto-roll preference.')
+      if (result.success === false || result.status === 'failed') {
+        setError(result.message ?? 'The ledger did not accept the tier migration.')
         return
       }
-      const savedValue = saved.rollover_enabled ?? next
-      setEnabled(savedValue)
-      onChange?.(savedValue)
-      const mode = saved.rollover_mode ?? remote?.rollover_mode
+      setMigrated(true)
       setMessage(
-        savedValue
-          ? mode === 'principal_only'
-            ? 'Auto-roll is on. Principal renews and interest returns to your wallet.'
-            : 'Auto-roll is on. Principal and interest renew at maturity.'
-          : 'Auto-roll is off. Funds return to your wallet at maturity.',
+        automatic
+          ? `Your ${plan.name} position crossed its ${money(cap)} cap. It is now queued for ${target.name}.`
+          : result.message ?? `Migration recorded. This investment now sits in ${target.name}.`,
       )
+      onMigrated?.(target)
     } catch (cause) {
-      setError(memberSafeError(cause, 'Unable to save the auto-roll preference.'))
+      setError(memberSafeError(cause, 'Unable to migrate this investment.'))
     } finally {
       setBusy(false)
     }
   }
 
+  useEffect(() => {
+    if (!crossed || !targetCanMigrate || !autoKey || autoStarted) return
+    try {
+      if (window.sessionStorage.getItem(autoKey)) return
+      window.sessionStorage.setItem(autoKey, '1')
+    } catch {}
+    setAutoStarted(true)
+    void migrate(true)
+  }, [crossed, targetCanMigrate, autoKey, autoStarted])
+
+  if (!crossed && !projectedCross) return null
+
   return (
-    <div className="plan-card relative flex flex-col gap-4 rounded-[1.6rem] border p-4 sm:flex-row sm:items-center sm:justify-between" style={planThemeStyle(theme)}>
-      <div className="relative flex items-start gap-3">
-        <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
-          <RotateCw size={17} aria-hidden="true" />
-        </span>
+    <section className="relative overflow-hidden rounded-[1.4rem] border border-[#C7A566]/35 bg-[#0B2B23] p-4 text-[#EAF2ED]" aria-live="polite">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Maturity instruction</p>
-          <p className="mt-1 text-sm font-semibold">Auto-rollover</p>
-          <p className="plan-muted mt-1 max-w-md text-xs leading-5">
-            {enabled == null
-              ? 'The ledger has not reported your rollover preference yet.'
-              : enabled
-                ? remote?.rollover_mode === 'principal_only'
-                  ? 'On — principal renews into the same plan; interest returns to your wallet.'
-                  : 'On — principal and interest renew into the same plan at maturity.'
-                : 'Off — principal and interest return to your wallet at maturity.'}
+          <p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#C7A566]">
+            {crossed ? 'Tier cap crossed' : 'Tier cap projected'}
           </p>
+          <h3 className="mt-1 text-sm font-semibold">
+            {crossed ? `Moving this position beyond ${plan.name}` : `${plan.name} may need a higher tier at maturity`}
+          </h3>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-[#A8C7B8]">
+            {crossed
+              ? `This position is now ${money(currentValue)}, above the ${money(cap)} ${plan.name} cap.`
+              : `At maturity this position is projected to reach ${money(projectedValue)}, above the ${money(cap)} ${plan.name} cap.`}
+            {target
+              ? targetFits
+                ? ` ${target.name} is the next tier that can hold it (${money(planMinimum(target))}${planMaximum(target) ? `–${money(planMaximum(target))}` : '+'}).`
+                : ` ${target.name} is the next tier, but it starts at ${money(planMinimum(target))}. A top-up is needed before migration.`
+              : ' No higher active tier can hold this value yet, so support will review it.'}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-[#C7A566]/30 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]">
+          {crossed ? migrated ? 'Migrated' : 'Auto-migrating' : 'Monitor'}
+        </span>
+      </div>
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Current value</p>
+          <p className="mt-1 text-xs font-semibold">{money(currentValue)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Tier cap</p>
+          <p className="mt-1 text-xs font-semibold">{money(cap)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Next tier</p>
+          <p className="mt-1 text-xs font-semibold">{target?.name ?? 'Support review'}</p>
         </div>
       </div>
 
-      <div className="relative flex flex-col items-stretch gap-2 sm:items-end">
+      {crossed && target && targetCanMigrate && !migrated && (
         <button
           type="button"
-          role="switch"
-          aria-checked={Boolean(enabled)}
-          aria-label={`Auto-rollover is ${enabled ? 'on' : 'off'}. Turn ${enabled ? 'off' : 'on'}.`}
           disabled={busy}
-          onClick={() => void toggleRollover()}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60 ${enabled ? 'plan-cta' : 'plan-inset plan-muted border'}`}
+          onClick={() => void migrate(false)}
+          className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208] disabled:cursor-wait disabled:opacity-60"
         >
-          <span className={`relative inline-flex h-5 w-9 rounded-full transition ${enabled ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
-            <span className={`absolute top-0.5 size-4 rounded-full bg-current transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
-          </span>
-          {busy ? 'Saving…' : enabled ? 'Auto-roll on' : 'Auto-roll off'}
+          {busy ? 'Migrating…' : error ? 'Retry migration' : `Review ${target.name} migration`}
         </button>
-        {message && <p role="status" className="text-[10px] plan-accent">{message}</p>}
-        {error && <p role="alert" className="max-w-xs text-[10px] text-rose-300">{error}</p>}
-      </div>
-    </div>
+      )}
+      {message && <p role="status" className="mt-2 text-[11px] leading-5 text-[#E7D3A1]">{message}</p>}
+      {error && <p role="alert" className="mt-2 text-[11px] leading-5 text-rose-300">{error}</p>}
+    </section>
   )
 }
 

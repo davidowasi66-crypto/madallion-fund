@@ -68,7 +68,7 @@ export default function AdminUsersPage() {
         reason: adjust.reason,
       })
       if (!result) {
-        setAdjustError('The fn_admin_adjust_balance route is not available in Xano.')
+        setAdjustError('Xano did not accept this balance adjustment.')
         return
       }
       setAdjustMessage('Balance adjustment posted.')
@@ -144,7 +144,7 @@ export default function AdminUsersPage() {
         <SectionCard title="Referral leaderboard" action={leaderboard.isLoading ? 'Loading' : leaderboard.data ? `${leaderboardRows.length} rows` : 'Route pending'} icon={ShieldCheck}>
           {leaderboard.data === null ? (
             <p className="py-6 text-sm text-slate-400">
-              The admin leaderboard route is not available yet. Create <code className="text-emerald-300">fn_referral_leaderboard</code> in the admin group.
+              No referral leaderboard data was returned yet.
             </p>
           ) : (
             <ReportTable rows={leaderboardRows} empty="No referral rows returned." maxColumns={7} />
@@ -187,7 +187,7 @@ export default function AdminUsersPage() {
             {profileError && <p role="alert" className="mt-6 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{profileError}</p>}
             {!profileLoading && !profileError && profile === null && (
               <p className="mt-6 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">
-                This needs the <code className="text-emerald-300">fn_admin_user_360</code> route in Xano.
+                No member profile data was returned by fn_admin_user_360.
               </p>
             )}
 

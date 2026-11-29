@@ -49,7 +49,7 @@ export function MaturityActions({ investment }: { investment: Investment }) {
     try {
       const result = await resolveMaturity(investmentId!, action)
       if (!result) {
-        setError('Maturity instructions need the maturity-resolution route in Xano. Nothing was changed.')
+        setError('Xano did not accept these maturity instructions.')
         return
       }
       if (result.status === 'failed') {
@@ -114,7 +114,7 @@ export function MaturityActions({ investment }: { investment: Investment }) {
         <div className="mt-3 rounded-xl bg-[#f4f8f3] px-3 py-3">
           <p className="text-xs font-semibold text-[#0b4537]">Set your maturity plan</p>
           <p className="mt-0.5 text-[11px] text-[#708079]">
-            Use the auto-rollover control above while the plan is active. When it matures, choose a payout or rollover instruction here.
+            Use the auto-reinvest control above while the plan is active. When it matures, choose a payout or rollover instruction here.
           </p>
         </div>
       )}

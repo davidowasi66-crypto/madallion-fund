@@ -80,7 +80,7 @@ export default function TreasuryPage() {
 
       {pending && (
         <p className="mt-5 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">
-          The reporting routes are not available yet. Create fn_admin_pnl, fn_admin_reconciliation, and fn_admin_trial_balance in Xano.
+          No report data was returned. Confirm the ledger has activity and the reporting routes are enabled.
         </p>
       )}
       {errors.length > 0 && (

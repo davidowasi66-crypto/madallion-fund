@@ -1,0 +1,41 @@
+'use client'
+
+import { useSearchParams } from 'next/navigation'
+import { BadgeCheck, FileCheck2 } from 'lucide-react'
+
+export function PublicProofVerification() {
+  const searchParams = useSearchParams()
+  const reference = searchParams.get('ref') ?? ''
+  const type = searchParams.get('type') ?? ''
+  const verified = searchParams.get('verified') === 'true'
+  if (!reference) return null
+
+  return (
+    <section className="mt-8 rounded-[2rem] border border-[#C7A566]/35 bg-[#0b2420] p-5 text-[#eaf2ed] shadow-sm sm:p-6" aria-label="Verified payment certificate">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#C7A566]/15 text-[#E7D3A1]">
+            <FileCheck2 size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">
+              {type === 'withdrawal' ? 'Withdrawal certificate' : 'Payment certificate'}
+            </p>
+            <h2 className="mt-1 text-xl font-semibold">
+              {type === 'withdrawal' ? 'Verified payout record' : 'Verified payment record'}
+            </h2>
+            <p className="mt-1 break-all font-mono text-xs text-[#A8C7B8]">{reference}</p>
+          </div>
+        </div>
+        {verified && (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[10px] font-semibold text-emerald-200">
+            <BadgeCheck size={13} aria-hidden="true" /> Verified
+          </span>
+        )}
+      </div>
+      <p className="mt-4 text-xs leading-5 text-[#8eaea0]">
+        This link confirms a record issued by Madallion Fund. It does not expose account access or full member details.
+      </p>
+    </section>
+  )
+}

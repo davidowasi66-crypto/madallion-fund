@@ -34,7 +34,7 @@ export function ShareLinkManager({
     try {
       const share = await createPublicShare(investmentId, days)
       if (!share) {
-        setError('Creating a signed link needs the public-shares route in Xano. Nothing was created.')
+        setError('Xano did not return a signed share link.')
         return
       }
       setLink(share.url)
@@ -66,7 +66,7 @@ export function ShareLinkManager({
     try {
       const revoked = await revokePublicShare(shareId)
       if (!revoked) {
-        setError('Revoking needs the public-shares delete route in Xano. The link is still active.')
+        setError('Xano did not revoke this link. It may still be active.')
         return
       }
       setLink('')
