@@ -24,7 +24,7 @@ export default function PlansPage() {
       : 'Showing the public catalogue until live plan terms load.'
 
   return (
-    <main className={`min-h-screen bg-[#f4f8f3] px-4 py-6 text-[#101d1a] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
+    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] px-4 py-6 text-[#eaf2ed] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
       <div className="mx-auto max-w-6xl">
         <Link href="/" className="font-bold text-[#0b4537]">
           Madallion fund

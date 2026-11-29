@@ -5,7 +5,7 @@ import { PaymentProofGallery } from '@/components/payment-proof-gallery'
 
 export default function ProofPage() {
   return (
-    <main className="min-h-screen bg-[#f4f8f3] px-5 py-8 text-[#101d1a] sm:px-8">
+    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
       <div className="mx-auto max-w-5xl">
         <Link href="/" className="font-bold text-[#0b4537]">Madallion fund</Link>
         <header className="mt-20 max-w-2xl">

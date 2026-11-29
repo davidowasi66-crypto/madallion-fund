@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { LockKeyhole } from 'lucide-react'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { PlanSubscribe } from '@/components/plan-subscribe'
+import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 
 const money = (value: number) => `₦${value.toLocaleString('en-NG')}`
 
@@ -10,24 +11,14 @@ export function PlanCard({ plan }: { plan: Plan }) {
   const paused = planIsPaused(plan)
   const unavailable = soldOut || paused
   const limits = plan.soft_limits ?? []
+  const theme = planTheme(plan)
 
   return (
     <article
-      className={`soft-3d group motion-safe-lift relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${
-        plan.featured
-          ? 'border-[#b9f47f]'
-          : 'border-[#dfe8e2]'
-      } ${soldOut ? 'opacity-50' : ''}`}
+      className={`plan-card group motion-safe-lift relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${soldOut ? 'opacity-55' : ''}`}
+      style={planThemeStyle(theme)}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-[#b9f47f] opacity-0 transition-opacity group-hover:opacity-100"
-      />
-      {plan.featured && (
-        <span className="absolute right-0 top-0 rounded-bl-2xl bg-[#b9f47f] px-4 py-2 text-[10px] font-extrabold uppercase tracking-[.14em] text-[#071a18]">
-          Featured
-        </span>
-      )}
+      <div className="plan-glow pointer-events-none absolute -right-14 -top-16 size-44 rounded-full blur-3xl" aria-hidden="true" />
       {soldOut && (
         <span
           aria-hidden="true"
@@ -39,39 +30,45 @@ export function PlanCard({ plan }: { plan: Plan }) {
 
       <div className="relative z-0">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-[#65a85c]">{plan.name}</p>
+          <p className="plan-accent text-sm font-semibold">{plan.name}</p>
           {unavailable && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#f3f5f2] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[#708079]">
+            <span className="plan-inset plan-muted inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em]">
               <LockKeyhole size={12} aria-hidden="true" /> {soldOut ? 'Closed' : 'Paused'}
             </span>
           )}
+          {plan.featured && !unavailable && (
+            <span className="plan-accent rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.14em]" style={{ borderColor: 'var(--plan-accent)' }}>
+              Featured
+            </span>
+          )}
         </div>
-        <h2 className="mt-8 text-3xl font-semibold tracking-tight text-[#0b4537]">
-          {planDailyRate(plan).toFixed(2)}% daily ROI
+
+        <h2 className="cinematic-display mt-8 text-4xl font-semibold tracking-[-.05em]">
+          {planDailyRate(plan).toFixed(2)}% <span className="plan-muted text-base font-medium tracking-normal">daily</span>
         </h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-[#708079]">
+        <p className="plan-muted mt-3 min-h-12 text-sm leading-6">
           {plan.description ?? 'A transparent plan for intentional growth.'}
         </p>
 
-        <dl className="mt-8 space-y-4 border-t border-[#dfe8e2] pt-6 text-sm">
+        <dl className="plan-rule mt-8 space-y-4 border-t pt-6 text-sm">
           <div className="flex justify-between gap-4">
-            <dt className="text-[#829088]">Duration</dt>
-            <dd className="font-semibold text-[#0b4537]">{plan.duration_days} days</dd>
+            <dt className="plan-muted">Duration</dt>
+            <dd className="font-semibold">{plan.duration_days} days</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-[#829088]">Investment range</dt>
-            <dd className="text-right font-semibold text-[#0b4537]">
+            <dt className="plan-muted">Investment range</dt>
+            <dd className="text-right font-semibold">
               {plan.min_amount ? money(Number(plan.min_amount)) : 'Minimum not specified'}
               {plan.max_amount ? ` – ${money(Number(plan.max_amount))}` : ' · no maximum specified'}
             </dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-[#829088]">Lock period</dt>
-            <dd className="font-semibold text-[#0b4537]">{plan.lock_period_days ?? plan.duration_days} days</dd>
+            <dt className="plan-muted">Lock period</dt>
+            <dd className="font-semibold">{plan.lock_period_days ?? plan.duration_days} days</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-[#829088]">Payout cadence</dt>
-            <dd className="font-semibold capitalize text-[#0b4537]">
+            <dt className="plan-muted">Payout cadence</dt>
+            <dd className="font-semibold capitalize">
               {plan.payout_cadence?.replaceAll('_', ' ') ?? 'Plan terms not provided'}
             </dd>
           </div>
@@ -85,21 +82,21 @@ export function PlanCard({ plan }: { plan: Plan }) {
               : null
           if (capacityPercent == null || !Number.isFinite(capacityPercent)) return null
           return (
-            <section className="mt-6 border-t border-[#dfe8e2] pt-5" aria-label={`${plan.name} capacity`}>
+            <section className="plan-rule mt-6 border-t pt-5" aria-label={`${plan.name} capacity`}>
               <div className="flex justify-between text-xs">
-                <span className="font-semibold text-[#0b4537]">Plan capacity</span>
-                <span className="text-[#708079]">{Math.round(capacityPercent)}% allocated</span>
+                <span className="font-semibold">Plan capacity</span>
+                <span className="plan-muted">{Math.round(capacityPercent)}% allocated</span>
               </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#eaf0eb]" role="progressbar" aria-label={`${plan.name} capacity allocated`} aria-valuenow={Math.round(capacityPercent)} aria-valuemin={0} aria-valuemax={100}>
-                <div className="h-full rounded-full bg-gradient-to-r from-[#8edc67] to-[#ff9c38]" style={{ width: `${capacityPercent}%` }} />
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label={`${plan.name} capacity allocated`} aria-valuenow={Math.round(capacityPercent)} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full rounded-full bg-[var(--plan-accent)] transition-[width]" style={{ width: `${capacityPercent}%` }} />
               </div>
             </section>
           )
         })()}
 
         {limits.length > 0 && (
-          <section className="mt-6 border-t border-[#dfe8e2] pt-5" aria-label={`${plan.name} usage limits`}>
-            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#829088]">Included limits</p>
+          <section className="plan-rule mt-6 border-t pt-5" aria-label={`${plan.name} usage limits`}>
+            <p className="plan-muted text-[10px] font-bold uppercase tracking-[.16em]">Included limits</p>
             <ul className="mt-3 flex flex-col gap-3">
               {limits.map((limit) => {
                 const usage = typeof limit.used === 'number' ? Math.max(0, limit.used) : null
@@ -107,21 +104,21 @@ export function PlanCard({ plan }: { plan: Plan }) {
                 return (
                   <li key={limit.key}>
                     <div className="flex items-center justify-between gap-3 text-xs">
-                      <span className="text-[#60716b]">{limit.label}</span>
-                      <span className="font-semibold text-[#0b4537]">
+                      <span className="plan-muted">{limit.label}</span>
+                      <span className="font-semibold">
                         {usage === null ? `${limit.limit.toLocaleString('en-NG')} ${limit.unit ?? ''}` : `${usage.toLocaleString('en-NG')} / ${limit.limit.toLocaleString('en-NG')}`}
                       </span>
                     </div>
                     {percent !== null && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eaf0eb]" role="progressbar" aria-label={`${limit.label} usage`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="h-full rounded-full bg-[#8edc67] transition-[width]" style={{ width: `${percent}%` }} />
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label={`${limit.label} usage`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="h-full rounded-full bg-[var(--plan-accent)] transition-[width]" style={{ width: `${percent}%` }} />
                       </div>
                     )}
                   </li>
                 )
               })}
             </ul>
-            <p className="mt-3 text-[11px] leading-5 text-[#829088]">Approaching a limit? <Link href="/plans#catalogue" className="font-semibold text-[#0b4537] underline underline-offset-2">Compare investment plans</Link> to find more room.</p>
+            <p className="plan-muted mt-3 text-[11px] leading-5">Approaching a limit? <Link href="/plans#catalogue" className="plan-accent font-semibold underline underline-offset-2">Compare investment plans</Link> to find more room.</p>
           </section>
         )}
 
@@ -129,12 +126,12 @@ export function PlanCard({ plan }: { plan: Plan }) {
           <button
             type="button"
             disabled
-            className="mt-8 flex min-h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] bg-[#f4f8f3] px-4 py-3 text-sm font-semibold text-[#829088]"
+            className="plan-inset plan-muted mt-8 flex min-h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold"
           >
             {soldOut ? 'Currently closed' : 'Temporarily paused'}
           </button>
         ) : (
-          <PlanSubscribe plan={plan} />
+          <PlanSubscribe plan={plan} variant="plan" />
         )}
       </div>
     </article>

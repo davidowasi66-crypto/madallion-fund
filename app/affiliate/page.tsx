@@ -7,17 +7,12 @@ import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
 import { getXanoSession, xanoMe } from '@/lib/xano-auth'
 import { getReferralCredits, getReferralMe } from '@/lib/member-routes'
 import { getReferralLeaderboard } from '@/lib/investment-api'
+import { MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
-import { ReferralCreditsHistory, ReferralTierProgress } from '@/components/referral-program-panels'
+import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
+import { ReferralDownlinePanel } from '@/components/referral-downline-panel'
 import { ReferralShareActions } from '@/components/referral-share-actions'
-
-/** Programme tier labels — percentages are illustrative until admin overrides. */
-const programmeTiers = [
-  { level: 1, name: 'Direct', hint: 'People you invite', rateLabel: 'Tier A' },
-  { level: 2, name: 'Network', hint: 'Their invites', rateLabel: 'Tier B' },
-  { level: 3, name: 'Extended', hint: 'Second-degree network', rateLabel: 'Tier C' },
-]
 
 const money = (value: unknown, currency = 'NGN') =>
   new Intl.NumberFormat('en-NG', {
@@ -137,7 +132,7 @@ export default function AffiliatePage() {
         : inviteUrl || 'Unable to issue invite link — check that your account is signed in'
 
   return (
-    <main className={`min-h-screen bg-[#f4f8f3] text-[#101d1a] ${hasSession ? 'member-tab-page' : ''}`}>
+    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] text-[#eaf2ed] ${hasSession ? 'member-tab-page' : ''}`}>
       <div className="bg-gradient-to-b from-[#0b4537] via-[#0d3d32] to-[#123f34] px-5 pb-8 pt-6 text-white sm:px-8">
         <div className="mx-auto max-w-lg">
           <div className="flex items-center justify-between gap-3">
@@ -148,27 +143,27 @@ export default function AffiliatePage() {
             >
               <ArrowLeft size={18} />
             </Link>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#b9f47f]/90">Referrals</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C7A566]">Referrals</p>
             <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-[#dcebe4]">
               {myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime, credits.currency) : '—'}
             </span>
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
           <p className="mt-2 max-w-sm text-sm leading-6 text-[#a8c7b8]">
-            Earn commission when someone you invite opens an account and makes a deposit or subscribes to any plan.
+            Earn ₦1,000 when someone you invite funds their wallet and makes an investment. Your referral payment lands in your wallet and can be withdrawn with your balance.
           </p>
         </div>
       </div>
 
       <div className="mx-auto max-w-lg px-5 sm:px-8">
-        <section className="-mt-5 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#65a85c]">Your invite link</p>
-          <p className="mt-3 break-all rounded-2xl bg-[#f4f8f3] px-4 py-3 font-mono text-xs leading-5 text-[#0b4537]">
+        <section className="-mt-5 rounded-3xl border border-white/10 soft-3d p-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
+          <p className="mt-3 break-all rounded-2xl bg-white/[.045] px-4 py-3 font-mono text-xs leading-5 text-[#F3F6F2]">
             {inviteDisplay}
           </p>
           {hasSession && inviteCode && (
-            <p className="mt-2 text-[11px] text-[#708079]">
-              Invite code <span className="font-mono font-semibold text-[#0b4537]">{inviteCode}</span>
+            <p className="mt-2 text-[11px] text-[#94A69D]">
+              Invite code <span className="font-mono font-semibold text-[#F3F6F2]">{inviteCode}</span>
             </p>
           )}
           {hasSession ? (
@@ -184,32 +179,34 @@ export default function AffiliatePage() {
           ) : (
             <Link
               href="/login?next=%2Faffiliate"
-              className="mt-4 flex w-full items-center justify-center rounded-2xl bg-[#0b4537] py-3.5 text-sm font-semibold text-white"
+              className="soft-3d-gold mt-4 flex w-full items-center justify-center rounded-2xl py-3.5 text-sm font-semibold text-[#171208]"
             >
               Sign in to get your link
             </Link>
           )}
         </section>
 
-        <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5" aria-labelledby="referral-terms-title">
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c]">Commission terms</p>
-          <h2 id="referral-terms-title" className="mt-1 text-lg font-semibold text-[#0b4537]">How you earn</h2>
+        <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-terms-title">
+          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
+          <h2 id="referral-terms-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">How you earn ₦1,000</h2>
           <ol className="mt-4 space-y-3">
             {[
               'Someone opens an account using your invite link or code.',
-              'They make a deposit or subscribe to any plan.',
-              'Once that qualifies, your commission is added to your referral credit.',
+              'They fund their wallet and make an investment.',
+              '₦1,000 is credited to your wallet as a referral payment.',
+              'Withdraw it with your balance once you reach the ₦5,000 minimum.',
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#eef7eb] text-[11px] font-bold text-[#0b4537]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-[#F3F6F2]">
                   {index + 1}
                 </span>
-                <p className="pt-0.5 text-xs leading-5 text-[#60716b]">{step}</p>
+                <p className="pt-0.5 text-xs leading-5 text-[#A8C7B8]">{step}</p>
               </li>
             ))}
           </ol>
-          <p className="mt-4 rounded-xl bg-[#f4f8f3] px-3 py-2 text-[11px] leading-5 text-[#60716b]">
-            A signup alone does not earn commission. Admin controls the rates, hold period, and what counts as a qualifying deposit or plan subscription.
+          <p className="mt-4 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
+            A signup alone does not earn a referral payment. The invitee must fund their wallet and make an investment.
+            Each qualified referral is stated as ₦1,000.
           </p>
         </section>
 
@@ -223,106 +220,97 @@ export default function AffiliatePage() {
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-2xl border border-white/10 soft-3d-dark p-4 text-white">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Commission earned</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Referral earnings</p>
             <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime, credits.currency) : '—'}</p>
           </div>
-          <div className="rounded-2xl border border-[#dfe8e2] soft-3d p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#65a85c]">Referrals</p>
-            <p className="mt-2 text-xl font-semibold text-[#0b4537]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
+          <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C7A566]">Referrals</p>
+            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
           </div>
-          <div className="rounded-2xl border border-[#dfe8e2] soft-3d p-4">
-            <div className="flex items-center gap-2 text-[#65a85c]">
+          <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <div className="flex items-center gap-2 text-[#C7A566]">
               <Users size={14} />
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Active</p>
             </div>
-            <p className="mt-2 text-xl font-semibold text-[#0b4537]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
+            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
           </div>
-          <div className="rounded-2xl border border-[#dfe8e2] soft-3d p-4">
-            <div className="flex items-center gap-2 text-[#65a85c]">
+          <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <div className="flex items-center gap-2 text-[#C7A566]">
               <TrendingUp size={14} />
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Rank</p>
             </div>
-            <p className="mt-2 text-xl font-semibold text-[#0b4537]">{myStats.rank ?? '—'}</p>
+            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.rank ?? '—'}</p>
           </div>
         </div>
 
-        <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5" aria-labelledby="referral-credit-title">
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c]">Referral ledger</p>
-          <h2 id="referral-credit-title" className="mt-1 text-lg font-semibold text-[#0b4537]">Credit status</h2>
+        <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-credit-title">
+          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral ledger</p>
+          <h2 id="referral-credit-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral wallet</h2>
           <div className="mt-4 grid grid-cols-2 gap-3">
             {[
-              ['Available to use', credits?.available],
+              ['Available to withdraw', credits?.available],
               ['Pending hold', credits?.pending_hold],
               ['Lifetime credited', credits?.lifetime],
               ['Per-member cap', credits?.cap],
             ].map(([label, amount]) => (
-              <div key={label} className="rounded-2xl border border-[#dfe8e2] soft-3d-soft p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#829088]">{label}</p>
-                <p className="mt-2 text-sm font-semibold text-[#60716b]">
+              <div key={label} className="rounded-2xl border border-white/10 soft-3d-soft p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
+                <p className="mt-2 text-sm font-semibold text-[#A8C7B8]">
                   {!hasSession ? 'Sign in' : creditsLoading ? 'Loading…' : credits ? money(amount, credits.currency) : 'Unavailable'}
                 </p>
               </div>
             ))}
           </div>
-          <p role="status" className="mt-4 text-xs leading-5 text-[#708079]">
+          <p role="status" className="mt-4 text-xs leading-5 text-[#94A69D]">
             {!hasSession
               ? 'Sign in to view your referral credit balance.'
               : creditsLoading
                 ? 'Loading your latest ledger credits.'
                 : credits
                   ? credits.lifetime > 0 || credits.available > 0 || credits.pending_hold > 0
-                    ? 'Balances come from the referral ledger and update as qualified invites are recorded.'
-                    : 'No commission yet. Credit appears after an invited member opens an account and makes a deposit or subscribes to any plan.'
-                  : 'Credit details are temporarily unavailable. Your invite link remains ready to share.'}
+                    ? 'Referral payments are credited to your wallet and update as qualified invites are recorded.'
+                    : 'No referral payment yet. ₦1,000 appears after an invited member funds their wallet and makes an investment.'
+                  : 'Referral payment details are temporarily unavailable. Your invite link remains ready to share.'}
           </p>
         </section>
 
         {hasSession && (
           <>
-            <ReferralTierProgress
+            <ReferralDownlinePanel />
+            <ReferralPaymentCard
+              available={Number(credits?.available ?? 0)}
               qualified={
                 credits && credits.qualified != null && Number.isFinite(Number(credits.qualified))
                   ? Number(credits.qualified)
-                  : (credits?.referrals ?? myStats.referrals)
+                  : (credits?.referrals ?? myStats.referrals ?? null)
               }
             />
             <ReferralCreditsHistory />
           </>
         )}
 
-        <section className="mt-6 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
-          <h2 className="text-lg font-semibold text-[#0b4537]">Commission tiers</h2>
-          <p className="mt-1 text-xs text-[#708079]">
-            Exact percentages are set in your admin programme settings. Structure only shown here.
-          </p>
-          <ul className="mt-4 divide-y divide-[#e7eee8]">
-            {programmeTiers.map((tier) => (
-              <li key={tier.level} className="flex items-center gap-3 py-4">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#eef7eb] text-sm font-bold text-[#0b4537]">
-                  {tier.level}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[#173c30]">
-                    Level {tier.level}{' '}
-                    <span className="font-normal text-[#65a85c]">{tier.name}</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#708079]">{tier.hint}</p>
-                </div>
-                <span className="text-sm font-semibold text-[#0b4537]">{tier.rateLabel}</span>
+        <section className="mt-6 rounded-3xl border border-white/10 soft-3d p-5">
+          <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
+          <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
+            {[
+              `₦${REFERRAL_REWARD_NGN.toLocaleString('en-NG')} per qualified referral.`,
+              'Qualifies after your invitee funds their wallet and makes an investment.',
+              'Paid into your wallet and recorded as Referral payment in your transaction history.',
+              `Withdraw with your wallet balance once you reach ₦${MIN_WITHDRAWAL_NGN.toLocaleString('en-NG')}.`,
+            ].map((item) => (
+              <li key={item} className="flex gap-2.5">
+                <Check size={14} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />
+                <span>{item}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-3 rounded-xl bg-[#f4f8f3] px-3 py-2 text-[11px] leading-4 text-[#60716b]">
-            You earn when someone you invited opens an account and makes a deposit or subscribes to any plan. Rates,
-            hold periods, and eligibility are controlled from admin — not fixed in this screen.
-          </p>
         </section>
 
-        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-[#dfe8e2] soft-3d p-5 sm:p-6">
+        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-white/10 soft-3d p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#65a85c]">Community</p>
-              <h2 className="mt-1 text-lg font-semibold text-[#0b4537]">Referral leaderboard</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Community</p>
+              <h2 className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral leaderboard</h2>
             </div>
             {data?.available && (
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Live</span>
@@ -330,19 +318,19 @@ export default function AffiliatePage() {
           </div>
           <div className="mt-4" aria-live="polite">
             {hasSession === null || isLoading ? (
-              <p className="py-8 text-center text-sm text-[#60716b]">Loading leaderboard…</p>
+              <p className="py-8 text-center text-sm text-[#A8C7B8]">Loading leaderboard…</p>
             ) : !hasSession ? (
-              <div className="rounded-2xl bg-[#f4f8f3] px-5 py-8 text-center">
-                <p className="text-sm text-[#60716b]">Sign in to view rankings.</p>
+              <div className="rounded-2xl bg-white/[.045] px-5 py-8 text-center">
+                <p className="text-sm text-[#A8C7B8]">Sign in to view rankings.</p>
                 <Link
                   href="/login?next=%2Faffiliate%23leaderboard"
-                  className="mt-4 inline-flex rounded-xl bg-[#0b4537] px-4 py-2.5 text-sm font-semibold text-white"
+                  className="soft-3d-gold mt-4 inline-flex rounded-xl px-4 py-2.5 text-sm font-semibold text-[#171208]"
                 >
                   Log in
                 </Link>
               </div>
             ) : data?.available && data.rows.length > 0 ? (
-              <ol className="divide-y divide-[#e7eee8]">
+              <ol className="divide-y divide-white/10">
                 {data.rows.map((row, index) => {
                   const rank = Number(row.rank ?? index + 1)
                   const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name
@@ -352,26 +340,26 @@ export default function AffiliatePage() {
                   const earned = row.referral_earned ?? row.commission_earned ?? row.total_earned ?? 0
                   return (
                     <li key={`${rank}-${index}`} className="flex items-center gap-4 py-4">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eef7eb] text-sm font-bold text-[#0b4537]">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-[#F3F6F2]">
                         {rank}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-[#173c30]">{displayName}</p>
-                        <p className="mt-1 text-xs text-[#708079]">
+                        <p className="truncate font-semibold text-[#F3F6F2]">{displayName}</p>
+                        <p className="mt-1 text-xs text-[#94A69D]">
                           {Number.isFinite(referrals) ? referrals : 0} qualified referrals
                         </p>
                       </div>
-                      <p className="whitespace-nowrap text-sm font-semibold text-[#0b4537]">{money(earned)}</p>
+                      <p className="whitespace-nowrap text-sm font-semibold text-[#F3F6F2]">{money(earned)}</p>
                     </li>
                   )
                 })}
               </ol>
             ) : data?.available ? (
-              <p className="rounded-2xl bg-[#f4f8f3] px-5 py-8 text-center text-sm text-[#60716b]">
+              <p className="rounded-2xl bg-white/[.045] px-5 py-8 text-center text-sm text-[#A8C7B8]">
                 No qualified referrals ranked yet.
               </p>
             ) : (
-              <p role="status" className="rounded-2xl bg-[#f4f8f3] px-5 py-8 text-center text-sm text-[#60716b]">
+              <p role="status" className="rounded-2xl bg-white/[.045] px-5 py-8 text-center text-sm text-[#A8C7B8]">
                 Leaderboard temporarily unavailable.
               </p>
             )}

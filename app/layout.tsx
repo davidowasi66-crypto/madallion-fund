@@ -1,9 +1,22 @@
 import { Analytics } from '@vercel/analytics/next'
+import { Fraunces, Manrope } from 'next/font/google'
 import { ReferralCapture } from '@/components/referral-capture'
 import { SessionTokenCleanup } from '@/components/session-token-cleanup'
 import { TelegramCommunity } from '@/components/telegram-community'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+
+const displayFont = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-display',
+  display: 'swap',
+})
+
+const bodyFont = Manrope({
+  subsets: ['latin'],
+  variable: '--font-body',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: 'Madallion Fund — NGN Investment Plans with Clear Terms',
@@ -37,7 +50,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#fbfcfa',
+  themeColor: '#06130f',
   width: 'device-width',
   initialScale: 1,
 }
@@ -48,8 +61,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
+      <body className={`${bodyFont.className} antialiased`}>
         <ReferralCapture />
         <SessionTokenCleanup />
         {children}

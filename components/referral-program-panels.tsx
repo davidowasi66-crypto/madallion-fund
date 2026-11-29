@@ -1,9 +1,10 @@
 'use client'
 
 import useSWR from 'swr'
-import { Award, Clock3, Wallet } from 'lucide-react'
+import Link from 'next/link'
+import { Clock3, Wallet } from 'lucide-react'
 import { getReferralCredits } from '@/lib/member-routes'
-import { REFERRAL_TIERS, referralTier } from '@/lib/referral-program'
+import { MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number, currency = 'NGN') =>
@@ -13,51 +14,58 @@ const money = (value: number, currency = 'NGN') =>
     maximumFractionDigits: 0,
   }).format(Number.isFinite(value) ? value : 0)
 
-export function ReferralTierProgress({ qualified }: { qualified: number | null }) {
+export function ReferralPaymentCard({
+  available,
+  qualified,
+}: {
+  available: number
+  qualified: number | null
+}) {
   const hasCount = qualified != null && Number.isFinite(Number(qualified))
-  const tier = referralTier(qualified ?? 0)
+  const ready = available >= MIN_WITHDRAWAL_NGN
+  const remaining = Math.max(0, MIN_WITHDRAWAL_NGN - available)
 
   return (
-    <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5" aria-labelledby="referral-tier-title">
+    <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-payment-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c]">Milestone progress</p>
-          <h2 id="referral-tier-title" className="mt-1 text-lg font-semibold text-[#0b4537]">
-            {hasCount ? `${tier.current.name} milestone` : 'Milestone rewards'}
+          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
+          <h2 id="referral-payment-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">
+            {money(REFERRAL_REWARD_NGN)} per qualified referral
           </h2>
         </div>
-        <Award size={18} className="shrink-0 text-[#65a85c]" aria-hidden="true" />
+        <Wallet size={18} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
       </div>
 
-      {hasCount ? (
-        <>
-          <p className="mt-1 text-xs text-[#708079]">
-            {tier.count} qualified {tier.count === 1 ? 'referral' : 'referrals'} · {tier.current.perk}
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eef2ee]" role="presentation">
-            <div className="h-full rounded-full bg-gradient-to-r from-[#8fe35c] to-[#0b4537] transition-all" style={{ width: `${tier.progress}%` }} />
-          </div>
-          <p className="mt-2 text-xs text-[#60716b]">
-            {tier.next
-              ? `${tier.toNext} more qualified ${tier.toNext === 1 ? 'referral' : 'referrals'} to reach ${tier.next.name} — ${tier.next.perk.toLowerCase()}.`
-              : 'You have reached the top milestone.'}
-          </p>
-          <ol className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-            {REFERRAL_TIERS.map((step) => (
-              <li
-                key={step.level}
-                className={`rounded-full px-2.5 py-1 font-semibold ${step.level <= tier.current.level ? 'bg-[#eef7eb] text-[#0b4537]' : 'bg-[#f4f8f3] text-[#829088]'}`}
-              >
-                {step.name} · {step.minQualified}+
-              </li>
-            ))}
-          </ol>
-        </>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-white/10 soft-3d-soft p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">Available to withdraw</p>
+          <p className="mt-2 text-sm font-semibold text-[#F3F6F2]">{money(available)}</p>
+        </div>
+        <div className="rounded-2xl border border-white/10 soft-3d-soft p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">Qualified referrals</p>
+          <p className="mt-2 text-sm font-semibold text-[#F3F6F2]">{hasCount ? Number(qualified) : '—'}</p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs leading-5 text-[#A8C7B8]">
+        When someone you invite funds their wallet and makes an investment, {money(REFERRAL_REWARD_NGN)} is credited to
+        your wallet. It appears as <span className="font-semibold text-[#F3F6F2]">Referral payment</span> in your
+        transaction history and can be withdrawn with your wallet balance.
+      </p>
+
+      {ready ? (
+        <Link
+          href="/dashboard/wallet?mode=withdraw"
+          className="soft-3d-button mt-4 flex w-full items-center justify-center rounded-2xl py-3 text-sm font-semibold"
+        >
+          Withdraw referral earnings
+        </Link>
       ) : (
-        <p className="mt-2 text-xs leading-5 text-[#708079]">
-          Tier progress appears once the referral ledger reports your qualified invites. Tiers start at{' '}
-          {REFERRAL_TIERS[1].minQualified} qualified referrals.
-        </p>
+        <div className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
+          Withdrawals open at {money(MIN_WITHDRAWAL_NGN)}. Earn {money(remaining)} more in referral payments to reach
+          the minimum.
+        </div>
       )}
     </section>
   )
@@ -71,54 +79,54 @@ export function ReferralCreditsHistory() {
     data && data.cap > 0 ? Math.min(100, Math.round((data.lifetime / data.cap) * 100)) : null
 
   return (
-    <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5" aria-labelledby="referral-history-title">
+    <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-history-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 id="referral-history-title" className="text-lg font-semibold text-[#0b4537]">Credit summary</h2>
-          <p className="mt-1 text-xs leading-5 text-[#708079]">Commission available now, on hold, and earned over the life of your account. Credit is earned when an invited member opens an account and makes a deposit or subscribes to a plan.</p>
+          <h2 id="referral-history-title" className="text-lg font-semibold text-[#F3F6F2]">Referral wallet</h2>
+          <p className="mt-1 text-xs leading-5 text-[#94A69D]">Referral payments available now, on hold, and earned over the life of your account. Credit is earned when an invited member funds their wallet and makes an investment.</p>
         </div>
-        <Wallet size={18} className="shrink-0 text-[#65a85c]" aria-hidden="true" />
+        <Wallet size={18} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
       </div>
 
       <div className="mt-4" aria-live="polite">
         {isLoading ? (
-          <p className="py-4 text-xs text-[#708079]">Loading referral credits…</p>
+          <p className="py-4 text-xs text-[#94A69D]">Loading referral credits…</p>
         ) : error ? (
-          <p role="alert" className="py-4 text-xs text-red-700">Referral credits are temporarily unavailable.</p>
+          <p role="alert" className="py-4 text-xs text-rose-300">Referral payments are temporarily unavailable.</p>
         ) : data == null ? (
-          <p className="flex items-start gap-2 py-4 text-xs leading-5 text-[#708079]">
+          <p className="flex items-start gap-2 py-4 text-xs leading-5 text-[#94A69D]">
             <Clock3 size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-            Credit totals are not available yet. Your referral code above still works.
+            Referral totals are not available yet. Your referral code above still works.
           </p>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-[#dfe8e2] soft-3d-soft p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Available</p>
-                <p className="mt-1 text-lg font-semibold text-[#0b4537]">{money(data.available, data.currency)}</p>
+              <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Available to withdraw</p>
+                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.available, data.currency)}</p>
                 {data.pending_hold > 0 && (
                   <p className="mt-1 text-[11px] text-[#a36d2c]">{money(data.pending_hold, data.currency)} on hold</p>
                 )}
               </div>
-              <div className="rounded-2xl border border-[#dfe8e2] soft-3d-soft p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Lifetime earned</p>
-                <p className="mt-1 text-lg font-semibold text-[#0b4537]">{money(data.lifetime, data.currency)}</p>
-                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#829088]">Cap {money(data.cap, data.currency)}</p>}
+              <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Lifetime referral payments</p>
+                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.lifetime, data.currency)}</p>
+                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#94A69D]">Cap {money(data.cap, data.currency)}</p>}
               </div>
-              <div className="rounded-2xl border border-[#dfe8e2] soft-3d-soft p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Referrals</p>
-                <p className="mt-1 text-lg font-semibold text-[#0b4537]">{data.referrals ?? '—'}</p>
-                <p className="mt-1 text-[11px] text-[#829088]">
+              <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Referrals</p>
+                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{data.referrals ?? '—'}</p>
+                <p className="mt-1 text-[11px] text-[#94A69D]">
                   {Number.isFinite(qualifiedCount) ? `${qualifiedCount} qualified` : 'Qualification pending'}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#dfe8e2] soft-3d-soft p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Hold policy</p>
-                <p className="mt-1 text-sm font-semibold text-[#0b4537]">
+              <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Hold policy</p>
+                <p className="mt-1 text-sm font-semibold text-[#F3F6F2]">
                   {data.pending_hold > 0 ? 'Some credit is still on hold' : 'No credit on hold'}
                 </p>
-                <p className="mt-1 text-[11px] text-[#829088]">
-                  Commission becomes available after the invited member opens an account and makes a deposit or subscribes to a plan.
+                <p className="mt-1 text-[11px] text-[#94A69D]">
+                  Referral payments are credited to your wallet after the invited member funds their wallet and invests. Withdrawals open at ₦5,000.
                 </p>
               </div>
             </div>
@@ -128,7 +136,7 @@ export function ReferralCreditsHistory() {
                 <div className="h-2 overflow-hidden rounded-full bg-[#eef2ee]" role="presentation">
                   <div className="h-full rounded-full bg-gradient-to-r from-[#8fe35c] to-[#0b4537]" style={{ width: `${capProgress}%` }} />
                 </div>
-                <p className="mt-2 text-[11px] text-[#829088]">{capProgress}% of the lifetime commission cap used.</p>
+                <p className="mt-2 text-[11px] text-[#94A69D]">{capProgress}% of the lifetime referral cap used.</p>
               </div>
             )}
           </>

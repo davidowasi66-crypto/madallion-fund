@@ -34,7 +34,11 @@ function eventDate(value: unknown) {
 }
 
 function transactionTitle(row: Row) {
-  return String(row.description ?? row.narration ?? row.reference ?? toTitleCase(String(row.type ?? row.kind ?? 'Ledger activity')))
+  const raw = String(row.description ?? row.narration ?? row.reference ?? toTitleCase(String(row.type ?? row.kind ?? 'Ledger activity')))
+  const combined = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
+    .filter(Boolean)
+    .join(' ')
+  return /referral|commission|invite bonus/i.test(combined) ? 'Referral payment' : raw
 }
 
 export function NotificationCenter() {
@@ -62,7 +66,7 @@ export function NotificationCenter() {
   }, [errorMessage, router])
 
   return (
-    <main className="member-tab-page min-h-screen bg-[#f4f8f3] text-[#101d1a]">
+    <main className="cinematic-page film-grain member-tab-page min-h-screen bg-[#06130F] text-[#eaf2ed]">
       <header className="bg-gradient-to-b from-[#0b4537] via-[#0d3d32] to-[#123f34] px-5 py-6 text-white sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">

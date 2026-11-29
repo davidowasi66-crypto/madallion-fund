@@ -2,7 +2,7 @@
 
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Download, Link2, Share2 } from 'lucide-react'
+import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2 } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { ShareLinkManager } from '@/components/share-link-manager'
@@ -17,6 +17,18 @@ function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: st
     hash = Math.imul(hash ^ seed.charCodeAt(index), 16777619)
   }
   return `MDF-${year}-${serial}-${(hash >>> 0).toString(36).toUpperCase().padStart(5, '0').slice(-5)}`
+}
+
+function certificateRate(investment: Investment, certificate: Record<string, any> | null | undefined) {
+  const bps = Number(certificate?.daily_rate_bps ?? investment.daily_rate_bps ?? investment.plan?.daily_rate_bps ?? 0)
+  const daily = bps > 0 ? bps / 100 : Number(investment.plan?.roi_percent ?? 0)
+  const days = Number(certificate?.duration_days ?? investment.plan?.duration_days ?? 0)
+  return {
+    daily: Number.isFinite(daily) ? daily : 0,
+    label: Number.isFinite(daily) && daily > 0 ? `${daily.toFixed(2)}% daily` : 'Plan rate',
+    days: Number.isFinite(days) ? days : 0,
+    term: Number.isFinite(days) && days > 0 ? `${days} days` : 'Plan term',
+  }
 }
 
 function expectedReturn(investment: Investment, certificate: Record<string, any> | null | undefined): number {
@@ -34,7 +46,7 @@ function expectedReturn(investment: Investment, certificate: Record<string, any>
   return Number.isFinite(accrued) ? accrued : 0
 }
 
-function certificateSvg({
+export function certificateSvg({
   holder,
   plan,
   principal,
@@ -43,6 +55,8 @@ function certificateSvg({
   issued,
   maturity,
   currency,
+  rate,
+  term,
   displayUrl,
   qrDataUrl,
 }: {
@@ -54,6 +68,8 @@ function certificateSvg({
   issued: string
   maturity: string
   currency: string
+  rate: string
+  term: string
   displayUrl: string
   qrDataUrl: string
 }) {
@@ -61,8 +77,8 @@ function certificateSvg({
   const planSize = plan.length > 30 ? 24 : plan.length > 20 ? 28 : 32
   const urlSize = displayUrl.length > 34 ? 25 : 30
   const qr = qrDataUrl
-    ? `<image href="${qrDataUrl}" x="890" y="1130" width="100" height="100" />`
-    : `<rect x="890" y="1130" width="100" height="100" rx="12" fill="#b9f47f" opacity=".2" /><text x="940" y="1188" text-anchor="middle" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">SCAN</text>`
+    ? `<image href="${qrDataUrl}" x="890" y="1182" width="100" height="100" />`
+    : `<rect x="890" y="1182" width="100" height="100" rx="12" fill="#b9f47f" opacity=".2" /><text x="940" y="1240" text-anchor="middle" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">SCAN</text>`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
@@ -89,8 +105,10 @@ function certificateSvg({
     <circle cx="90" cy="1240" r="240" fill="#f5b84b" opacity=".07" filter="url(#soft)"/>
     <path d="M-40 1080C210 960 300 1180 560 1080s330-180 560-40" fill="none" stroke="#b9f47f" stroke-opacity=".08" stroke-width="60"/>
 
-    <rect x="38" y="38" width="1004" height="1274" rx="38" fill="none" stroke="#d9f7a8" stroke-opacity=".38" stroke-width="2"/>
+    <rect x="38" y="38" width="1004" height="1274" rx="38" fill="none" stroke="#C7A566" stroke-opacity=".62" stroke-width="2"/>
     <rect x="54" y="54" width="972" height="1242" rx="28" fill="none" stroke="#ffffff" stroke-opacity=".12"/>
+    <rect x="70" y="72" width="188" height="42" rx="21" fill="#C7A566" fill-opacity=".14" stroke="#C7A566" stroke-opacity=".34"/>
+    <text x="164" y="99" text-anchor="middle" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" letter-spacing="2.4">SHARE CARD</text>
 
     <g transform="rotate(-24 540 675)" fill="#d9f7a8" fill-opacity=".055" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" letter-spacing="9" text-anchor="middle">
       <text x="540" y="430">VERIFIED BY MADALLION FUND</text>
@@ -98,10 +116,10 @@ function certificateSvg({
       <text x="540" y="950">VERIFIED BY MADALLION FUND</text>
     </g>
 
-    <path d="M88 116h84" stroke="url(#lime)" stroke-width="7" stroke-linecap="round"/>
-    <text x="88" y="176" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="5">MADALLION FUND</text>
-    <text x="88" y="238" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">Certificate of Investment</text>
-    <text x="88" y="278" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="1">Issued to a verified member · ${xml(currency)} portfolio</text>
+    <path d="M88 136h84" stroke="#C7A566" stroke-width="7" stroke-linecap="round"/>
+    <text x="88" y="190" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="5">MADALLION FUND</text>
+    <text x="88" y="248" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">Certificate of Investment</text>
+    <text x="88" y="288" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="1">Issued to a verified member · ${xml(currency)} portfolio · ${xml(rate)}</text>
 
     <g transform="translate(914 132)">
       <circle r="82" fill="#b9f47f" opacity=".1"/>
@@ -132,21 +150,30 @@ function certificateSvg({
     <text x="588" y="834" fill="#ffffff" font-family="'Courier New',monospace" font-size="24" font-weight="700">${xml(certificateId)}</text>
     <text x="588" y="866" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="13">Unique to this investment</text>
 
-    <text x="88" y="970" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="18">Issued ${xml(issued)} · Matures ${xml(maturity)}</text>
-    <text x="88" y="1008" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">Projected return based on the plan's stated daily rate and term. Investments carry risk.</text>
+    <rect x="88" y="928" width="432" height="104" rx="20" fill="#C7A566" fill-opacity=".14" stroke="#C7A566" stroke-opacity=".48"/>
+    <text x="116" y="966" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">DAILY RATE</text>
+    <text x="116" y="1011" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700">${xml(rate)}</text>
 
-    <line x1="88" y1="1062" x2="992" y2="1062" stroke="#ffffff" stroke-opacity=".14"/>
-    <text x="88" y="1118" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">START YOUR OWN PLAN</text>
-    <text x="88" y="1174" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
-    <text x="88" y="1214" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17">Scan the code or visit the link to explore Madallion plans.</text>
-    <rect x="878" y="1118" width="124" height="124" rx="18" fill="#ffffff"/>
+    <rect x="560" y="928" width="432" height="104" rx="20" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".11"/>
+    <text x="588" y="966" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">TERM</text>
+    <text x="588" y="1011" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700">${xml(term)}</text>
+
+    <text x="88" y="1076" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="18">Issued ${xml(issued)} · Matures ${xml(maturity)}</text>
+    <text x="88" y="1110" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">Projected return based on the plan's stated daily rate and term. Investments carry risk.</text>
+
+    <line x1="88" y1="1136" x2="992" y2="1136" stroke="#C7A566" stroke-opacity=".32"/>
+    <text x="88" y="1182" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">START YOUR OWN PLAN</text>
+    <text x="88" y="1232" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
+    <text x="88" y="1270" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="16">Scan the code or visit the link to explore Madallion plans.</text>
+    <rect x="878" y="1170" width="124" height="124" rx="18" fill="#ffffff"/>
     ${qr}
-    <text x="940" y="1272" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">Verified by Madallion Fund</text>
+    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">Verified by Madallion Fund</text>
   </svg>`
 }
 
 export function InvestmentCertificate({ investment, memberName = '' }: { investment: Investment; memberName?: string }) {
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState('')
   const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
   const [qrDataUrl, setQrDataUrl] = useState('')
@@ -185,6 +212,8 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   const principal = certificate?.display_principal ?? money(principalValue, currency)
   const expectedValue = expectedReturn(investment, certificate)
   const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue, currency) : 'Pending')
+  const { label: rate, term } = certificateRate(investment, certificate)
+  const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
   const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
   const maturity = dateLabel(
     certificate?.maturity_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
@@ -192,15 +221,15 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   )
 
   const svg = useMemo(
-    () => certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, displayUrl, qrDataUrl }),
-    [holder, plan, principal, expected, certificateId, issued, maturity, currency, displayUrl, qrDataUrl],
+    () => certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl }),
+    [holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl],
   )
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
 
   async function createFile() {
     if (!canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
     const qr = qrDataUrl || await makeQrDataUrl(plansUrl)
-    const exportSvg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, displayUrl, qrDataUrl: qr })
+    const exportSvg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl: qr })
     const blob = await renderPng(exportSvg, 1080, 1350)
     return new File([blob], `madallion-certificate-${certificateId}.png`, { type: 'image/png' })
   }
@@ -223,7 +252,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     setMessage('')
     try {
       const file = await createFile()
-      const text = `My Madallion investment certificate · Explore plans: ${plansUrl}`
+      const text = `My Madallion investment certificate · ${plan} · ${rate} · ${term} · Explore plans: ${plansUrl}`
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
         await navigator.share({ files: [file], title: 'My Madallion investment certificate', text })
         setMessage('Certificate shared.')
@@ -239,12 +268,23 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     }
   }
 
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(caption)
+      setCopied(true)
+      setMessage('Caption copied. Paste it with your certificate image.')
+      window.setTimeout(() => setCopied(false), 2200)
+    } catch {
+      setMessage('Copy is unavailable in this browser — select the caption text manually.')
+    }
+  }
+
   return (
-    <section className="rounded-3xl border border-[#dfe8e2] bg-white p-4 lg:border-white/10 lg:bg-[#0b2420]" aria-label="Shareable investment certificate">
+    <section className="rounded-3xl border border-[#dfe8e2] bg-white p-4 lg:border-[#C7A566]/25 lg:bg-[#0b2420]" aria-label="Shareable investment certificate">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c] lg:text-[#b9f47f]">Shareable certificate</p>
-          <h2 className="mt-1 text-sm font-semibold text-[#0b4537] lg:text-white">Your investment milestone, ready to share</h2>
+          <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c] lg:text-[#C7A566]">Featured share card</p>
+          <h2 className="mt-1 text-sm font-semibold text-[#0b4537] lg:text-white">Your investment milestone, ready to post</h2>
           <p className="mt-1 max-w-xl text-xs leading-5 text-[#708079] lg:text-[#8eaea0]">
             Auto-generated from your ledger position. Share the image to WhatsApp Status, X, Instagram, or any platform. The QR code and link bring visitors back to Madallion plans.
           </p>
@@ -254,8 +294,32 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
         </span>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-[#dfe8e2] bg-[#062b24] p-2 lg:border-white/10">
-        <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${holder}`} className="block w-full rounded-xl" />
+      <div className="mt-4 overflow-hidden rounded-2xl border border-[#dfe8e2] bg-[#062b24] p-2 lg:border-[#C7A566]/30">
+        <a
+          href={plansUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open Madallion plans in a new tab"
+          className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]"
+        >
+          <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${holder}`} className="block w-full rounded-xl" />
+          <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
+            Open plans page ↗
+          </span>
+        </a>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {[
+          ['Invested', principal],
+          ['Daily rate', rate],
+          ['Term', term],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-[#dfe8e2] bg-[#f4f8f3] px-3 py-2 lg:border-white/10 lg:bg-white/[.045]">
+            <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#829088] lg:text-[#94A69D]">{label}</p>
+            <p className="mt-1 truncate text-xs font-semibold text-[#0b4537] lg:text-[#F3F6F2]">{value}</p>
+          </div>
+        ))}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -264,6 +328,12 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
         </button>
         <button type="button" disabled={!canGenerate || busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] disabled:cursor-not-allowed disabled:opacity-40 lg:border-white/15 lg:text-white">
           <Download size={14} aria-hidden="true" /> Download
+        </button>
+        <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
+          <MessageCircle size={14} aria-hidden="true" /> WhatsApp
+        </a>
+        <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
+          {copied ? <CheckCircle2 size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? 'Caption copied' : 'Copy caption'}
         </button>
         {publicShareUrl ? (
           <a href={publicShareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
@@ -274,6 +344,9 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
             <Link2 size={14} aria-hidden="true" /> Public link
           </button>
         )}
+        <a href={plansUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#2f7a4a] underline underline-offset-4 lg:text-[#C7A566]">
+          Open Madallion site ↗
+        </a>
         <span className="text-[11px] text-[#708079] lg:text-[#8eaea0]">{verified ? 'Signed public link verified.' : publicShareUrl ? 'Signed public link available.' : 'Image sharing works without a public link.'}</span>
       </div>
 

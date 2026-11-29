@@ -3,10 +3,15 @@
 import Link from 'next/link'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
+import { RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
 import { memberSafeError } from '@/lib/member-routes'
+import { getAutoRollover, setAutoRollover } from '@/lib/investment-controls-api'
+import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { antiThrottleSwrConfig } from '@/lib/swr'
+import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
+import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import {
   createInvestment,
   getMyCashflow,
@@ -30,6 +35,23 @@ const toMs = (value: unknown, fallback: number) => {
     if (Number.isFinite(parsed)) return parsed
   }
   return fallback
+}
+
+function shareInvestmentFrom(result: unknown, plan: Plan, amount: number): Investment {
+  const payload = result as Record<string, any> | null | undefined
+  const body = payload?.investment ?? payload?.data?.investment ?? payload?.data ?? payload
+  const row = body && typeof body === 'object' ? body : {}
+  return {
+    ...row,
+    id: row.id ?? row.investment_id ?? row.investmentId,
+    plan: row.plan && typeof row.plan === 'object' ? row.plan : plan,
+    plan_id: Number(row.plan_id ?? plan.id) || undefined,
+    plan_name: String(row.plan_name ?? plan.name),
+    principal: amount,
+    daily_rate_bps: Number(row.daily_rate_bps ?? plan.daily_rate_bps ?? 0) || undefined,
+    currency: String(row.currency ?? plan.currency ?? 'NGN'),
+    created_at: row.created_at ?? Date.now(),
+  }
 }
 
 export function LiveMoneyCounters() {
@@ -72,6 +94,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   const [activating, setActivating] = useState(false)
   const [activationError, setActivationError] = useState('')
   const [activationMessage, setActivationMessage] = useState('')
+  const [shareInvestment, setShareInvestment] = useState<Investment | null>(null)
   useEffect(() => {
     const current = getXanoSession()
     setSession(
@@ -86,6 +109,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     getMyInvestments,
     { ...antiThrottleSwrConfig, revalidateOnFocus: false },
   )
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
 
   const active = (investments ?? []).filter((inv) => {
     const status = String(inv.status ?? 'active').toLowerCase()
@@ -115,6 +139,13 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       })
       if (!result) throw new Error('The investment route is not available yet.')
       clearPendingPlan()
+      markCurrentInvestorReferralQualified()
+      const plan = catalogue?.plans.find((item) => Number(item.id) === pendingPlan.plan_id) ?? {
+        id: pendingPlan.plan_id,
+        name: pendingPlan.plan_name,
+        duration_days: 0,
+      }
+      setShareInvestment(shareInvestmentFrom(result, plan, pendingPlan.principal))
       setPendingPlan(null)
       await mutate()
       setActivationMessage(`${pendingPlan.plan_name} is active. Maturity progress is now tracking.`)
@@ -205,7 +236,12 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
             </Link>
           </div>
           {activationError && <p role="alert" className="mt-3 text-sm text-rose-700">{activationError}</p>}
-          {activationMessage && <p role="status" className="mt-3 text-sm text-[#2f7a4a]">{activationMessage}</p>}
+          {activationMessage && (
+            <p role="status" className="mt-3 text-sm text-[#2f7a4a]">
+              {activationMessage}{' '}
+              <Link href="/dashboard/investments" className="font-semibold underline">Share your certificate</Link>
+            </p>
+          )}
         </div>
       ) : (
         <div className="mt-5 rounded-2xl border border-dashed border-[#dfe8e2] bg-[#f4f8f3] px-4 py-6 text-center">
@@ -220,6 +256,8 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
           </Link>
         </div>
       )}
+
+      {shareInvestment && <InvestmentShareDialog investment={shareInvestment} onClose={() => setShareInvestment(null)} />}
     </section>
   )
 }
@@ -263,71 +301,210 @@ export function MaturityProgressBar({
   const earnedToday = investment.earned_today
   const projected = Number.isFinite(dailyPercent) ? Math.round(principal * (dailyPercent / 100) * totalDays) : null
   const matured = !scheduled && (now >= endMs || percent >= 100)
-  const light = variant === 'light'
   const planLabel = investment.plan_name ?? plan.name ?? (investment.plan_id ? `Plan #${investment.plan_id}` : 'Investment')
-  const textTone = light ? 'text-[#0b4537]' : 'text-white'
-  const mutedTone = light ? 'text-[#708079]' : 'text-[#789589]'
+  const theme = planTheme(plan)
+  const rollover = investment.rollover_enabled
+  const milestone = matured ? 'Maturity reached' : percent >= 75 ? 'Final quarter' : percent >= 50 ? 'Halfway' : percent >= 25 ? 'Building momentum' : 'Early stage'
   const statusText = scheduled
-    ? `Cohort starts in ${daysUntilStart} ${daysUntilStart === 1 ? 'day' : 'days'}`
+    ? `Starts in ${daysUntilStart} ${daysUntilStart === 1 ? 'day' : 'days'}`
     : !hasStart
-      ? 'Start date pending'
+      ? 'Start pending'
       : matured
         ? 'Ready to settle'
-        : `${percent}% to maturity`
+        : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`
 
   return (
-    <div className={`rounded-2xl border p-4 ${light ? 'border-[#e7eee8] soft-3d-soft' : 'border-white/10 soft-3d-dark'}`}>
-      <div className="flex items-start justify-between gap-3">
+    <article
+      className="plan-card relative overflow-hidden rounded-[1.6rem] border p-5"
+      style={planThemeStyle(theme)}
+      data-variant={variant}
+    >
+      <div className="plan-glow pointer-events-none absolute -right-14 -top-16 size-44 rounded-full blur-3xl" aria-hidden="true" />
+
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className={`font-semibold ${textTone}`}>{planLabel}</p>
-          <p className={`mt-1 text-xs ${mutedTone}`}>
-            {money(principal)} principal · {scheduled ? `Cohort starts ${date(startMs)} · ` : ''}Matures {date(endMs)}
+          <p className="plan-accent text-[9px] font-bold uppercase tracking-[.2em]">
+            {matured ? 'Matured investment' : scheduled ? 'Scheduled investment' : 'Active investment'}
+          </p>
+          <p className="mt-1 truncate text-lg font-semibold tracking-[-.02em]">{planLabel}</p>
+          <p className="plan-muted mt-1 text-xs">
+            {money(principal)} principal · {scheduled ? `Starts ${date(startMs)} · ` : ''}Matures {date(endMs)}
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${matured ? light ? 'bg-sky-100 text-sky-800' : 'bg-sky-400/15 text-sky-300' : light ? 'bg-[#eef7eb] text-[#2f7a4a]' : 'bg-[#b9f47f]/15 text-[#b9f47f]'}`}>
-          {statusText}
+        <div className="flex items-center justify-between gap-4 sm:justify-end">
+          <div className="text-right">
+            <p className="cinematic-display text-4xl font-semibold leading-none tracking-[-.05em]">
+              {percent}<span className="text-lg">%</span>
+            </p>
+            <p className="plan-muted mt-1 text-[9px] font-bold uppercase tracking-[.16em]">to maturity</p>
+          </div>
+          <span className="plan-inset rounded-full border px-2.5 py-1 text-[10px] font-semibold plan-accent">
+            {statusText}
+          </span>
+        </div>
+      </div>
+
+      <div className="relative mt-6">
+        <div
+          className="relative h-3 overflow-hidden rounded-full bg-white/10"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${planLabel} progress to maturity`}
+        >
+          <div className="plan-progress h-full rounded-full transition-all duration-700" style={{ width: `${percent}%` }} />
+          {[25, 50, 75].map((mark) => (
+            <span
+              key={mark}
+              className="absolute top-0 h-full w-px bg-black/20"
+              style={{ left: `${mark}%` }}
+              aria-hidden="true"
+            />
+          ))}
+        </div>
+        <div className="plan-muted mt-2 flex items-center justify-between text-[10px]">
+          <span>{date(startMs)}</span>
+          <span>{milestone}</span>
+          <span>{date(endMs)}</span>
+        </div>
+      </div>
+
+      <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="plan-inset rounded-xl border px-3 py-2.5">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Elapsed</p>
+          <p className="mt-1 text-xs font-semibold">{daysElapsed} of {totalDays} days</p>
+        </div>
+        <div className="plan-inset rounded-xl border px-3 py-2.5">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{matured ? 'Matured' : scheduled ? 'Starts in' : 'Remaining'}</p>
+          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? `${daysUntilStart} days` : `${daysLeft} days`}</p>
+        </div>
+        <div className="plan-inset rounded-xl border px-3 py-2.5">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{scheduled ? 'Daily earnings' : earnedToday == null ? 'Illustrative / day' : 'Today · ledger'}</p>
+          <p className="mt-1 text-xs font-semibold">
+            {scheduled ? 'At cohort start' : earnedToday == null ? money(Math.round(principal * (dailyPercent / 100))) : money(Number(earnedToday))}
+          </p>
+        </div>
+        <div className="plan-inset rounded-xl border px-3 py-2.5">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Accrued · ledger</p>
+          <p className="plan-accent mt-1 text-xs font-semibold">{accrued == null ? 'Pending' : money(Number(accrued))}</p>
+        </div>
+      </div>
+
+      <div className="plan-rule relative mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 text-[10px] plan-muted">
+        <span className="plan-accent font-semibold">
+          {rollover == null ? 'Auto-roll preference pending' : `Auto-roll ${rollover ? 'on' : 'off'}`}
         </span>
+        <span>{milestone}</span>
+        <span>Illustrative at maturity: {projected == null ? 'Pending' : money(principal + projected)}</span>
+        {investment.withdrawal_window_ends_at != null && <span>Withdrawal window ends {date(investment.withdrawal_window_ends_at)}</span>}
+        {investment.fee_total != null && <span>Fees {money(Number(investment.fee_total))}</span>}
       </div>
+    </article>
+  )
+}
 
-      <div className={`mt-4 h-3 overflow-hidden rounded-full ${light ? 'bg-[#dfe8e2]' : 'bg-[#183e31]'}`} role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${planLabel} progress to maturity`}>
-        <div className="h-full rounded-full bg-gradient-to-r from-[#8fe35c] to-[#b9f47f] transition-all duration-500" style={{ width: `${percent}%` }} />
-      </div>
+export function AutoRolloverToggle({
+  investment,
+  onChange,
+}: {
+  investment: Investment
+  onChange?: (enabled: boolean) => void
+}) {
+  const investmentId = investment.id
+  const initial = typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null
+  const [enabled, setEnabled] = useState<boolean | null>(initial)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const theme = planTheme(investment.plan ?? { name: investment.plan_name ?? 'Investment', duration_days: 30 })
+  const { data: remote } = useSWR(
+    investmentId != null ? `rollover-${investmentId}` : null,
+    () => getAutoRollover(investmentId!),
+    { revalidateOnFocus: false },
+  )
 
-      <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+  useEffect(() => {
+    if (typeof remote?.rollover_enabled === 'boolean') setEnabled(remote.rollover_enabled)
+  }, [remote?.rollover_enabled])
+
+  if (investmentId == null) return null
+
+  async function toggleRollover() {
+    const next = !(enabled ?? false)
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const saved = await setAutoRollover(investmentId!, next)
+      if (!saved) {
+        setError('The ledger could not save the auto-roll preference. Nothing was changed.')
+        return
+      }
+      if (saved.success === false) {
+        setError('The ledger did not accept the auto-roll preference.')
+        return
+      }
+      const savedValue = saved.rollover_enabled ?? next
+      setEnabled(savedValue)
+      onChange?.(savedValue)
+      const mode = saved.rollover_mode ?? remote?.rollover_mode
+      setMessage(
+        savedValue
+          ? mode === 'principal_only'
+            ? 'Auto-roll is on. Principal renews and interest returns to your wallet.'
+            : 'Auto-roll is on. Principal and interest renew at maturity.'
+          : 'Auto-roll is off. Funds return to your wallet at maturity.',
+      )
+    } catch (cause) {
+      setError(memberSafeError(cause, 'Unable to save the auto-roll preference.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="plan-card relative flex flex-col gap-4 rounded-[1.6rem] border p-4 sm:flex-row sm:items-center sm:justify-between" style={planThemeStyle(theme)}>
+      <div className="relative flex items-start gap-3">
+        <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
+          <RotateCw size={17} aria-hidden="true" />
+        </span>
         <div>
-          <p className={mutedTone}>Elapsed</p>
-          <p className={`mt-1 font-semibold ${textTone}`}>{daysElapsed} of {totalDays} days</p>
-        </div>
-        <div>
-          <p className={mutedTone}>{matured ? 'Matured' : scheduled ? 'Starts in' : 'Days remaining'}</p>
-          <p className={`mt-1 font-semibold ${textTone}`}>{matured ? '0' : scheduled ? daysUntilStart : daysLeft}</p>
-        </div>
-        <div>
-          <p className={mutedTone}>{scheduled ? 'Daily earnings' : earnedToday == null ? 'Illustrative / day' : 'Today · ledger'}</p>
-          <p className={`mt-1 font-semibold ${textTone}`}>
-            {scheduled ? 'Begins at cohort start' : earnedToday == null ? money(Math.round(principal * (dailyPercent / 100))) : money(Number(earnedToday))}
+          <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Maturity instruction</p>
+          <p className="mt-1 text-sm font-semibold">Auto-rollover</p>
+          <p className="plan-muted mt-1 max-w-md text-xs leading-5">
+            {enabled == null
+              ? 'The ledger has not reported your rollover preference yet.'
+              : enabled
+                ? remote?.rollover_mode === 'principal_only'
+                  ? 'On — principal renews into the same plan; interest returns to your wallet.'
+                  : 'On — principal and interest renew into the same plan at maturity.'
+                : 'Off — principal and interest return to your wallet at maturity.'}
           </p>
         </div>
-        <div>
-          <p className={mutedTone}>Accrued · ledger</p>
-          <p className={`mt-1 font-semibold ${light ? 'text-[#2f7a4a]' : 'text-[#b9f47f]'}`}>{accrued == null ? 'Pending' : money(Number(accrued))}</p>
-        </div>
-        <div>
-          <p className={mutedTone}>Illustrative at maturity</p>
-          <p className={`mt-1 font-semibold ${textTone}`}>{projected == null ? 'Pending' : money(principal + projected)}</p>
-        </div>
       </div>
 
-      <div className={`mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t pt-3 text-[11px] ${light ? 'border-[#e7eee8] text-[#708079]' : 'border-white/10 text-[#789589]'}`}>
-        <span>{investment.rollover_enabled == null ? 'Rollover preference pending' : `Auto-roll ${investment.rollover_enabled ? 'on' : 'off'}`}</span>
-        {investment.withdrawal_window_ends_at != null && <span>Withdrawal window ends {date(investment.withdrawal_window_ends_at)}</span>}
-        {investment.fee_total != null && <span>Fees recorded {money(Number(investment.fee_total))}</span>}
-        <span>Projected values are illustrative; ledger totals are authoritative.</span>
+      <div className="relative flex flex-col items-stretch gap-2 sm:items-end">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(enabled)}
+          aria-label={`Auto-rollover is ${enabled ? 'on' : 'off'}. Turn ${enabled ? 'off' : 'on'}.`}
+          disabled={busy}
+          onClick={() => void toggleRollover()}
+          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60 ${enabled ? 'plan-cta' : 'plan-inset plan-muted border'}`}
+        >
+          <span className={`relative inline-flex h-5 w-9 rounded-full transition ${enabled ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
+            <span className={`absolute top-0.5 size-4 rounded-full bg-current transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          </span>
+          {busy ? 'Saving…' : enabled ? 'Auto-roll on' : 'Auto-roll off'}
+        </button>
+        {message && <p role="status" className="text-[10px] plan-accent">{message}</p>}
+        {error && <p role="alert" className="max-w-xs text-[10px] text-rose-300">{error}</p>}
       </div>
     </div>
   )
 }
-
 
 export function PortfolioSummary({ investments }: { investments: Investment[] }) {
   const principal = investments.reduce((sum, item) => sum + Number(item.principal ?? 0), 0)
@@ -365,32 +542,6 @@ function SummaryMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-2xl border border-white/10 soft-3d-dark p-4"><p className="text-xs text-[#8eaea0]">{label}</p><p className="mt-2 text-lg font-semibold text-white">{value}</p></div>
 }
 
-export function AutoCompoundToggle({ investment }: { investment: Investment }) {
-  const [enabled, setEnabled] = useState(Boolean(investment.auto_compound_enabled ?? investment.auto_compound ?? false))
-  const dailyPercent = investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(investment.plan)
-  const dailyRate = dailyPercent / 100
-  const simpleAnnualRate = dailyRate * 365
-  const compoundAnnualRate = dailyRate > -1 ? Math.pow(1 + dailyRate, 365) - 1 : 0
-  const effectiveRate = (enabled ? compoundAnnualRate : simpleAnnualRate) * 100
-  const effectiveRateLabel = dailyPercent > 0 && Number.isFinite(effectiveRate)
-    ? `${effectiveRate.toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`
-    : 'Rate unavailable'
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dfe8e2] soft-3d p-4">
-      <div>
-        <p className="text-sm font-semibold text-[#0b4537]">Auto-compound preview</p>
-        <p className="mt-1 text-xs text-[#708079]">Compounding changes your effective rate. This preview is not saved; Xano must enable the rollover preference before it can apply to your investment.</p>
-        <p className="mt-2 text-xs font-semibold text-[#0b4537]">Illustrative effective APY: {effectiveRateLabel}</p>
-      </div>
-      <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled((value) => !value)} className={`relative h-7 w-12 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff8b28] ${enabled ? 'bg-[#ff8b28]' : 'bg-[#cbd5cf]'}`}>
-        <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
-        <span className="sr-only">{enabled ? 'Turn off' : 'Turn on'} auto-compound preview for {investment.plan_name ?? investment.plan?.name ?? 'this investment'}</span>
-      </button>
-    </div>
-  )
-}
-
 export function InvestmentProgress() {
   const { data, error, isLoading } = useSWR('my-investments', getMyInvestments)
   if (isLoading) return <p className="text-sm text-[#789589]">Loading active plans…</p>
@@ -411,172 +562,4 @@ export function InvestmentProgress() {
   )
 }
 
-export function PlanCalculator({
-  plans: plansProp,
-  sourceNote,
-}: {
-  plans?: Plan[]
-  sourceNote?: string
-}) {
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
-  const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
-  const [amount, setAmount] = useState(50_000)
-  const [selected, setSelected] = useState(0)
-  const plan = plans[selected] ?? plans[0]
-  const daily = planDailyRate(plan)
-  const days = Math.max(0, Number(plan?.duration_days ?? 0))
-  const minimum = Math.max(0, Number(plan?.min_amount ?? 10_000))
-  const maximum = Math.max(minimum + 1, Number(plan?.max_amount ?? 5_000_000))
-  const amountIsValid = Number.isFinite(amount) && amount >= minimum && amount <= maximum
-  const profit = amountIsValid && Number.isFinite(daily) ? Math.round(amount * (daily / 100) * days) : 0
-  const maturity = useMemo(() => {
-    const d = new Date()
-    d.setDate(d.getDate() + days)
-    return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-  }, [days])
-
-  const week = amountIsValid ? Math.round(amount * (daily / 100) * 7) : 0
-  const month = amountIsValid ? Math.round(amount * (daily / 100) * 30) : 0
-  const termPercent = days > 0 && Number.isFinite(daily) ? daily * days : 0
-  const opens = useMemo(() => new Date(), [])
-  const firstCredit = useMemo(() => {
-    const d = new Date(opens)
-    d.setDate(d.getDate() + 1)
-    return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-  }, [opens])
-  const openedLabel = opens.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-  const principalReturned = plan?.principal_returned !== false
-  const cadence = String(plan?.payout_cadence ?? '').toLowerCase()
-  const dailyPayout = cadence === 'daily'
-  const payoutScheduleKnown = cadence.length > 0
-  const totalAtMaturity = amountIsValid && plan ? (principalReturned ? amount + profit : profit) : 0
-  const totalLabel = principalReturned ? 'Illustrative total at maturity' : 'Illustrative income'
-  const firstCreditLabel = !payoutScheduleKnown ? 'Payout schedule' : dailyPayout ? 'First credit' : 'At maturity'
-  const firstCreditValue = !payoutScheduleKnown ? 'Per plan terms' : dailyPayout ? firstCredit : maturity
-
-  function choosePlan(index: number) {
-    const nextPlan = plans[index]
-    const nextMinimum = Math.max(0, Number(nextPlan?.min_amount ?? 10_000))
-    const nextMaximum = Math.max(nextMinimum + 1, Number(nextPlan?.max_amount ?? 5_000_000))
-    setSelected(index)
-    setAmount((current) => Math.min(nextMaximum, Math.max(nextMinimum, current || nextMinimum)))
-  }
-
-  return (
-    <section className="overflow-hidden rounded-3xl border border-[#dfe8e2] soft-3d" aria-labelledby="plan-calculator-title">
-      <div className="border-b border-[#e6eee8] bg-[#f7faf6] px-5 py-6 sm:px-8">
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">Plan calculator</p>
-        <h2 id="plan-calculator-title" className="mt-2 text-2xl font-semibold tracking-tight text-[#0b4537] sm:text-3xl">Choose a plan, see what it pays</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#60716b]">Income follows the plan&apos;s payout cadence, and principal treatment is shown before you commit. This is an estimate, not a promise.</p>
-      </div>
-      <div className="grid lg:grid-cols-[1.05fr_.95fr]">
-        <div className="p-5 sm:p-7 lg:p-8">
-          <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#829088]">Plans</p>
-          <div className="mt-3 flex flex-col gap-2" role="listbox" aria-label="Investment plans">
-            {plans.length === 0 && <p className="rounded-2xl bg-[#f4f8f3] px-4 py-6 text-sm text-[#60716b]">Plans will show here when the catalogue is available.</p>}
-            {plans.map((item, index) => {
-              const rate = planDailyRate(item)
-              const span = Math.max(0, Number(item.duration_days ?? 0))
-              const active = index === selected
-              return (
-                <button
-                  key={item.id ?? index}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => choosePlan(index)}
-                  className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
-                    active ? 'border-[#0b4537] bg-[#0b4537] text-white' : 'border-[#e1e9e3] bg-white text-[#173c30] hover:border-[#b9f47f]'
-                  }`}
-                >
-                  <span>
-                    <span className="block text-sm font-semibold">{item.name}</span>
-                    <span className={`mt-0.5 block text-xs ${active ? 'text-white/70' : 'text-[#708079]'}`}>
-                      {span} days · {money(item.min_amount)} – {money(item.max_amount)}
-                    </span>
-                  </span>
-                  <span className="text-right">
-                    <span className={`block text-sm font-bold tabular-nums ${active ? 'text-[#b9f47f]' : 'text-[#0b4537]'}`}>{rate.toFixed(2)}% / day</span>
-                    <span className={`block text-[11px] ${active ? 'text-white/70' : 'text-[#708079]'}`}>+{(rate * span).toFixed(1)}% over the term</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          {plan && (
-            <div className="mt-5">
-              <label className="text-sm font-medium text-[#60716b]" htmlFor="plan-amount">
-                Deposit amount
-                <div className="mt-2 flex min-h-12 items-center rounded-xl border border-[#dfe8e2] bg-[#fbfcfa] px-3 focus-within:border-[#75b95c] focus-within:ring-2 focus-within:ring-[#75b95c]/20">
-                  <span className="mr-2 text-sm font-semibold text-[#829088]">₦</span>
-                  <input
-                    id="plan-amount"
-                    type="number"
-                    inputMode="numeric"
-                    min={minimum}
-                    max={maximum}
-                    step={10_000}
-                    value={Number.isFinite(amount) ? amount : ''}
-                    onChange={(event) => setAmount(event.target.value === '' ? 0 : Number(event.target.value))}
-                    className="min-w-0 w-full bg-transparent py-2 text-base font-semibold text-[#0b4537] outline-none"
-                    aria-describedby="calculator-range"
-                  />
-                </div>
-              </label>
-              <span id="calculator-range" className="mt-1.5 block text-xs text-[#829088]">Min {money(minimum)} · Max {money(maximum)}</span>
-              <input
-                type="range"
-                min={minimum}
-                max={maximum}
-                step={10_000}
-                value={Math.min(maximum, Math.max(minimum, amount || minimum))}
-                onChange={(event) => setAmount(Number(event.target.value))}
-                className="mt-3 h-2 w-full cursor-pointer accent-[#0b4537]"
-                aria-label="Adjust deposit amount"
-              />
-              {!amountIsValid && <p className="mt-3 text-xs font-medium text-[#b34f43]" role="status">Enter an amount between {money(minimum)} and {money(maximum)}.</p>}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col justify-between gap-5 bg-[#0b4537] p-5 text-white sm:p-7 lg:p-8">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[.15em] text-[#b9f47f]">What you receive</p>
-            <p className="mt-3 text-sm text-white/75">{plan ? `${plan.name} · ${daily.toFixed(2)}% a day · ${days} days` : 'Pick a plan'}</p>
-            <p className="mt-2 text-xs text-white/60">{totalLabel}</p>
-            <p className="mt-1 break-words text-3xl font-semibold tracking-tight text-[#b9f47f] sm:text-4xl">{amountIsValid && plan ? money(totalAtMaturity) : '—'}</p>
-            <p className="mt-1 text-xs text-[#b9f47f]/80">{plan && amountIsValid ? `+${termPercent.toFixed(1)}% illustrative return over the term` : 'Estimate appears when the amount fits the plan'}</p>
-          </div>
-          <dl className="grid grid-cols-2 gap-3">
-            {[
-              ['Per day (illustrative)', amountIsValid ? money(Math.round(amount * (daily / 100))) : '—'],
-              ['Per week (illustrative)', amountIsValid ? money(week) : '—'],
-              ['Per month (illustrative)', amountIsValid ? money(month) : '—'],
-              ['Whole term income', amountIsValid ? money(profit) : '—'],
-              ['Principal', amountIsValid ? (principalReturned ? money(amount) : 'Not returned') : '—'],
-              [principalReturned ? 'Total at maturity' : 'Illustrative income', amountIsValid ? money(totalAtMaturity) : '—'],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl bg-white/10 px-3 py-3">
-                <dt className="text-[11px] text-white/65">{label}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="grid grid-cols-3 gap-2 text-[11px] leading-4 text-white/70">
-            <p><span className="block text-white/45">Plan opens</span>{openedLabel}</p>
-            <p><span className="block text-white/45">{firstCreditLabel}</span>{firstCreditValue}</p>
-            <p><span className="block text-white/45">Principal</span>{plan ? (principalReturned ? `Back ${maturity}` : 'Per plan terms') : '—'}</p>
-          </div>
-          <a
-            href={plan && amountIsValid ? planDepositHref(plan, amount) : '/dashboard/wallet?mode=deposit'}
-            className="soft-3d-button inline-flex min-h-12 items-center justify-center rounded-xl px-4 py-3 text-center text-sm font-semibold"
-          >
-            {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
-          </a>
-          <p className="text-[11px] leading-5 text-white/60">Estimate only. Actual returns follow the plan terms and your account ledger. {sourceNote ?? 'Figures follow the current plan catalogue.'}</p>
-        </div>
-      </div>
-    </section>
-  )
-}
+export { PlanCalculator } from './plan-calculator'

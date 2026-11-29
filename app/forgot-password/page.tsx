@@ -13,7 +13,7 @@ export default function CreateAccountPage() {
   }, [router])
 
   return (
-    <main className="auth-page">
+    <main className="auth-page film-grain">
       <div className="auth-card">
         <p className="eyebrow inline-flex items-center gap-1.5"><UserPlus size={14} aria-hidden="true" /> Redirecting</p>
         <h1>Opening your account</h1>

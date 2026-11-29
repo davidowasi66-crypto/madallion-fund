@@ -24,6 +24,7 @@ import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
+import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
 import {
   getLedgerProfile,
   getMemberAccounts,
@@ -60,6 +61,7 @@ export default function DashboardPage() {
   const [ledgers, setLedgers] = useState<Row[]>([])
   const [accounts, setAccounts] = useState<Row[]>([])
   const [transactions, setTransactions] = useState<Row[]>([])
+  const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [statementAccount, setStatementAccount] = useState('')
   const [statement, setStatement] = useState<Row | null>(null)
   const [statementLoading, setStatementLoading] = useState(false)
@@ -138,6 +140,10 @@ export default function DashboardPage() {
         softNotice = softNotice || msg
       }
 
+      void getReferralCredits()
+        .then((credits) => { if (mounted) setReferralCredits(credits) })
+        .catch(() => undefined)
+
       if (transactionResult.status === 'fulfilled') {
         setTransactions(rowsFrom(transactionResult.value, 'transactions', 'items', 'data'))
       } else {
@@ -197,9 +203,24 @@ export default function DashboardPage() {
   const role = String(profile?.role ?? '').toLowerCase()
   const isAdmin = role === 'admin' || role === 'superadmin'
   const currency = String(profile?.currency ?? profile?.base_currency ?? ledgers[0]?.currency ?? 'NGN')
+  const referralAvailable = Math.max(0, toNumeric(referralCredits?.available))
+  const referralAccountIncluded = accounts.some((account) =>
+    /referral|commission|bonus|reward/i.test(
+      [account.name, account.account_name, account.account_number, account.type].filter(Boolean).join(' '),
+    ),
+  )
+  const referralTransactionIncluded = transactions.some((transaction) =>
+    /referral|commission|invite bonus/i.test(
+      [transaction.description, transaction.narration, transaction.reference, transaction.type, transaction.kind, transaction.category]
+        .filter(Boolean)
+        .join(' '),
+    ),
+  )
   const balance = useMemo(
-    () => accounts.reduce((sum, account) => sum + toNumeric(account.balance ?? account.current_balance ?? account.amount), 0),
-    [accounts],
+    () =>
+      accounts.reduce((sum, account) => sum + toNumeric(account.balance ?? account.current_balance ?? account.amount), 0) +
+      (referralAccountIncluded || referralTransactionIncluded ? 0 : referralAvailable),
+    [accounts, referralAccountIncluded, referralTransactionIncluded, referralAvailable],
   )
   const deposits = useMemo(() => transactionTotal(transactions, 'deposit'), [transactions])
   const withdrawals = useMemo(() => transactionTotal(transactions, 'withdraw'), [transactions])
@@ -251,7 +272,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="member-tab-page min-h-screen bg-[#f4f8f3] text-[#101d1a]">
+    <main className="cinematic-page film-grain member-tab-page min-h-screen bg-[#06130F] text-[#eaf2ed]">
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#0a211e] p-5 text-[#edf7f1] transition-transform lg:translate-x-0 ${
           menuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
@@ -334,16 +355,16 @@ export default function DashboardPage() {
               <p className="mt-3 text-4xl font-semibold tracking-tight">
                 {hideBalance ? '••••••' : toMoney(balance, '₦0')}
               </p>
-              <p className="mt-2 text-xs text-[#8eaea0]">{currency} ledger · funds on your Madallion accounts</p>
+              <p className="mt-2 text-xs text-[#8eaea0]">{currency} ledger · funds on your Madallion accounts{referralAvailable > 0 ? ' · includes referral earnings' : ''}</p>
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <Link
-                  href="/dashboard/wallet"
+                  href="/dashboard/wallet?mode=deposit"
                   className="flex items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-semibold text-[#0b4537]"
                 >
                   + Deposit
                 </Link>
                 <Link
-                  href="/dashboard/wallet"
+                  href="/dashboard/wallet?mode=withdraw"
                   className="flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/5 py-3.5 text-sm font-semibold text-white"
                 >
                   <ArrowUpRight size={16} /> Withdraw
@@ -393,7 +414,7 @@ export default function DashboardPage() {
           <div className="mt-5 grid grid-cols-4 gap-3">
             <QuickTile href="/dashboard/investments" label="Invest" icon={<Layers size={18} />} tone="violet" />
             <QuickTile href="/dashboard/activity" label="Activity" icon={<FileText size={18} />} tone="blue" />
-            <QuickTile href="/affiliate" label="Referrals" icon={<Users size={18} />} tone="amber" />
+            <QuickTile href="/affiliate#downline" label="Downline" icon={<Users size={18} />} tone="amber" />
             <QuickTile href="/plans" label="Plans" icon={<Gift size={18} />} tone="rose" />
           </div>
 
@@ -576,9 +597,17 @@ function AccountRow({ account, onStatement }: { account: Row; onStatement: () =>
   )
 }
 
+function transactionLabel(transaction: Row): string {
+  const raw = String(transaction.description ?? transaction.narration ?? transaction.reference ?? transaction.type ?? 'Ledger transaction')
+  const combined = [transaction.description, transaction.narration, transaction.reference, transaction.type, transaction.kind, transaction.category]
+    .filter(Boolean)
+    .join(' ')
+  return /referral|commission|invite bonus/i.test(combined) ? 'Referral payment' : raw
+}
+
 function TransactionRow({ transaction }: { transaction: Row }) {
   const amount = toNumeric(transaction.amount ?? transaction.total_amount ?? transaction.value)
-  const label = String(transaction.description ?? transaction.reference ?? transaction.type ?? 'Ledger transaction')
+  const label = transactionLabel(transaction)
   const date = transaction.created_at ?? transaction.createdAt ?? transaction.date
   const pending = String(transaction.status ?? '').toLowerCase() === 'pending'
   return (

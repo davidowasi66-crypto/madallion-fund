@@ -18,13 +18,14 @@ import {
   Wallet,
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
-import { getLedgerProfile, getMemberAccount, getMemberAccountEntries } from '@/lib/xano-ledger'
+import { getLedgerProfile, getMemberAccount, getMemberAccountEntries, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
-import { memberSafeError } from '@/lib/member-routes'
+import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
+import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
-import { AutoCompoundToggle, MaturityProgressBar, PortfolioSummary } from '@/components/investment-widgets'
+import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
@@ -44,6 +45,16 @@ const navigation = [
   { href: '/dashboard/notifications', label: 'Notifications' },
   { href: '/affiliate', label: 'Referrals' }
 ]
+
+function referralTransactionRecorded(response: any): boolean {
+  return rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data').some((row) =>
+    /referral|commission|invite bonus/i.test(
+      [row.description, row.narration, row.reference, row.type, row.kind, row.category]
+        .filter(Boolean)
+        .join(' '),
+    ),
+  )
+}
 
 function rowsFrom(response: any, ...keys: string[]): Row[] {
   if (Array.isArray(response)) return response
@@ -76,6 +87,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [payoutReady, setPayoutReady] = useState(false)
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
+  const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
+  const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
   const [accountDetail, setAccountDetail] = useState<{ account: Row; entries: Row[] } | null>(null)
   const [accountLoading, setAccountLoading] = useState(false)
@@ -135,6 +148,17 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               ? rowsFrom(response, 'accounts', 'items', 'data.accounts', 'data.items', 'data')
               : rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data'),
           )
+          if (section === 'wallet') {
+            void (async () => {
+              const referral = await getReferralCredits().catch(() => null)
+              if (!mounted) return
+              setReferralCredits(referral)
+              if (referral && Number(referral.available) > 0) {
+                const ledger = await getMemberTransactions().catch(() => null)
+                if (mounted) setReferralPosted(referralTransactionRecorded(ledger))
+              }
+            })()
+          }
         }
       } catch (cause) {
         if (!mounted) return
@@ -165,23 +189,37 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         : 'Your investment positions and maturity progress.'
 
   const investments = rows as Investment[]
+  const referralAvailable = Math.max(0, toNumeric(referralCredits?.available))
+  const referralAccountIncluded = rows.some((row) =>
+    /referral|commission|bonus|reward/i.test(
+      [row.name, row.account_name, row.account_number, row.type].filter(Boolean).join(' '),
+    ),
+  )
   const walletBalance = useMemo(
     () =>
       section === 'wallet'
-        ? rows.reduce((sum, row) => sum + toNumeric(row.balance ?? row.current_balance ?? row.amount), 0)
+        ? rows.reduce((sum, row) => sum + toNumeric(row.balance ?? row.current_balance ?? row.amount), 0) +
+          (referralAccountIncluded || referralPosted ? 0 : referralAvailable)
         : 0,
-    [rows, section],
+    [rows, section, referralAccountIncluded, referralPosted, referralAvailable],
   )
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
+
+  function switchMode(next: 'deposit' | 'withdraw') {
+    setMode(next)
+    setAmount('')
+    setError('')
+    setActionMessage('')
+  }
   const amountError = mode === 'deposit'
-    ? amountNum > 0 && amountNum < 10_000
-      ? 'Minimum deposit is ₦10,000.'
+    ? amountNum > 0 && amountNum < MIN_DEPOSIT_NGN
+      ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`
       : amountNum > 5_000_000
         ? 'Maximum deposit is ₦5,000,000.'
         : ''
-    : amountNum > 0 && amountNum < 1_000
-      ? 'Minimum withdrawal is ₦1,000.'
+    : amountNum > 0 && amountNum < MIN_WITHDRAWAL_NGN
+      ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`
       : amountNum > walletBalance
         ? 'Amount exceeds your available balance.'
         : ''
@@ -193,16 +231,16 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError('Enter a valid amount greater than zero.')
       return
     }
-    if (mode === 'deposit' && amountNum < 10_000) {
-      setError('The minimum deposit is ₦10,000.')
+    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_NGN) {
+      setError(`The minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`)
       return
     }
     if (mode === 'deposit' && amountNum > 5_000_000) {
       setError('The maximum deposit is ₦5,000,000.')
       return
     }
-    if (mode === 'withdraw' && amountNum < 1000) {
-      setError('The minimum withdrawal is ₦1,000.')
+    if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_NGN) {
+      setError(`The minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`)
       return
     }
     if (mode === 'withdraw' && amountNum > walletBalance) {
@@ -236,7 +274,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   }
 
   return (
-    <main className="member-tab-page min-h-screen bg-[#f4f8f3] text-[#101d1a] lg:bg-[#071a18] lg:text-[#edf7f1]">
+    <main className="cinematic-page film-grain member-tab-page min-h-screen bg-[#06130F] text-[#eaf2ed]">
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#0a211e] p-5 text-[#edf7f1] transition-transform lg:translate-x-0 ${
           menuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
@@ -326,7 +364,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="mt-5 flex rounded-2xl bg-black/25 p-1">
                   <button
                     type="button"
-                    onClick={() => setMode('deposit')}
+                    onClick={() => switchMode('deposit')}
                     className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
                       mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'text-[#a8c7b8]'
                     }`}
@@ -336,7 +374,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMode('withdraw')}
+                    onClick={() => switchMode('withdraw')}
                     className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
                       mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'text-[#a8c7b8]'
                     }`}
@@ -353,7 +391,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <input
                       type="number"
                       inputMode="decimal"
-                      min={mode === 'deposit' ? 10_000 : 1_000}
+                      min={mode === 'deposit' ? MIN_DEPOSIT_NGN : MIN_WITHDRAWAL_NGN}
                       max={mode === 'deposit' ? 5_000_000 : walletBalance}
                       step="1"
                       placeholder="0.00"
@@ -373,7 +411,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {(mode === 'deposit' ? [10_000, 25_000, 100_000, 500_000] : [1000, 5000, 10000, 25000]).map((preset) => (
+                  {(mode === 'deposit' ? [5_000, 10_000, 25_000, 100_000] : [5_000, 10_000, 25_000, 50_000]).map((preset) => (
                     <button
                       key={preset}
                       type="button"
@@ -443,6 +481,33 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   {error}
                 </div>
               )}
+
+              <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Referral earnings</p>
+                    <p className="mt-1 text-lg font-semibold text-[#0b4537]">{toMoney(referralAvailable, '₦0')}</p>
+                  </div>
+                  <Link href="/affiliate" className="text-xs font-semibold text-[#0b4537] underline">
+                    Invite &amp; earn
+                  </Link>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-[#60716b]">
+                  Earn {toMoney(REFERRAL_REWARD_NGN)} for each qualified referral. Referral payouts are added to your
+                  wallet and recorded as <span className="font-semibold">Referral payment</span> in transaction history.
+                  {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
+                  {referralAvailable >= MIN_WITHDRAWAL_NGN
+                    ? ' You can withdraw them with your wallet balance.'
+                    : ` Withdrawals open at ${toMoney(MIN_WITHDRAWAL_NGN)}.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => switchMode('withdraw')}
+                  className="soft-3d-button mt-3 w-full rounded-xl py-3 text-xs font-semibold"
+                >
+                  Withdraw earnings
+                </button>
+              </section>
 
               <section className="mt-6 mb-8">
                 <div className="flex items-center justify-between">
@@ -606,7 +671,16 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                         >
                           <MaturityProgressBar investment={investment} />
                           <MaturityActions investment={investment} />
-                          <AutoCompoundToggle investment={investment} />
+                          <AutoRolloverToggle
+                            investment={investment}
+                            onChange={(enabled) =>
+                              setRows((current) =>
+                                current.map((row) =>
+                                  row.id != null && row.id === investment.id ? { ...row, rollover_enabled: enabled } : row,
+                                ),
+                              )
+                            }
+                          />
                           <FeeBreakdown investment={investment} />
                           <InvestmentCertificate investment={investment} memberName={memberName} />
                         </div>
@@ -634,9 +708,17 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   )
 }
 
+function transactionLabel(row: Row): string {
+  const raw = String(row.description ?? row.narration ?? row.reference ?? row.type ?? 'Ledger transaction')
+  const combined = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
+    .filter(Boolean)
+    .join(' ')
+  return /referral|commission|invite bonus/i.test(combined) ? 'Referral payment' : raw
+}
+
 function Transaction({ row, memberName }: { row: Row; memberName: string }) {
   const amount = toNumeric(row.amount ?? row.total_amount ?? row.value)
-  const label = String(row.description ?? row.reference ?? row.type ?? 'Ledger transaction')
+  const label = transactionLabel(row)
   const created = row.created_at ?? row.createdAt ?? row.date
   const timestamp = created ? (Number(created) < 1e12 ? Number(created) * 1000 : created) : null
   const kind = String(row.type ?? row.kind ?? row.description ?? '').toLowerCase()

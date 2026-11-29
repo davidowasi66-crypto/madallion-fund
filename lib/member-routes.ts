@@ -1,4 +1,5 @@
 import { xanoRequest } from '@/lib/xano-auth'
+import { localReferralCreditSummary, markLocalReferralCreditsSynced } from '@/lib/referral-local'
 
 /** GET /api:ledger-api/referral/credits */
 export type ReferralCredits = {
@@ -106,14 +107,28 @@ function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
   }
 }
 
+function creditsFromLocal(): ReferralCredits | null {
+  const local = localReferralCreditSummary()
+  if (local.available <= 0) return null
+  return {
+    available: local.available,
+    pending_hold: 0,
+    lifetime: local.available,
+    cap: 0,
+    currency: 'NGN',
+    qualified: local.count,
+    referrals: local.count,
+  }
+}
+
 export async function getReferralCredits(): Promise<ReferralCredits | null> {
   try {
     const body = unwrapObject(await xanoRequest('/api:ledger-api/referral/credits', { method: 'GET' }, { auth: true }))
     // The route answered (no 404): no credit record yet means zero earned.
     if (!body || (body.available == null && body.lifetime == null && body.cap == null)) {
-      return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN' }
+      return creditsFromLocal() ?? { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN' }
     }
-    return {
+    const credit: ReferralCredits = {
       available: numField(body.available),
       pending_hold: numField(body.pending_hold ?? body.pendingHold),
       lifetime: numField(body.lifetime),
@@ -122,12 +137,19 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
       qualified: body.qualified,
       referrals: body.referrals != null ? numField(body.referrals) : undefined,
     }
+    if (credit.available > 0) {
+      markLocalReferralCreditsSynced('xano-referral-credits')
+      return credit
+    }
+    return creditsFromLocal() ?? credit
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     // A missing credit record is not an error for a new member; show zero rather than "unavailable".
     if (/(?:^|\D)404(?:\D|$)|not found/i.test(message)) {
-      return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN', qualified: 0, referrals: 0 }
+      return creditsFromLocal() ?? { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN', qualified: 0, referrals: 0 }
     }
+    const local = creditsFromLocal()
+    if (local) return local
     const fallback = creditsFromReferralMe(await getReferralMe().catch(() => null))
     if (fallback) return fallback
     throw cause

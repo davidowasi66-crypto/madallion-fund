@@ -102,7 +102,7 @@ export function sampleProofs(): PublicProof[] {
     ['Maturity payout', 1_240_000, 'Paid', 1000 * 60 * 60 * 5, 'Fu*** A.'],
     ['Withdrawal paid', 325_000, 'Completed', 1000 * 60 * 60 * 11, 'Bl*** K.'],
     ['Deposit confirmed', 2_400_000, 'Credited', 1000 * 60 * 60 * 19, 'Ol*** M.'],
-    ['Referral reward', 75_000, 'Credited', 1000 * 60 * 60 * 27, 'Ai*** D.'],
+    ['Referral payment', 1_000, 'Credited', 1000 * 60 * 60 * 27, 'Ai*** D.'],
   ] as const
 
   return rows.map(([kind, amount, status, offset, member], index) => ({

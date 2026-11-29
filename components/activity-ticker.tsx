@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { Activity, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { xanoRequest } from '@/lib/xano-auth'
 import { antiThrottleSwrConfig } from '@/lib/swr'
+import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
 
 type ActivityKind = 'Deposit' | 'Withdrawal' | 'Payout'
 type ActivityItem = {
@@ -19,8 +20,8 @@ type ActivityTickerProps = { variant?: 'landing' | 'member' | 'header' | 'member
 
 const MAX_LIVE = 12
 const MIN_MARQUEE_ITEMS = 12
-const MIN_DEPOSIT = 5_000
-const MIN_WITHDRAWAL = 3_000
+const MIN_DEPOSIT = MIN_DEPOSIT_NGN
+const MIN_WITHDRAWAL = MIN_WITHDRAWAL_NGN
 
 function meetsDisplayFloor(item: ActivityItem) {
   return item.amount >= (item.type === 'Deposit' ? MIN_DEPOSIT : MIN_WITHDRAWAL)
@@ -220,9 +221,9 @@ function repeatToFill(items: ActivityItem[]): ActivityItem[] {
 }
 
 function typeTone(type: ActivityKind) {
-  if (type === 'Withdrawal') return 'text-[#a15f18] bg-[#fff4df]'
-  if (type === 'Deposit') return 'text-[#28668a] bg-[#eaf6fb]'
-  return 'text-[#2f7a4a] bg-[#eef7eb]'
+  if (type === 'Withdrawal') return 'text-[#ffd38a] bg-[#3a2c1c]'
+  if (type === 'Deposit') return 'text-[#9ed7f2] bg-[#12303a]'
+  return 'text-[#e7d3a1] bg-[#3b3020]'
 }
 
 function memberTypeTone(type: ActivityKind) {
@@ -253,18 +254,18 @@ function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) 
 
 function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
   return (
-    <article className="soft-3d w-[224px] shrink-0 rounded-2xl border border-[#e7eee8] p-3.5">
+    <article className="soft-3d-dark w-[224px] shrink-0 rounded-2xl border border-white/10 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[.12em] ${typeTone(item.type)}`}>
           {directionIcon(item.type, 11)}
           {item.type}
         </span>
-        <time dateTime={new Date(item.createdAt).toISOString()} className="text-[10px] font-medium text-[#829088]">
+        <time dateTime={new Date(item.createdAt).toISOString()} className="text-[10px] font-medium text-[#789589]">
           {relativeTime(item.createdAt, now)}
         </time>
       </div>
-      <p className="mt-2 truncate text-sm font-semibold text-[#0b4537]">{item.displayName}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-[#0b4537]">{naira(item.amount)}</p>
+      <p className="mt-2 truncate text-sm font-semibold text-[#EDF5F0]">{item.displayName}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{naira(item.amount)}</p>
     </article>
   )
 }
@@ -272,7 +273,6 @@ function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
 export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   const isMember = variant === 'member'
   const isHeader = variant === 'header' || variant === 'memberHeader'
-  const isMemberHeader = variant === 'memberHeader'
   const [mounted, setMounted] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [sampleAnchor] = useState(() => Date.now())
@@ -316,7 +316,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   if (isHeader) {
     return (
       <div
-        className={isMemberHeader ? 'soft-3d-dark overflow-hidden rounded-xl border border-white/10 py-2' : 'border-t border-[#dfe8e2]/80 bg-[#fbfcfa] py-2'}
+        className={'overflow-hidden border-t border-white/10 bg-[#06130F]/95 py-2'}
         aria-label="Recent member activity"
       >
         <div className="relative overflow-hidden activity-marquee-mask">
@@ -325,19 +325,19 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
               {[0, 1].map((copy) => (
                 <div key={copy} className="flex shrink-0 items-center gap-6 pr-6" aria-hidden={copy === 1 ? true : undefined}>
                   {half.map((item, index) => (
-                    <span key={`${item.id}-header-${copy}-${index}`} className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] ${isMemberHeader ? 'text-[#91b0a2]' : 'text-[#60716b]'}`}>
+                    <span key={`${item.id}-header-${copy}-${index}`} className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[#91b0a2]">
                       {directionIcon(item.type, 12)}
-                      <span className={`font-semibold ${isMemberHeader ? 'text-[#edf7f1]' : 'text-[#0b4537]'}`}>{item.displayName}</span>
-                      <span className={isMemberHeader ? 'text-[#91b0a2]' : undefined}>{verb(item.type)}</span>
-                      <span className={`font-semibold ${isMemberHeader ? 'text-[#b9f47f]' : 'text-[#0b4537]'}`}>{naira(item.amount)}</span>
-                      <span className={isMemberHeader ? 'text-[#789589]' : 'text-[#9aa8a1]'}>· {relativeTime(item.createdAt, now)}</span>
+                      <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
+                      <span className="text-[#91b0a2]">{verb(item.type)}</span>
+                      <span className="font-semibold text-[#C7A566]">{naira(item.amount)}</span>
+                      <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
                     </span>
                   ))}
                 </div>
               ))}
             </div>
           ) : (
-            <div className={`h-4 w-full animate-pulse rounded ${isMemberHeader ? 'bg-[#12342d]' : 'bg-[#eef4ec]'}`} />
+            <div className="h-4 w-full animate-pulse rounded bg-[#12342d]" />
           )}
         </div>
       </div>
@@ -347,35 +347,25 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   return (
     <section
       aria-label="Live ledger activity"
-      className={
-        isMember
-          ? 'soft-3d-dark rounded-2xl border border-white/10 p-3 sm:p-4'
-          : 'soft-3d rounded-2xl border border-[#e1e9e3] p-4 sm:p-5'
-      }
+      className="soft-3d-dark rounded-2xl border border-white/10 p-4 sm:p-5"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <p
-            className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] ${
-              isMember ? 'text-[#b9f47f]' : 'text-[#2f7a4a]'
-            }`}
+            className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]"
           >
             <Activity size={12} aria-hidden="true" />
             Live ledger activity
           </p>
-          <h2 className={`mt-0.5 text-base font-semibold sm:text-lg ${isMember ? 'text-[#edf7f1]' : 'text-[#0b4537]'}`}>
+          <h2 className="mt-0.5 text-base font-semibold sm:text-lg text-[#EDF5F0]">
             Payouts · Deposits · Withdrawals
           </h2>
         </div>
         <span
           role="status"
-          className={
-            isMember
-              ? 'inline-flex items-center gap-1.5 rounded-full border border-[#315448] bg-[#0d2c26] px-2.5 py-1 text-[10px] font-semibold text-[#b9f47f]'
-              : 'inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800'
-          }
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#C7A566]/25 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]"
         >
-          <span className={`size-1.5 animate-pulse rounded-full ${isMember ? 'bg-[#b9f47f]' : 'bg-emerald-500'}`} aria-hidden="true" />
+          <span className="size-1.5 animate-pulse rounded-full bg-[#B9F47F]" aria-hidden="true" />
           Live
         </span>
       </div>

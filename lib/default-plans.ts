@@ -1,5 +1,6 @@
 // Public plan terms used when the live catalogue has not loaded yet.
 import type { Plan } from './investment-api'
+import { MIN_PLAN_NGN } from './program-limits'
 
 export const DEFAULT_PLANS: Plan[] = [
   {
@@ -8,7 +9,7 @@ export const DEFAULT_PLANS: Plan[] = [
     description: 'Build your base.',
     roi_percent: 1.2,
     duration_days: 30,
-    min_amount: 50_000,
+    min_amount: MIN_PLAN_NGN,
     max_amount: 499_000,
     principal_returned: true,
     status: 'active',

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Bell, CalendarClock, RotateCw, Wallet } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
-import { resolveMaturity, setAutoRollover, type MaturityResolutionAction } from '@/lib/investment-controls-api'
+import { resolveMaturity, type MaturityResolutionAction } from '@/lib/investment-controls-api'
 import { memberSafeError } from '@/lib/member-routes'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
@@ -35,44 +35,12 @@ export function MaturityActions({ investment }: { investment: Investment }) {
     investment.maturity_at ?? investment.ends_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
   )
   const matured = maturity != null && maturity <= Date.now()
-  const [rollover, setRollover] = useState<boolean | null>(
-    typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null,
-  )
   const [choice, setChoice] = useState<MaturityResolutionAction | null>(null)
-  const [busy, setBusy] = useState<'rollover' | MaturityResolutionAction | null>(null)
+  const [busy, setBusy] = useState<MaturityResolutionAction | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   if (investmentId == null) return null
-
-  async function toggleRollover() {
-    const next = !(rollover ?? false)
-    setBusy('rollover')
-    setError('')
-    setMessage('')
-    try {
-      const saved = await setAutoRollover(investmentId!, next)
-      if (!saved) {
-        setError('Saving the rollover preference needs the rollover route in Xano. Nothing was changed.')
-        return
-      }
-      if (saved.success === false) {
-        setError('The ledger did not accept the rollover preference.')
-        return
-      }
-      const enabled = saved.rollover_enabled ?? next
-      setRollover(enabled)
-      setMessage(
-        enabled
-          ? 'Auto-rollover is on. Matured funds renew into the same plan.'
-          : 'Auto-rollover is off. Matured funds return to your wallet.',
-      )
-    } catch (cause) {
-      setError(memberSafeError(cause, 'Unable to save the rollover preference.'))
-    } finally {
-      setBusy(null)
-    }
-  }
 
   async function resolve(action: MaturityResolutionAction) {
     setBusy(action)
@@ -143,24 +111,11 @@ export function MaturityActions({ investment }: { investment: Investment }) {
           )}
         </div>
       ) : (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#f4f8f3] px-3 py-3">
-          <div>
-            <p className="text-xs font-semibold text-[#0b4537]">Auto-rollover</p>
-            <p className="mt-0.5 text-[11px] text-[#708079]">
-              {rollover == null ? 'Preference not reported yet.' : rollover ? 'On — funds renew at maturity.' : 'Off — funds return to your wallet.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(rollover)}
-            disabled={busy != null}
-            onClick={() => void toggleRollover()}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${rollover ? 'bg-[#0b4537]' : 'bg-[#cbd5cf]'}`}
-          >
-            <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${rollover ? 'translate-x-6' : 'translate-x-1'}`} />
-            <span className="sr-only">{rollover ? 'Turn off' : 'Turn on'} auto-rollover</span>
-          </button>
+        <div className="mt-3 rounded-xl bg-[#f4f8f3] px-3 py-3">
+          <p className="text-xs font-semibold text-[#0b4537]">Set your maturity plan</p>
+          <p className="mt-0.5 text-[11px] text-[#708079]">
+            Use the auto-rollover control above while the plan is active. When it matures, choose a payout or rollover instruction here.
+          </p>
         </div>
       )}
 

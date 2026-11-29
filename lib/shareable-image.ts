@@ -77,8 +77,11 @@ export function saveFile(file: File) {
   const link = document.createElement('a')
   link.href = url
   link.download = file.name
+  link.rel = 'noopener'
+  document.body.appendChild(link)
   link.click()
-  URL.revokeObjectURL(url)
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
 export async function shareImage(file: File, title: string, text: string): Promise<'shared' | 'downloaded'> {

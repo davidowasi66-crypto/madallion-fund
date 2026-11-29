@@ -13,6 +13,10 @@ const nextConfig = {
     NEXT_PUBLIC_XANO_PAYMENT_URL:
       process.env.NEXT_PUBLIC_XANO_PAYMENT_URL ?? process.env.XANO_PAYMENT_URL,
   },
+  allowedDevOrigins: [
+    'work-1-bwvjjsbljxkanmbo.prod-runtime.all-hands.dev',
+    'work-2-bwvjjsbljxkanmbo.prod-runtime.all-hands.dev',
+  ],
   typescript: { ignoreBuildErrors: false },
   agentRules: false,
   images: { unoptimized: true },

@@ -177,6 +177,27 @@ export async function getInvestmentSchedule(investmentId: string | number): Prom
   }
 }
 
+/** GET /api:ledger-api/investments/{investment_id}/rollover */
+export async function getAutoRollover(
+  investmentId: string | number,
+): Promise<RolloverPreference | null> {
+  try {
+    const body = unwrap(
+      await xanoRequest(investmentPath(investmentId, '/rollover'), { method: 'GET' }, { auth: true }),
+    )
+    if (!Object.keys(body).length) return null
+    return {
+      success: optionalBoolean(body.success),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      rollover_enabled: optionalBoolean(body.rollover_enabled),
+      rollover_mode: optionalString(body.rollover_mode) as RolloverMode | undefined,
+    }
+  } catch (cause) {
+    if (isPendingRoute(cause)) return null
+    throw cause
+  }
+}
+
 /** PATCH /api:ledger-api/investments/{investment_id}/rollover */
 export async function setAutoRollover(
   investmentId: string | number,

@@ -81,18 +81,18 @@ export function ShareLinkManager({
   }
 
   return (
-    <div className="mt-3 rounded-xl bg-[#f4f8f3] p-3">
-      <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Signed public share</p>
+    <div className="mt-3 rounded-xl border border-[#dfe8e2] bg-[#f4f8f3] p-3 lg:border-white/10 lg:bg-white/[.045]">
+      <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088] lg:text-[#C7A566]">Signed public share</p>
 
       {link ? (
         <>
-          <p className="mt-2 break-all font-mono text-[11px] leading-4 text-[#0b4537]">{link}</p>
-          {expiresAt && <p className="mt-1 text-[11px] text-[#829088]">Expires {formatTimestamp(expiresAt)}</p>}
+          <p className="mt-2 break-all font-mono text-[11px] leading-4 text-[#0b4537] lg:text-[#F3F6F2]">{link}</p>
+          {expiresAt && <p className="mt-1 text-[11px] text-[#829088] lg:text-[#A8C7B8]">Expires {formatTimestamp(expiresAt)}</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => void copy()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#dfe8e2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0b4537]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#dfe8e2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0b4537] lg:border-white/10 lg:bg-white/[.08] lg:text-[#F3F6F2]"
             >
               <Copy size={12} aria-hidden="true" /> Copy
             </button>
@@ -101,24 +101,24 @@ export function ShareLinkManager({
                 type="button"
                 disabled={busy}
                 onClick={() => void revoke()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#f0d7d0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#a3402a] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#f0d7d0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#a3402a] disabled:opacity-50 lg:border-rose-300/20 lg:bg-rose-400/10 lg:text-rose-200"
               >
                 <Trash2 size={12} aria-hidden="true" /> Revoke
               </button>
             ) : (
-              <span className="text-[11px] text-[#829088]">Issued by the ledger — revoke it from support.</span>
+              <span className="text-[11px] text-[#829088] lg:text-[#94A69D]">Issued by the ledger — revoke it from support.</span>
             )}
           </div>
         </>
       ) : (
         <>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <label className="text-[11px] text-[#829088]">
+            <label className="text-[11px] text-[#829088] lg:text-[#94A69D]">
               Expires in
               <select
                 value={days}
                 onChange={(event) => setDays(Number(event.target.value))}
-                className="ml-2 rounded-lg border border-[#dfe8e2] bg-white px-2 py-1.5 text-[11px] text-[#0b4537]"
+                className="ml-2 rounded-lg border border-[#dfe8e2] bg-white px-2 py-1.5 text-[11px] text-[#0b4537] lg:border-white/10 lg:bg-[#0b2420] lg:text-[#F3F6F2]"
               >
                 {EXPIRY_OPTIONS.map((option) => (
                   <option key={option.days} value={option.days}>{option.label}</option>
@@ -129,19 +129,19 @@ export function ShareLinkManager({
               type="button"
               disabled={busy}
               onClick={() => void create()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b4537] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b4537] px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50 lg:bg-[#C7A566] lg:text-[#171208]"
             >
               <Link2 size={12} aria-hidden="true" /> {busy ? 'Creating…' : 'Create link'}
             </button>
           </div>
-          <p className="mt-2 text-[11px] leading-4 text-[#829088]">
+          <p className="mt-2 text-[11px] leading-4 text-[#829088] lg:text-[#94A69D]">
             A signed link shows this investment snapshot only — no account access, and it stops working at expiry.
           </p>
         </>
       )}
 
-      {message && <p role="status" className="mt-2 text-[11px] text-[#2f7a4a]">{message}</p>}
-      {error && <p role="alert" className="mt-2 text-[11px] text-red-700">{error}</p>}
+      {message && <p role="status" className="mt-2 text-[11px] text-[#2f7a4a] lg:text-[#E7D3A1]">{message}</p>}
+      {error && <p role="alert" className="mt-2 text-[11px] text-red-700 lg:text-rose-300">{error}</p>}
     </div>
   )
 }
