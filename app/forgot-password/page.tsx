@@ -5,6 +5,19 @@ import { FormEvent, useState } from 'react'
 import { Mail, ShieldCheck } from 'lucide-react'
 import { xanoRequestReset } from '@/lib/xano-auth'
 
+function supportHref() {
+  const configured = [process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL, process.env.NEXT_PUBLIC_TELEGRAM_GROUP_URL]
+    .map((value) => value?.trim())
+    .find((value) => value && !/your-(support|group)/i.test(value))
+  return configured || 'https://t.me/madallionfund'
+}
+const SUPPORT_URL = supportHref()
+const GENERIC_MESSAGE = 'If that email is registered, a reset link has been sent. Check your inbox and spam folder.'
+
+function isUnknownEmail(cause: unknown) {
+  return cause instanceof Error && /\b404\b|no user found/i.test(cause.message)
+}
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
@@ -18,9 +31,13 @@ export default function ForgotPasswordPage() {
     setError('')
     try {
       const result = await xanoRequestReset(email.trim().toLowerCase())
-      setMessage(result?.message || 'If that email is registered, a reset link has been sent.')
+      setMessage(result?.message || GENERIC_MESSAGE)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to request a reset link.')
+      if (isUnknownEmail(cause)) {
+        setMessage(GENERIC_MESSAGE)
+      } else {
+        setError('We could not send the reset email right now. Please try again or contact support for help recovering your account.')
+      }
     } finally {
       setLoading(false)
     }
@@ -42,6 +59,10 @@ export default function ForgotPasswordPage() {
           {error && <p role="alert" className="auth-error">{error}</p>}
           <button type="submit" disabled={loading}>{loading ? 'Sending reset link…' : 'Send reset link'}</button>
         </form>
+        <p className="auth-footer">
+          Still can’t access your email?{' '}
+          <a href={SUPPORT_URL} target="_blank" rel="noreferrer">Contact support</a>
+        </p>
         <p className="auth-footer">Remembered it? <Link href="/login">Sign in</Link></p>
       </div>
     </main>
