@@ -38,6 +38,8 @@ const toMs = (value: unknown, fallback: number) => {
   return fallback
 }
 
+const dayCountLabel = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
+
 function shareInvestmentFrom(result: unknown, plan: Plan, amount: number): Investment {
   const payload = result as Record<string, any> | null | undefined
   const body = payload?.investment ?? payload?.data?.investment ?? payload?.data ?? payload
@@ -380,7 +382,7 @@ export function MaturityProgressBar({
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{matured ? 'Matured' : scheduled ? 'Starts in' : 'Remaining'}</p>
-          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? `${daysUntilStart} days` : `${daysLeft} days`}</p>
+          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? dayCountLabel(daysUntilStart) : dayCountLabel(daysLeft)}</p>
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{scheduled ? 'Daily earnings' : earnedToday == null ? 'Illustrative / day' : 'Today · ledger'}</p>
