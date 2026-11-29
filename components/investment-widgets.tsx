@@ -38,6 +38,17 @@ const toMs = (value: unknown, fallback: number) => {
   return fallback
 }
 
+/** Time left until maturity: days, then hours in the final day, then minutes. */
+const countdownLabel = (ms: number) => {
+  const total = Math.max(0, ms)
+  const days = Math.floor(total / 86_400_000)
+  if (days > 0) return `${days} ${days === 1 ? 'day' : 'days'}`
+  const hours = Math.floor(total / 3_600_000)
+  if (hours > 0) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+  const minutes = Math.max(1, Math.ceil(total / 60_000))
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+}
+
 function shareInvestmentFrom(result: unknown, plan: Plan, amount: number): Investment {
   const payload = result as Record<string, any> | null | undefined
   const body = payload?.investment ?? payload?.data?.investment ?? payload?.data ?? payload
@@ -380,7 +391,7 @@ export function MaturityProgressBar({
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{matured ? 'Matured' : scheduled ? 'Starts in' : 'Remaining'}</p>
-          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? `${daysUntilStart} days` : `${daysLeft} days`}</p>
+          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? countdownLabel(startMs - now) : countdownLabel(endMs - now)}</p>
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{scheduled ? 'Daily earnings' : earnedToday == null ? 'Illustrative / day' : 'Today · ledger'}</p>
