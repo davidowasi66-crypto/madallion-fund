@@ -15,10 +15,10 @@ import {
   Layers,
   LogOut,
   Menu,
-  Wallet,
+  Users,
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
-import { getLedgerProfile, getMemberAccount, getMemberAccountEntries, getMemberTransactions } from '@/lib/xano-ledger'
+import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
@@ -79,6 +79,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
+  const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit')
@@ -91,28 +92,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
-  const [accountDetail, setAccountDetail] = useState<{ account: Row; entries: Row[] } | null>(null)
-  const [accountLoading, setAccountLoading] = useState(false)
-  const [accountError, setAccountError] = useState('')
-
-  async function openAccount(row: Row) {
-    const id = row.id ?? row.account_id
-    if (id == null) return
-    setAccountDetail({ account: row, entries: [] })
-    setAccountLoading(true)
-    setAccountError('')
-    try {
-      const [account, entries] = await Promise.all([getMemberAccount(id), getMemberAccountEntries(id)])
-      setAccountDetail({
-        account: (account?.data ?? account ?? row) as Row,
-        entries: rowsFrom(entries, 'entries', 'items', 'data.entries', 'data.items', 'data'),
-      })
-    } catch (cause) {
-      setAccountError(memberSafeError(cause, 'Unable to load the account ledger.'))
-    } finally {
-      setAccountLoading(false)
-    }
-  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -150,6 +129,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               : rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data'),
           )
           if (section === 'wallet') {
+            void getMyInvestments()
+              .then((investments) => { if (mounted) setWalletInvestments(investments) })
+              .catch(() => undefined)
             void (async () => {
               const referral = await getReferralCredits().catch(() => null)
               if (!mounted) return
@@ -204,6 +186,30 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         : 0,
     [rows, section, referralAccountIncluded, referralPosted, referralAvailable],
   )
+
+  const accruedEarnings = useMemo(() => {
+    const fromInvestments = walletInvestments.reduce(
+      (sum, investment) => sum + toNumeric(investment.net_accrued_total ?? investment.accrued_total),
+      0,
+    )
+    if (fromInvestments > 0) return fromInvestments
+    return rows.reduce((sum, row) => {
+      const text = [row.name, row.account_name, row.type].filter(Boolean).join(' ').toLowerCase()
+      return /accru|interest|earning|yield/.test(text)
+        ? sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
+        : sum
+    }, 0)
+  }, [walletInvestments, rows])
+
+  const settlementBalance = useMemo(() => {
+    const pendingAccounts = rows.reduce((sum, row) => {
+      const text = [row.status, row.name, row.account_name, row.type].filter(Boolean).join(' ').toLowerCase()
+      return /pending|settle|clearing|processing/.test(text)
+        ? sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
+        : sum
+    }, 0)
+    return pendingAccounts + Math.max(0, toNumeric(referralCredits?.pending_hold))
+  }, [rows, referralCredits])
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
 
@@ -331,27 +337,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <Menu size={18} />
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8fbfa8]">
-                      {mode === 'deposit' ? 'Deposit' : 'Withdraw'}
-                    </p>
-                    <h1 className="mt-1 flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                      {mode === 'deposit' ? (
-                        <ArrowDownLeft size={20} className="text-[#b9f47f]" />
-                      ) : (
-                        <ArrowUpRight size={20} className="text-[#b9f47f]" />
-                      )}
-                      {mode === 'deposit' ? 'Add funds' : 'Cash out'}
-                    </h1>
-                    <p className="mt-1 text-sm text-[#a8c7b8]">
-                      {mode === 'deposit'
-                        ? 'Move money into your Madallion ledger'
-                        : 'Request a payout to your linked bank'}
-                    </p>
-                    {planContext && mode === 'deposit' && (
-                      <p className="mt-2 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
-                        Funding plan #{planContext}. After the deposit clears, activate it from the plan table.
-                      </p>
-                    )}
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8fbfa8]">Wallet</p>
+                    <h1 className="mt-1 text-2xl font-semibold tracking-tight">Your money</h1>
                   </div>
                   <Link
                     href="/dashboard/activity"
@@ -362,12 +349,32 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </Link>
                 </div>
 
-                <div className="mt-5 flex rounded-2xl bg-black/25 p-1">
+                <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
+                  <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available balance</p>
+                  <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance, '₦0')}</p>
+                  <p className="mt-2 text-xs text-[#8eaea0]">NGN ledger · deposit or withdraw anytime</p>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Accrued earnings</p>
+                    <p className="mt-2 text-lg font-semibold text-[#b9f47f]">{toMoney(accruedEarnings, '₦0')}</p>
+                    <p className="mt-1 text-[10px] text-[#8eaea0]">From investments</p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Settlement</p>
+                    <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(settlementBalance, '₦0')}</p>
+                    <p className="mt-1 text-[10px] text-[#8eaea0]">Pending / clearing</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    aria-pressed={mode === 'deposit'}
                     onClick={() => switchMode('deposit')}
-                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                      mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'text-[#a8c7b8]'
+                    className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                      mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
                     }`}
                   >
                     <ArrowDownLeft size={16} />
@@ -375,17 +382,47 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={mode === 'withdraw'}
                     onClick={() => switchMode('withdraw')}
-                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                      mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'text-[#a8c7b8]'
+                    className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                      mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
                     }`}
                   >
                     <ArrowUpRight size={16} />
                     Withdraw
                   </button>
                 </div>
+              </div>
+            </header>
 
-                <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
+            <div className="mx-auto max-w-lg bg-[#f4f8f3] px-5 pb-8 sm:px-8">
+              <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">
+                      {mode === 'deposit' ? 'Deposit' : 'Withdraw'}
+                    </p>
+                    <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">
+                      {mode === 'deposit' ? 'Add funds' : 'Cash out'}
+                    </h2>
+                    <p className="mt-1 text-xs leading-5 text-[#60716b]">
+                      {mode === 'deposit'
+                        ? 'Move money into your Madallion ledger.'
+                        : 'Request a payout to your linked bank.'}
+                    </p>
+                  </div>
+                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
+                    {mode === 'deposit' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+                  </span>
+                </div>
+
+                {planContext && mode === 'deposit' && (
+                  <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
+                    Funding plan #{planContext}. After the deposit clears, activate it from the plan table.
+                  </p>
+                )}
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
                   <p className="text-xs text-[#8eaea0]">Enter amount</p>
                   <div className="mt-2 flex items-baseline gap-2">
                     <span className="text-2xl font-semibold text-[#b9f47f]">₦</span>
@@ -423,13 +460,29 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     </button>
                   ))}
                 </div>
-              </div>
-            </header>
 
-            <div className="mx-auto max-w-lg bg-[#f4f8f3] px-5 pb-8 sm:px-8">
-              <div className="pt-4">
-                <ActivityTicker variant="memberHeader" />
-              </div>
+                <button
+                  type="button"
+                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && !payoutReady)}
+                  className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+                  onClick={submitWalletAction}
+                >
+                  {mode === 'deposit' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+                  {submitting ? 'Submitting…' : mode === 'deposit' ? 'Continue deposit' : 'Withdraw'}
+                </button>
+
+                {actionMessage && (
+                  <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                    {actionMessage}
+                  </p>
+                )}
+
+                {error && (
+                  <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    {error}
+                  </div>
+                )}
+              </section>
 
               {mode === 'withdraw' && (
                 <>
@@ -457,160 +510,68 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#65a85c]">How deposits work</p>
                     <p className="mt-2 text-sm leading-6 text-[#60716b]">
                       Choose an amount, then complete funding through your configured payment channel. Credited balances
-                      appear on your ledger accounts below.
+                      update your available balance above.
                     </p>
                   </section>
                   <DepositProof amount={amountNum} />
                 </>
               )}
 
-              <button
-                type="button"
-                disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && !payoutReady)}
-                className="soft-3d-button mt-5 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
-                onClick={submitWalletAction}
-              >
-                {mode === 'deposit' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-                {submitting ? 'Submitting…' : mode === 'deposit' ? 'Continue deposit' : 'Withdraw'}
-              </button>
-              {actionMessage && (
-                <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                  {actionMessage}
-                </p>
-              )}
-
-              {error && (
-                <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                  {error}
-                </div>
-              )}
-
-              <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
+              <section className="relative mt-6 overflow-hidden rounded-3xl border border-[#d7e8c9] bg-[radial-gradient(circle_at_top_right,_rgba(199,165,102,.24),_transparent_46%),linear-gradient(145deg,#0b4537_0%,#071a18_72%,#0a2b23_100%)] p-5 text-white shadow-[0_18px_36px_rgba(4,24,20,.18)]">
+                <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Referral earnings</p>
-                    <p className="mt-1 text-lg font-semibold text-[#0b4537]">{toMoney(referralAvailable, '₦0')}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#b9f47f]">Referral earnings</p>
+                    <p className="mt-2 text-3xl font-semibold tracking-tight">{toMoney(referralAvailable, '₦0')}</p>
+                    <p className="mt-1 text-xs text-[#a8c7b8]">Available to withdraw</p>
                   </div>
-                  <Link href="/affiliate" className="text-xs font-semibold text-[#0b4537] underline">
-                    Invite &amp; earn
-                  </Link>
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 text-[#b9f47f]">
+                    <Users size={20} />
+                  </span>
                 </div>
-                <p className="mt-2 text-xs leading-5 text-[#60716b]">
+
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+                    <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Lifetime earned</p>
+                    <p className="mt-1 text-sm font-semibold">{toMoney(referralCredits?.lifetime ?? 0, '₦0')}</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+                    <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referrals</p>
+                    <p className="mt-1 text-sm font-semibold">{toNumeric(referralCredits?.referrals ?? 0).toLocaleString('en-NG')}</p>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-xs leading-5 text-[#a8c7b8]">
                   Earn {toMoney(REFERRAL_REWARD_NGN)} for each qualified referral. Referral payouts are added to your
-                  wallet and recorded as <span className="font-semibold">Referral payment</span> in transaction history.
+                  wallet and recorded as <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
                   {referralAvailable >= MIN_WITHDRAWAL_NGN
                     ? ' You can withdraw them with your wallet balance.'
                     : ` Withdrawals open at ${toMoney(MIN_WITHDRAWAL_NGN)}.`}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => switchMode('withdraw')}
-                  className="soft-3d-button mt-3 w-full rounded-xl py-3 text-xs font-semibold"
-                >
-                  Withdraw earnings
-                </button>
+
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  <Link
+                    href="/affiliate"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#b9f47f] px-4 text-sm font-semibold text-[#071a18] transition hover:brightness-105"
+                  >
+                    Invite &amp; earn <ArrowRight size={16} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('withdraw')}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 text-sm font-semibold text-[#eaf2ed] transition hover:bg-white/10"
+                  >
+                    Withdraw earnings
+                  </button>
+                </div>
               </section>
 
-              <section className="mt-6 mb-8">
-                <div className="flex items-center justify-between">
-                  <h2 className="flex items-center gap-1.5 text-lg font-semibold text-[#0b4537] lg:text-[#edf7f1]">
-                    <Wallet size={16} className="text-[#2f7a4a] lg:text-[#b9f47f]" />
-                    Your accounts
-                  </h2>
-                  <span className="text-xs text-[#708079]">{loading ? '…' : `${rows.length} total`}</span>
-                </div>
-                {loading && <p className="mt-4 text-sm text-[#708079]">Loading accounts…</p>}
-                {!loading && !error && (
-                  <div className="mt-4 grid gap-3">
-                    {rows.length ? (
-                      rows.map((row, index) => (
-                        <article
-                          key={row.id ?? row.account_id ?? index}
-                          className="rounded-2xl border border-[#dfe8e2] soft-3d-responsive p-5 lg:border-white/10"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div>
-                              <h3 className="font-semibold text-[#0b4537] lg:text-white">
-                                {String(row.name ?? row.account_name ?? row.type ?? 'Account')}
-                              </h3>
-                              <p className="mt-1 text-xs text-[#708079]">
-                                {row.currency ?? 'NGN'} · {toTitleCase(String(row.status ?? 'active'))}
-                              </p>
-                            </div>
-                            <Wallet className="text-[#2f7a4a] lg:text-[#b9f47f]" size={19} />
-                          </div>
-                          <p className="mt-4 text-2xl font-semibold text-[#0b4537] lg:text-white">
-                            {toMoney(row.balance ?? row.current_balance ?? row.amount, '₦0')}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => void openAccount(row)}
-                            className="mt-3 text-xs font-medium text-[#2f7a4a] underline lg:text-[#b9f47f]"
-                          >
-                            View ledger
-                          </button>
-                        </article>
-                      ))
-                    ) : (
-                      <Empty text="No accounts were returned for your profile." />
-                    )}
-                  </div>
-                )}
-              </section>
-
-              {accountDetail && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center">
-                  <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dfe8e2] soft-3d p-5 shadow-2xl">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-[#65a85c]">
-                          <FileText size={14} />
-                          Account ledger
-                        </p>
-                        <h2 className="mt-1 text-lg font-semibold text-[#0b4537]">
-                          {String(accountDetail.account.name ?? accountDetail.account.account_name ?? 'Account')}
-                        </h2>
-                        <p className="mt-1 text-sm text-[#60716b]">
-                          {toMoney(accountDetail.account.balance ?? accountDetail.account.current_balance, '₦0')}
-                        </p>
-                      </div>
-                      <button type="button" onClick={() => setAccountDetail(null)} className="rounded-lg border border-[#dfe8e2] px-3 py-2 text-xs text-[#0b4537]">
-                        Close
-                      </button>
-                    </div>
-                    {accountLoading && <p className="mt-4 text-sm text-[#60716b]">Loading entries…</p>}
-                    {accountError && <p className="mt-4 text-sm text-red-600">{accountError}</p>}
-                    {!accountLoading && !accountError && (
-                      <div className="mt-4 divide-y divide-[#e7eee8]">
-                        {accountDetail.entries.length ? (
-                          accountDetail.entries.map((entry, index) => (
-                            <div key={entry.id ?? index} className="flex items-center justify-between gap-3 py-3 text-sm">
-                              <div className="min-w-0">
-                                <p className="truncate font-medium text-[#0b4537]">
-                                  {String(entry.description ?? entry.reference ?? entry.type ?? 'Entry')}
-                                </p>
-                                <p className="mt-1 text-xs text-[#708079]">
-                                  {entry.created_at
-                                    ? new Date(Number(entry.created_at) < 1e12 ? Number(entry.created_at) * 1000 : entry.created_at).toLocaleString('en-NG')
-                                    : '—'}
-                                </p>
-                              </div>
-                              <span className="shrink-0 font-semibold text-[#0b4537]">
-                                {toMoney(entry.amount ?? entry.debit ?? entry.credit, '₦0')}
-                              </span>
-                            </div>
-                          ))
-                        ) : (
-                          <p className="py-6 text-sm text-[#708079]">No entries returned for this account.</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              <div className="mt-6">
+                <ActivityTicker variant="memberHeader" />
+              </div>
             </div>
-          </>
+
+            </>
         ) : (
           <>
             <header className="border-b border-[#dfe8e2] bg-white px-5 py-5 sm:px-8 lg:border-white/10 lg:bg-transparent">

@@ -517,6 +517,16 @@ img, svg, video { max-width: 100%; }
 }
 .cinematic-page input::placeholder { color: rgba(243, 246, 242, .35) !important; }
 
+/* Light neumorphic cards stay light on mobile; keep their copy readable. */
+@media (max-width: 1023px) {
+  .cinematic-page .soft-3d-responsive { color: #0b4537; }
+  .cinematic-page .soft-3d-responsive [class*="text-[#0b4537]"] { color: #0b4537 !important; }
+  .cinematic-page .soft-3d-responsive [class*="text-[#60716b]"],
+  .cinematic-page .soft-3d-responsive [class*="text-[#708079]"] { color: #60716b !important; }
+  .cinematic-page .soft-3d-responsive [class*="text-[#2f7a4a]"] { color: #2f7a4a !important; }
+  .cinematic-page .soft-3d-responsive [class*="border-[#dfe8e2]"] { border-color: #dfe8e2 !important; }
+}
+
 /* Auth, member tabs, and the floating community panel */
 .auth-page {
   background:
