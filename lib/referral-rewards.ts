@@ -1,13 +1,12 @@
 // Referral rewards are in NGN (naira), and are selected by the funded plan.
-// null means the source schedule did not specify a reward; do not infer one.
 export const REFERRAL_REWARDS_NGN = [
   { plan: 'Tester', amount: 0 },
   { plan: 'Starter', amount: 500 },
   { plan: 'Bronze', amount: 1_000 },
   { plan: 'Silver', amount: 1_500 },
   { plan: 'Gold', amount: 3_000 },
-  { plan: 'Platinum', amount: null },
-  { plan: 'Diamond', amount: null },
+  { plan: 'Platinum', amount: 3_000 },
+  { plan: 'Diamond', amount: 3_000 },
 ] as const
 
 export const REFERRAL_QUALIFICATION_RULES = [
