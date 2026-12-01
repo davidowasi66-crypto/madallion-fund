@@ -9,6 +9,12 @@ import { MIN_PLAN_NGN } from '@/lib/program-limits'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
+/** Upper funding band for a plan; null means the plan has no cap (Diamond). */
+const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: number): number | null => {
+  const raw = Number(target?.max_amount ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? Math.max(minimum + 1, raw) : null
+}
+
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
@@ -28,12 +34,16 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const daily = planDailyRate(plan)
   const days = Math.max(0, Number(plan?.duration_days ?? 0))
   const minimum = Math.max(MIN_PLAN_NGN, Number(plan?.min_amount ?? MIN_PLAN_NGN))
-  const maximum = Math.max(minimum + 1, Number(plan?.max_amount ?? 5_000_000))
-  const amountIsValid = Number.isFinite(amount) && amount >= minimum && amount <= maximum
+  const maximum = planBandMaximum(plan, minimum)
+  const sliderMaximum = maximum ?? Math.max(minimum * 20, minimum + 10_000)
+  const amountIsValid = Number.isFinite(amount) && amount >= minimum && (maximum === null || amount <= maximum)
 
   useEffect(() => {
     if (!plan) return
-    setAmount((current) => Math.min(maximum, Math.max(minimum, current || minimum)))
+    setAmount((current) => {
+      const next = Math.max(minimum, current || minimum)
+      return maximum === null ? next : Math.min(maximum, next)
+    })
   }, [plan?.id, minimum, maximum])
 
   useEffect(() => {
@@ -91,9 +101,12 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   function choosePlan(index: number) {
     const nextPlan = plans[index]
     const nextMinimum = Math.max(MIN_PLAN_NGN, Number(nextPlan?.min_amount ?? MIN_PLAN_NGN))
-    const nextMaximum = Math.max(nextMinimum + 1, Number(nextPlan?.max_amount ?? 5_000_000))
+    const nextMaximum = planBandMaximum(nextPlan, nextMinimum)
     setSelected(index)
-    setAmount((current) => Math.min(nextMaximum, Math.max(nextMinimum, current || nextMinimum)))
+    setAmount((current) => {
+      const next = Math.max(nextMinimum, current || nextMinimum)
+      return nextMaximum === null ? next : Math.min(nextMaximum, next)
+    })
     pendingFocus.current = true
   }
 
@@ -176,7 +189,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                     </span>
                   </span>
                   <span className="mt-0.5 block text-[10px] leading-4" style={metaStyle}>
-                    {span}d · {money(Number(item.min_amount ?? 0))} – {money(Number(item.max_amount ?? 0))}
+                    {span}d · {money(Number(item.min_amount ?? 0))}
+                    {Number(item.max_amount ?? 0) > 0 ? ` – ${money(Number(item.max_amount))}` : '+'}
                   </span>
                   <span className="block text-[10px] leading-4" style={metaStyle}>
                     +{(rate * span).toFixed(1)}% over term
@@ -197,8 +211,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                     type="number"
                     inputMode="numeric"
                     min={minimum}
-                    max={maximum}
-                    step={10_000}
+                    max={maximum ?? undefined}
+                    step={1}
                     value={Number.isFinite(amount) ? amount : ''}
                     onChange={(event) => setAmount(event.target.value === '' ? 0 : Number(event.target.value))}
                     className="min-w-0 w-full bg-transparent py-2 text-base font-semibold outline-none"
@@ -208,28 +222,28 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 </div>
               </label>
               <span id="calculator-range" className="plan-muted mt-1.5 block text-xs">
-                Min {money(minimum)} · Max {money(maximum)}
+                Min {money(minimum)}{maximum !== null ? ` · Max ${money(maximum)}` : ' · No maximum'}
               </span>
               <input
                 type="range"
                 min={minimum}
-                max={maximum}
-                step={10_000}
-                value={Math.min(maximum, Math.max(minimum, amount || minimum))}
+                max={sliderMaximum}
+                step={1}
+                value={Math.min(sliderMaximum, Math.max(minimum, amount || minimum))}
                 onChange={(event) => setAmount(Number(event.target.value))}
-                aria-valuetext={money(Math.min(maximum, Math.max(minimum, amount || minimum)))}
+                aria-valuetext={money(Math.min(sliderMaximum, Math.max(minimum, amount || minimum)))}
                 className="mt-2.5 h-2 w-full cursor-pointer"
                 style={{ accentColor: theme.accent }}
                 aria-label="Adjust deposit amount"
               />
               <div className="mt-2.5 flex flex-wrap gap-2">
-                {[minimum, minimum * 2, minimum * 5, maximum]
+                {[minimum, minimum * 2, minimum * 5, maximum ?? sliderMaximum]
                   .filter((value, index, values) => value > 0 && values.indexOf(value) === index)
                   .map((preset) => (
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setAmount(Math.min(maximum, Math.max(minimum, preset)))}
+                      onClick={() => setAmount(Math.min(sliderMaximum, Math.max(minimum, preset)))}
                       className="plan-inset plan-muted rounded-full border px-2.5 py-1 text-[10px] font-semibold"
                     >
                       {money(preset)}
@@ -238,7 +252,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               </div>
               {!amountIsValid && (
                 <p className="mt-2 text-xs font-medium text-rose-300" role="status">
-                  Enter an amount between {money(minimum)} and {money(maximum)}.
+                  {maximum !== null
+                    ? `Enter an amount between ${money(minimum)} and ${money(maximum)}.`
+                    : `Enter an amount of ${money(minimum)} or more.`}
                 </p>
               )}
             </div>
