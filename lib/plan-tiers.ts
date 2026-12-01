@@ -13,6 +13,12 @@ export function planMaximum(plan: Partial<Plan> | null | undefined): number {
   return toAmount(plan?.max_amount)
 }
 
+/** Upper band used for ordering/comparison; a plan with no maximum (0) counts as unbounded. */
+function comparableMaximum(plan: Partial<Plan> | null | undefined): number {
+  const maximum = planMaximum(plan)
+  return maximum > 0 ? maximum : Number.MAX_SAFE_INTEGER
+}
+
 export function planIsAvailable(plan: Partial<Plan> | null | undefined): boolean {
   if (!plan || planIsPaused(plan)) return false
   if (plan.sold_out === true || plan.availability_status === 'sold_out') return false
@@ -31,7 +37,7 @@ export function planFitsAmount(plan: Partial<Plan> | null | undefined, amount: n
 export function findPlansForAmount(plans: Plan[], amount: number, excludePlanId?: number): Plan[] {
   return plans
     .filter((plan) => planIsAvailable(plan) && plan.id !== excludePlanId && planFitsAmount(plan, amount))
-    .sort((a, b) => planMinimum(a) - planMinimum(b) || planMaximum(a) - planMaximum(b))
+    .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))
 }
 
 export function nextPlanForValue(
@@ -42,8 +48,8 @@ export function nextPlanForValue(
   const currentMaximum = planMaximum(currentPlan)
   if (currentMaximum <= 0 || value <= currentMaximum) return null
   const candidates = plans
-    .filter((plan) => planIsAvailable(plan) && plan.id !== currentPlan?.id && planMaximum(plan) > currentMaximum)
-    .sort((a, b) => planMinimum(a) - planMinimum(b) || planMaximum(a) - planMaximum(b))
+    .filter((plan) => planIsAvailable(plan) && plan.id !== currentPlan?.id && comparableMaximum(plan) > currentMaximum)
+    .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))
   return candidates.find((plan) => planFitsAmount(plan, value)) ?? candidates[0] ?? null
 }
 

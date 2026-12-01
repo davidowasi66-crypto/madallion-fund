@@ -9,12 +9,12 @@ export type ReferralRewardTier = { plan: string; amount: number }
  */
 export const REFERRAL_REWARDS_NGN: readonly ReferralRewardTier[] = [
   { plan: 'Tester', amount: 0 },
-  { plan: 'Starter', amount: 500 },
-  { plan: 'Bronze', amount: 1_000 },
-  { plan: 'Silver', amount: 1_500 },
-  { plan: 'Gold', amount: 3_000 },
-  { plan: 'Platinum', amount: 3_000 },
-  { plan: 'Diamond', amount: 3_000 },
+  { plan: 'Starter', amount: 10 },
+  { plan: 'Bronze', amount: 20 },
+  { plan: 'Silver', amount: 35 },
+  { plan: 'Gold', amount: 50 },
+  { plan: 'Platinum', amount: 75 },
+  { plan: 'Diamond', amount: 100 },
 ] as const
 
 const REWARD_METADATA_KEYS = [
