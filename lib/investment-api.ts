@@ -156,7 +156,7 @@ export const normalizePlan = (row: any): Plan | null => {
     principal_returned: row.principal_returned == null ? undefined : Boolean(row.principal_returned),
     status: row.status == null ? undefined : String(row.status),
     is_paused: row.is_paused == null ? undefined : Boolean(row.is_paused),
-    featured: row.featured == null ? undefined : Boolean(row.featured),
+    featured: (row.featured ?? metadata.featured) == null ? undefined : Boolean(row.featured ?? metadata.featured),
     sold_out: row.sold_out == null && row.is_sold_out == null ? undefined : Boolean(row.sold_out ?? row.is_sold_out),
     availability_status: row.availability_status == null && row.availability == null ? undefined : String(row.availability_status ?? row.availability),
     soft_limits: Array.isArray(row.soft_limits ?? row.limits)

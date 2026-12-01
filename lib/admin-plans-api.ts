@@ -14,6 +14,7 @@ export type AdminPlan = {
   lock_period_days?: number
   currency?: string
   featured?: boolean
+  referral_reward?: number
   active_investments: number
   total_aum_cents: number
   description?: string
@@ -43,6 +44,11 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     metadata,
     min_amount: cap(plan.min_amount ?? (plan as any).minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
     max_amount: cap(plan.max_amount ?? (plan as any).maximum_amount, metadata.max_amount ?? metadata.maximum_amount, metadata.max_deposit_cents),
+    featured: plan.featured ?? (metadata.featured == null ? undefined : Boolean(metadata.featured)),
+    referral_reward: (() => {
+      const reward = Number(plan.referral_reward ?? metadata.referral_reward)
+      return Number.isFinite(reward) && reward >= 0 ? reward : undefined
+    })(),
     payout_cadence: plan.payout_cadence ?? (plan as any).payout_frequency ?? (plan as any).payout_schedule ?? (typeof metadata.payout_cadence === 'string' ? metadata.payout_cadence : undefined),
     lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
     currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : 'NGN'),
