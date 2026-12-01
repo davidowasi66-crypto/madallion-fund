@@ -166,31 +166,163 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
   return xanoRequest<T>(`/api:yYNRHo4K${path}`, init, { auth: true })
 }
 
+/**
+ * Xano enforces per-IP/per-token rate limits (HTTP 429). The member dashboard
+ * and its widgets all call through this function, so it is the single place
+ * that needs to smooth request bursts and recover from throttling.
+ */
+const MAX_CONCURRENT_REQUESTS = 3
+const MIN_REQUEST_GAP_MS = 120
+const MAX_RETRIES = 4
+const MAX_RETRY_DELAY_MS = 15_000
+const RETRY_DEADLINE_MS = 25_000
+const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+let activeRequests = 0
+let nextRequestStart = 0
+const requestWaiters: Array<() => void> = []
+const inFlightReads = new Map<string, Promise<unknown>>()
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+async function acquireRequestSlot() {
+  if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+    await new Promise<void>((resolve) => requestWaiters.push(resolve))
+  } else {
+    activeRequests += 1
+  }
+  const now = Date.now()
+  const delay = nextRequestStart - now
+  nextRequestStart = Math.max(now, nextRequestStart) + MIN_REQUEST_GAP_MS
+  if (delay > 0) await sleep(delay)
+}
+
+function releaseRequestSlot() {
+  activeRequests = Math.max(0, activeRequests - 1)
+  const next = requestWaiters.shift()
+  if (next) {
+    activeRequests += 1
+    next()
+  }
+}
+
+function retryAfterMs(response: Response): number | null {
+  const value = response.headers.get('retry-after')
+  if (!value) return null
+  const seconds = Number(value)
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  const date = Date.parse(value)
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null
+}
+
+function retryDelayMs(attempt: number, response: Response | null): number {
+  const hinted = response ? retryAfterMs(response) : null
+  if (hinted != null) return Math.min(hinted, MAX_RETRY_DELAY_MS)
+  return Math.min(400 * 2 ** attempt + Math.random() * 300, 8_000)
+}
+
+function isRetriableStatus(status: number, method: string): boolean {
+  if (status === 429) return true
+  return RETRIABLE_METHODS.has(method) && (status === 502 || status === 503 || status === 504)
+}
+
+async function executeRequest<T>(
+  url: string,
+  method: string,
+  headers: Headers,
+  init: RequestInit,
+): Promise<T> {
+  let lastError: Error | null = null
+  const deadline = Date.now() + RETRY_DEADLINE_MS
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    if (init.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+
+    await acquireRequestSlot()
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    let response: Response | null = null
+    let text = ''
+    let fetchError: Error | null = null
+
+    try {
+      response = await fetch(url, {
+        ...init,
+        method,
+        signal: init.signal ?? controller.signal,
+        headers,
+        credentials: 'include',
+        cache: init.cache ?? 'no-store',
+      })
+      text = await response.text()
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        fetchError = init.signal?.aborted
+          ? new DOMException('Aborted', 'AbortError')
+          : new Error('Xano request timed out. Please try again.')
+      } else {
+        fetchError = error instanceof Error ? error : new Error(String(error))
+      }
+    } finally {
+      clearTimeout(timeout)
+      releaseRequestSlot()
+    }
+
+    if (fetchError) {
+      if (fetchError.name === 'AbortError') throw fetchError
+      lastError = fetchError
+      if (RETRIABLE_METHODS.has(method) && attempt < MAX_RETRIES && Date.now() < deadline) {
+        await sleep(Math.min(retryDelayMs(attempt, null), Math.max(0, deadline - Date.now())))
+        continue
+      }
+      throw fetchError
+    }
+
+    if (!response) throw lastError ?? new Error('Xano request failed')
+
+    if (!response.ok && isRetriableStatus(response.status, method) && attempt < MAX_RETRIES && Date.now() < deadline) {
+      await sleep(Math.min(retryDelayMs(attempt, response), Math.max(0, deadline - Date.now())))
+      continue
+    }
+
+    let body: any = null
+    if (text) { try { body = JSON.parse(text) } catch { body = text } }
+    if (!response.ok) {
+      const message = typeof body === 'string' ? body : body?.message || body?.error
+      throw new Error(`${response.status}: ${message || `Request failed (${response.status})`}`)
+    }
+    return body as T
+  }
+
+  throw lastError ?? new Error('Xano request failed')
+}
+
 export async function xanoRequest<T>(path: string, init: RequestInit = {}, options: { auth?: boolean } = {}): Promise<T> {
   const url = resolveRequestUrl(path)
+  const method = (init.method ?? 'GET').toUpperCase()
   const headers = new Headers(init.headers ?? {})
   if (options.auth && typeof window !== 'undefined' && !getXanoSession()?.authenticated) throw new Error('Not authenticated')
   headers.delete('Authorization')
   if (typeof init.body === "string" && init.body.length && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
 
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15000)
-  let response: Response
-  try {
-    response = await fetch(url, { ...init, signal: init.signal ?? controller.signal, headers, credentials: "include", cache: init.cache ?? "no-store" })
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw new Error("Xano request timed out. Please try again.")
-    throw error
-  } finally { clearTimeout(timeout) }
-
-  const text = await response.text()
-  let body: any = null
-  if (text) { try { body = JSON.parse(text) } catch { body = text } }
-  if (!response.ok) {
-    const message = typeof body === "string" ? body : body?.message || body?.error
-    throw new Error(`${response.status}: ${message || `Request failed (${response.status})`}`)
+  // Collapse concurrent identical reads (e.g. two widgets asking for the same
+  // ledger resource during one render) into a single upstream request.
+  const canDedupe = RETRIABLE_METHODS.has(method) && !init.body && !init.signal
+  const dedupeKey = canDedupe ? `${method} ${url} ${options.auth ? 'auth' : 'anon'}` : ''
+  if (dedupeKey) {
+    const existing = inFlightReads.get(dedupeKey)
+    if (existing) return existing as Promise<T>
   }
-  return body as T
+
+  const request = executeRequest<T>(url, method, headers, init)
+  if (dedupeKey) {
+    inFlightReads.set(dedupeKey, request)
+    const clear = () => {
+      if (inFlightReads.get(dedupeKey) === request) inFlightReads.delete(dedupeKey)
+    }
+    void request.then(clear, clear)
+  }
+  return request
 }
 
 export async function xanoLogin(email: string, password: string) {

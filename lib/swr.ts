@@ -22,14 +22,14 @@ export const antiThrottleSwrConfig: SWRConfiguration = {
   errorRetryCount: 2,
   errorRetryInterval: 5_000,
   onErrorRetry(error, _key, config, revalidate, { retryCount }) {
+    if (retryCount >= (config.errorRetryCount ?? 2)) return
     if (statusOf(error) === 429 || statusOf(error) >= 500) {
       if (Date.now() < throttleUntil) return
       throttleUntil = Date.now() + 60_000
       if (retryCount >= 1) return
     }
-    if (retryCount >= (config.errorRetryCount ?? 2)) return
     const timer = setTimeout(
-      () => void revalidate({ retryCount }),
+      () => void revalidate({ retryCount: retryCount + 1 }),
       (config.errorRetryInterval ?? 5_000) * (retryCount + 1),
     )
     if (typeof (timer as { unref?: () => void })?.unref === 'function') {
