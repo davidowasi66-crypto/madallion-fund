@@ -31,7 +31,7 @@ import { PlanCalculator } from '@/components/investment-widgets'
 import { LandingPlanCard } from '@/components/landing-plan-card'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
-import { referralRewardRangeLabel } from '@/lib/referral-rewards'
+import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 
 const BRAND = 'Madallion fund'
 
@@ -164,6 +164,7 @@ export default function Home() {
   const availablePlans = plans.filter((plan) => !planIsPaused(plan) && plan.sold_out !== true)
   const displayPlans = (availablePlans.length ? availablePlans : plans).slice(0, 3)
   const spotlight = displayPlans[0] ?? DEFAULT_PLANS[0]
+  const referralRewardLabel = referralRewardRangeLabel(referralRewardRange(referralRewardTiers(plans)))
   const minimums = plans.map((plan) => Number(plan.min_amount ?? 0)).filter((value) => value > 0)
   const startingMinimum = minimums.length ? Math.min(...minimums) : 10_000
   const spotlightRate = planDailyRate(spotlight)
@@ -608,7 +609,7 @@ export default function Home() {
               {
                 icon: CircleDollarSign,
                 title: 'Referral program',
-                copy: `Earn ${referralRewardRangeLabel()} when someone you invite funds their wallet and invests.`,
+                copy: `Earn ${referralRewardLabel} when someone you invite funds their wallet and invests.`,
                 href: '/affiliate',
               },
             ].map(({ icon: Icon, title, copy, href }) => (

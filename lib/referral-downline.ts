@@ -1,7 +1,6 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { getMemberTransactions } from '@/lib/xano-ledger'
 import { localDownlineFor, ownReferralCode, rememberOwnReferralCode } from '@/lib/referral-local'
-import { REFERRAL_REWARDS_NGN } from '@/lib/referral-rewards'
 
 export type ReferralDownlineStatus = 'qualified' | 'pending' | 'joined' | 'unknown'
 
@@ -158,4 +157,3 @@ export async function getReferralDownline(): Promise<ReferralDownlineResult> {
   }
 }
 
-export { REFERRAL_REWARDS_NGN }
