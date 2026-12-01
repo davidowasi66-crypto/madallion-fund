@@ -1,8 +1,6 @@
 import { getXanoSession } from '@/lib/xano-auth'
-import { REFERRAL_REWARD_NGN } from '@/lib/program-limits'
 
 const DOWNLINE_KEY = 'madallion_referral_downline_v1'
-const CREDIT_KEY = 'madallion_referral_credit_receipts_v1'
 const OWN_CODE_KEY = 'madallion_referral_own_code_v1'
 const INVITEE_KEY = 'madallion_referral_invitee_v1'
 
@@ -12,16 +10,6 @@ export type LocalDownlineEntry = {
   name: string
   joined_at: number
   status: 'pending' | 'qualified'
-}
-
-export type LocalReferralCredit = {
-  id: string
-  idempotency_key: string
-  amount: number
-  currency: string
-  status: 'saved' | 'synced'
-  created_at: number
-  xano_reference?: string
 }
 
 function readArray<T>(key: string): T[] {
@@ -39,7 +27,7 @@ function writeArray<T>(key: string, rows: T[]) {
   try {
     window.localStorage.setItem(key, JSON.stringify(rows.slice(-200)))
   } catch {
-    /* storage can be blocked; the live Xano connection remains the primary source */
+    // Browser storage is only a local downline display, never the wallet ledger.
   }
 }
 
@@ -58,16 +46,8 @@ function writeObject(key: string, value: unknown) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    /* ignore blocked storage */
+    // Ignore blocked browser storage.
   }
-}
-
-function stableKey(value: string) {
-  let hash = 2166136261
-  for (let index = 0; index < value.length; index++) {
-    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619)
-  }
-  return (hash >>> 0).toString(36)
 }
 
 function memberKey(userId?: string | null, email?: string | null) {
@@ -80,7 +60,7 @@ function displayName(value: string) {
   return `${parts[0]} ${parts[parts.length - 1].slice(0, 1).toUpperCase()}.`
 }
 
-/** Captures an invitee-visible signup locally so the referrer can see a downline on this device. */
+/** Captures an invitee-visible signup locally for display only. */
 export function recordLocalReferralSignup(input: {
   referralCode?: string | null
   name: string
@@ -92,21 +72,10 @@ export function recordLocalReferralSignup(input: {
   const id = `${code.toLowerCase()}|${memberKey(input.userId, input.email)}`
   const rows = readArray<LocalDownlineEntry>(DOWNLINE_KEY)
   if (rows.some((row) => row.id === id)) return
-  rows.push({
-    id,
-    referrer_code: code,
-    name: displayName(input.name),
-    joined_at: Date.now(),
-    status: 'pending',
-  })
+  rows.push({ id, referrer_code: code, name: displayName(input.name), joined_at: Date.now(), status: 'pending' })
   writeArray(DOWNLINE_KEY, rows)
   if (input.userId) {
-    writeObject(INVITEE_KEY, {
-      referrer_code: code,
-      entry_id: id,
-      user_id: String(input.userId),
-      joined_at: Date.now(),
-    })
+    writeObject(INVITEE_KEY, { referrer_code: code, entry_id: id, user_id: String(input.userId), joined_at: Date.now() })
   }
 }
 
@@ -117,7 +86,7 @@ export function rememberOwnReferralCode(referralCode?: string | null) {
   try {
     window.localStorage.setItem(OWN_CODE_KEY, code)
   } catch {
-    /* ignore blocked storage */
+    // Ignore blocked storage.
   }
 }
 
@@ -136,84 +105,36 @@ export function localDownlineFor(referralCode?: string | null): LocalDownlineEnt
   return readArray<LocalDownlineEntry>(DOWNLINE_KEY).filter((row) => row.referrer_code.toLowerCase() === code)
 }
 
-/** Idempotent receipt for referral credit. The same member/amount/currency yields one receipt. */
-export function recordLocalReferralCredit(input: {
-  amount: number
-  currency?: string
-  referralCode?: string | null
-  sourceId?: string
-}): LocalReferralCredit | null {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) return null
+/**
+ * Legacy compatibility only: browser state may update a local display after an
+ * investment request succeeds, but it must never calculate or post a reward.
+ * Qualification and the idempotent wallet credit belong to the backend ledger.
+ */
+export function markCurrentInvestorReferralQualified(): null {
+  const invitee = readObject<{ entry_id: string; user_id: string }>(INVITEE_KEY)
   const session = getXanoSession()
-  const userId = session?.authenticated ? session.user_id : ''
-  const currency = String(input.currency ?? 'NGN').toUpperCase()
-  const seed = `${memberKey(userId, '')}|${input.referralCode ?? ''}|${input.sourceId ?? 'summary'}|${input.amount}|${currency}`
-  const id = `ref-credit-${stableKey(seed)}`
-  const rows = readArray<LocalReferralCredit>(CREDIT_KEY)
-  const existing = rows.find((row) => row.id === id)
-  if (existing) return existing
-  const receipt: LocalReferralCredit = {
-    id,
-    idempotency_key: `xano-${id}`,
-    amount: input.amount,
-    currency,
-    status: 'saved',
-    created_at: Date.now(),
-  }
-  rows.push(receipt)
-  writeArray(CREDIT_KEY, rows)
-  return receipt
-}
-
-export function markCurrentInvestorReferralQualified(): LocalReferralCredit | null {
-  const invitee = readObject<{ referrer_code: string; entry_id: string; user_id: string; joined_at: number }>(INVITEE_KEY)
-  const session = getXanoSession()
-  if (!invitee?.referrer_code || !invitee.entry_id || !session?.authenticated || !session.user_id) return null
-  if (String(session.user_id) !== String(invitee.user_id)) return null
-
-  const rows = readArray<LocalDownlineEntry>(DOWNLINE_KEY)
-  const next = rows.map((row) =>
-    row.id === invitee.entry_id ? { ...row, status: 'qualified' as const } : row,
+  if (!invitee?.entry_id || !session?.authenticated || !session.user_id || String(session.user_id) !== String(invitee.user_id)) return null
+  writeArray(
+    DOWNLINE_KEY,
+    readArray<LocalDownlineEntry>(DOWNLINE_KEY).map((row) =>
+      row.id === invitee.entry_id ? { ...row, status: 'qualified' as const } : row,
+    ),
   )
-  writeArray(DOWNLINE_KEY, next)
   try {
     window.localStorage.removeItem(INVITEE_KEY)
   } catch {
-    /* ignore */
+    // Ignore blocked storage.
   }
-  return recordLocalReferralCredit({
-    amount: REFERRAL_REWARD_NGN,
-    currency: 'NGN',
-    referralCode: invitee.referrer_code,
-    sourceId: invitee.entry_id,
-  })
+  return null
 }
 
+/** Browser-local referral receipts are deliberately not wallet credits. */
 export function localReferralCreditSummary() {
-  const receipts = readArray<LocalReferralCredit>(CREDIT_KEY).filter((row) => row.status === 'saved')
-  return {
-    available: receipts.reduce((sum, row) => sum + (Number.isFinite(row.amount) ? row.amount : 0), 0),
-    count: receipts.length,
-    latest: receipts[receipts.length - 1] ?? null,
-  }
+  return { available: 0, count: 0, latest: null }
 }
 
-export function markLocalReferralCreditsSynced(xanoReference?: string) {
-  const rows = readArray<LocalReferralCredit>(CREDIT_KEY)
-  writeArray(
-    CREDIT_KEY,
-    rows.map((row) =>
-      row.status === 'saved' ? { ...row, status: 'synced' as const, xano_reference: xanoReference } : row,
-    ),
-  )
-}
+/** Legacy no-op: referral credits are exclusively owned by the backend ledger. */
+export function markLocalReferralCreditsSynced(_xanoReference?: string) {}
 
-export function markLocalReferralCreditSynced(idempotencyKey: string, xanoReference?: string) {
-  const rows = readArray<LocalReferralCredit>(CREDIT_KEY)
-  const next = rows.map((row) =>
-    row.idempotency_key === idempotencyKey
-      ? { ...row, status: 'synced' as const, xano_reference: xanoReference }
-      : row,
-  )
-  writeArray(CREDIT_KEY, next)
-}
+/** Legacy no-op: referral credits are exclusively owned by the backend ledger. */
+export function markLocalReferralCreditSynced(_idempotencyKey: string, _xanoReference?: string) {}

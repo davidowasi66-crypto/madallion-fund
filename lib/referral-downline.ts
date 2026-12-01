@@ -1,12 +1,7 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { getMemberTransactions } from '@/lib/xano-ledger'
-import {
-  localDownlineFor,
-  localReferralCreditSummary,
-  ownReferralCode,
-  rememberOwnReferralCode,
-  type LocalReferralCredit,
-} from '@/lib/referral-local'
+import { localDownlineFor, ownReferralCode, rememberOwnReferralCode } from '@/lib/referral-local'
+import { REFERRAL_REWARDS_NGN } from '@/lib/referral-rewards'
 
 export type ReferralDownlineStatus = 'qualified' | 'pending' | 'joined' | 'unknown'
 
@@ -23,7 +18,6 @@ export type ReferralDownlineResult = {
   count: number
   available: boolean
   detailAvailable: boolean
-  localCredit?: LocalReferralCredit | null
 }
 
 const objectOf = (value: unknown): Record<string, any> =>
@@ -67,40 +61,18 @@ function referralStatus(row: Record<string, any>, source: string): ReferralDownl
 function normalizeRow(row: Record<string, any>, source: string): ReferralDownlineRow | null {
   const metadata = objectOf(row.metadata)
   const merged = { ...metadata, ...row }
-  const explicitId = firstValue(
-    merged.referred_user_id,
-    merged.invitee_id,
-    merged.invited_user_id,
-    merged.referred_id,
-    merged.referral_id,
-  )
+  const explicitId = firstValue(merged.referred_user_id, merged.invitee_id, merged.invited_user_id, merged.referred_id, merged.referral_id)
   const id = explicitId ?? (source === 'summary' ? firstValue(merged.member_id, merged.user_id, merged.id) : undefined)
   const email = firstValue(merged.referred_email, merged.invitee_email, merged.email)
-  const explicitName = firstValue(
-    merged.referred_user_name,
-    merged.invitee_name,
-    merged.member_name,
-    merged.display_name,
-    merged.username,
-    email ? maskEmail(String(email)) : undefined,
-  )
+  const explicitName = firstValue(merged.referred_user_name, merged.invitee_name, merged.member_name, merged.display_name, merged.username, email ? maskEmail(String(email)) : undefined)
   const name = explicitName ?? (source === 'summary' ? merged.name ?? merged.full_name : undefined)
   if (id == null && name == null) return null
-  const key = String(id ?? name)
   return {
-    key,
+    key: String(id ?? name),
     name: String(name ?? `Member #${id}`),
     status: referralStatus(merged, source),
-    joined_at: firstValue(
-      merged.joined_at,
-      merged.created_at,
-      merged.signup_at,
-      merged.registered_at,
-      merged.date_joined,
-    ) as number | string | undefined,
-    earned: numeric(
-      firstValue(merged.referral_earned, merged.commission_amount, merged.commission, merged.earned),
-    ),
+    joined_at: firstValue(merged.joined_at, merged.created_at, merged.signup_at, merged.registered_at, merged.date_joined) as number | string | undefined,
+    earned: numeric(firstValue(merged.referral_earned, merged.commission_amount, merged.commission, merged.earned)),
   }
 }
 
@@ -131,10 +103,6 @@ function numericCount(...values: unknown[]) {
   return undefined
 }
 
-/**
- * Builds the member-facing downline from the referral summary plus any
- * invitee-level data present in ledger activity or event-log connections.
- */
 export async function getReferralDownline(): Promise<ReferralDownlineResult> {
   const [summary, feed, events, transactions] = await Promise.allSettled([
     xanoRequest<Record<string, any>>('/api:ledger-api/referral/me', { method: 'GET' }, { auth: true }),
@@ -142,91 +110,52 @@ export async function getReferralDownline(): Promise<ReferralDownlineResult> {
     xanoRequest<Record<string, any>>('/api:IkEAMc9L/logs/user/my_events', { method: 'GET' }, { auth: true }),
     getMemberTransactions(),
   ])
-
   const summaryBody = summary.status === 'fulfilled' ? objectOf(summary.value) : {}
   const feedBody = feed.status === 'fulfilled' ? feed.value : null
   const eventsBody = events.status === 'fulfilled' ? events.value : null
   const transactionsBody = transactions.status === 'fulfilled' ? transactions.value : null
-
   const rows: ReferralDownlineRow[] = []
-
   const summaryLists = [
-    ...listFrom(summaryBody, [
-      'downline',
-      'referrals_list',
-      'invitees',
-      'members',
-      'data.downline',
-      'data.referrals_list',
-      'data.invitees',
-    ]),
+    ...listFrom(summaryBody, ['downline', 'referrals_list', 'invitees', 'members', 'data.downline', 'data.referrals_list', 'data.invitees']),
     ...(Array.isArray(summaryBody.referrals) ? summaryBody.referrals : []),
   ]
   for (const row of summaryLists) {
     const normalized = normalizeRow(row, 'summary')
     if (normalized) rows.push(normalized)
   }
-
   const referralCode = summaryBody.referral_code != null ? String(summaryBody.referral_code) : undefined
   if (referralCode) rememberOwnReferralCode(referralCode)
-  const cachedCode = referralCode ?? ownReferralCode()
-  const localEntries = localDownlineFor(cachedCode)
+  const localEntries = localDownlineFor(referralCode ?? ownReferralCode())
   if (rows.length === 0) {
-    for (const entry of localEntries) {
-      rows.push({
-        key: `local-${entry.id}`,
-        name: entry.name,
-        status: entry.status,
-        joined_at: entry.joined_at,
-      })
-    }
+    for (const entry of localEntries) rows.push({ key: `local-${entry.id}`, name: entry.name, status: entry.status, joined_at: entry.joined_at })
   }
-
   for (const row of listFrom(feedBody, ['items', 'events', 'activity', 'feed', 'data.items', 'data.events', 'data'])) {
-    const combined = JSON.stringify(row).toLowerCase()
-    if (!/referral|commission|invite|referred|downline/.test(combined)) continue
+    if (!/referral|commission|invite|referred|downline/i.test(JSON.stringify(row))) continue
     const normalized = normalizeRow(row, 'event')
     if (normalized) rows.push(normalized)
   }
-
   for (const row of listFrom(eventsBody, ['items', 'events', 'logs', 'data.items', 'data.events', 'data'])) {
-    const combined = JSON.stringify(row).toLowerCase()
-    if (!/referral|commission|invite|referred|downline/.test(combined)) continue
+    if (!/referral|commission|invite|referred|downline/i.test(JSON.stringify(row))) continue
     const normalized = normalizeRow(row, 'event')
     if (normalized) rows.push(normalized)
   }
-
   for (const row of listFrom(transactionsBody, ['transactions', 'items', 'data.transactions', 'data.items', 'data'])) {
-    const combined = JSON.stringify(row).toLowerCase()
-    if (!/referral|commission|invite bonus/.test(combined)) continue
+    if (!/referral|commission|invite bonus/i.test(JSON.stringify(row))) continue
     const normalized = normalizeRow(row, 'transaction')
     if (normalized) rows.push(normalized)
   }
-
   const merged = mergeRows(rows)
-  const count =
-    Math.max(
-      numericCount(
-        summaryBody.referrals_count,
-        typeof summaryBody.referrals === 'number' ? summaryBody.referrals : undefined,
-        summaryBody.qualified,
-      ) ?? 0,
-      merged.length,
-      localEntries.length,
-    )
-
-  const { latest: localCredit } = localReferralCreditSummary()
-
+  const count = Math.max(
+    numericCount(summaryBody.referrals_count, typeof summaryBody.referrals === 'number' ? summaryBody.referrals : undefined, summaryBody.qualified) ?? 0,
+    merged.length,
+    localEntries.length,
+  )
   return {
     rows: merged,
     count,
-    available:
-      summary.status === 'fulfilled' ||
-      feed.status === 'fulfilled' ||
-      events.status === 'fulfilled' ||
-      transactions.status === 'fulfilled' ||
-      merged.length > 0,
+    available: summary.status === 'fulfilled' || feed.status === 'fulfilled' || events.status === 'fulfilled' || transactions.status === 'fulfilled' || merged.length > 0,
     detailAvailable: merged.length > 0,
-    localCredit,
   }
 }
+
+export { REFERRAL_REWARDS_NGN }
