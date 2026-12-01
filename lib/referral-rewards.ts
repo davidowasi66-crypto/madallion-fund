@@ -3,9 +3,20 @@ import type { Plan } from '@/lib/investment-api'
 export type ReferralRewardTier = { plan: string; amount: number }
 
 /**
- * Keys the ledger may use to publish a plan's referral reward. The value is read
- * from the plan record only — the app never invents an amount of its own.
+ * Referral rewards are in NGN and are selected by the plan the invitee funds.
+ * This schedule mirrors the ledger backend and is used whenever the live plan
+ * catalogue does not carry its own referral reward.
  */
+export const REFERRAL_REWARDS_NGN: readonly ReferralRewardTier[] = [
+  { plan: 'Tester', amount: 0 },
+  { plan: 'Starter', amount: 500 },
+  { plan: 'Bronze', amount: 1_000 },
+  { plan: 'Silver', amount: 1_500 },
+  { plan: 'Gold', amount: 3_000 },
+  { plan: 'Platinum', amount: 3_000 },
+  { plan: 'Diamond', amount: 3_000 },
+] as const
+
 const REWARD_METADATA_KEYS = [
   'referral_reward',
   'referral_reward_ngn',
@@ -13,29 +24,9 @@ const REWARD_METADATA_KEYS = [
   'referral_commission',
 ] as const
 
-export const REFERRAL_REWARD_UNSET_LABEL = 'a plan-based reward'
-
-function metadataObject(plan: Partial<Plan>): Record<string, unknown> | null {
-  const raw = plan.metadata as unknown
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw)
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
-    } catch {
-      return null
-    }
-  }
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
-}
-
-/** Naira reward configured on the plan record, or null when the catalogue does not define one. */
-export function referralRewardForPlan(plan: Partial<Plan> | null | undefined): number | null {
-  if (!plan) return null
-  if (plan.referral_reward != null) {
-    const amount = Number(plan.referral_reward)
-    if (Number.isFinite(amount) && amount >= 0) return amount
-  }
-  const metadata = metadataObject(plan)
+function rewardFromMetadata(plan: Partial<Plan>): number | null {
+  const metadata =
+    plan.metadata && typeof plan.metadata === 'object' ? (plan.metadata as Record<string, unknown>) : null
   if (!metadata) return null
   for (const key of REWARD_METADATA_KEYS) {
     const raw = metadata[key]
@@ -46,29 +37,50 @@ export function referralRewardForPlan(plan: Partial<Plan> | null | undefined): n
   return null
 }
 
-/** Plans that publish a reward, in catalogue order. Empty when the backend has set none. */
-export function referralRewardTiers(plans?: Array<Partial<Plan>> | null): ReferralRewardTier[] {
-  return (plans ?? []).flatMap((plan) => {
-    const name = String(plan.name ?? '').trim()
-    const amount = referralRewardForPlan(plan)
-    return name && amount != null ? [{ plan: name, amount }] : []
-  })
+/** Referral reward for a plan: live plan value first, then the configured schedule. */
+export function referralRewardForPlan(plan: Partial<Plan> | null | undefined): number {
+  if (!plan) return 0
+  const direct = Number(plan.referral_reward)
+  if (plan.referral_reward != null && Number.isFinite(direct) && direct >= 0) return direct
+  const fromMetadata = rewardFromMetadata(plan)
+  if (fromMetadata != null) return fromMetadata
+  const name = String(plan.name ?? '').trim().toLowerCase()
+  if (!name) return 0
+  return REFERRAL_REWARDS_NGN.find((tier) => tier.plan.toLowerCase() === name)?.amount ?? 0
 }
 
-/** Positive reward band across a tier table, or null when no tier publishes a reward. */
-export function referralRewardRange(tiers: ReferralRewardTier[]): { min: number; max: number } | null {
+/** Reward table for the live catalogue, falling back to the configured schedule. */
+export function referralRewardTiers(plans?: Array<Partial<Plan>> | null): ReferralRewardTier[] {
+  const rows = (plans ?? [])
+    .map((plan) => ({ plan: String(plan.name ?? '').trim(), amount: referralRewardForPlan(plan) }))
+    .filter((tier) => tier.plan.length > 0)
+  // Plan names that match nothing in the schedule would read as "no reward"; keep the
+  // known schedule until the catalogue carries at least one positive reward.
+  if (rows.some((tier) => tier.amount > 0)) return rows
+  return REFERRAL_REWARDS_NGN.map((tier) => ({ ...tier }))
+}
+
+const positiveRewards = REFERRAL_REWARDS_NGN.map((tier) => tier.amount).filter((amount) => amount > 0)
+
+export const REFERRAL_REWARD_RANGE_NGN = {
+  min: positiveRewards.length ? Math.min(...positiveRewards) : 0,
+  max: positiveRewards.length ? Math.max(...positiveRewards) : 0,
+}
+
+/** Positive reward band for a tier table, used by copy that cannot know the invitee's plan. */
+export function referralRewardRange(tiers: ReferralRewardTier[]): { min: number; max: number } {
   const amounts = tiers.map((tier) => tier.amount).filter((amount) => amount > 0)
-  return amounts.length ? { min: Math.min(...amounts), max: Math.max(...amounts) } : null
+  return amounts.length
+    ? { min: Math.min(...amounts), max: Math.max(...amounts) }
+    : { ...REFERRAL_REWARD_RANGE_NGN }
 }
 
 const ngn = (value: number) => `₦${Math.round(value).toLocaleString('en-NG')}`
 
-/**
- * "₦500–₦3,000" for copy that cannot know the invitee's plan, or a neutral phrase
- * when the plan catalogue has not published any reward.
- */
-export function referralRewardRangeLabel(range?: { min: number; max: number } | null): string {
-  if (!range) return REFERRAL_REWARD_UNSET_LABEL
+/** "₦500–₦3,000" style label used in copy that cannot know the invitee's plan yet. */
+export function referralRewardRangeLabel(
+  range: { min: number; max: number } = REFERRAL_REWARD_RANGE_NGN,
+): string {
   if (range.min === range.max) return ngn(range.max)
   return `${ngn(range.min)}–${ngn(range.max)}`
 }

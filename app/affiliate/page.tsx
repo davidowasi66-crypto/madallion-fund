@@ -200,9 +200,7 @@ export default function AffiliatePage() {
             {[
               'Someone opens an account using your invite link or code.',
               'They fund their wallet and make an investment.',
-              rewardRange
-                ? `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral.`
-                : 'Their plan sets your reward; the ledger credits the amount published on that plan.',
+              `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral.`,
               'The ledger credits the referral payment to your wallet.',
               `Withdraw it with your balance once you reach the ${money(MIN_WITHDRAWAL_NGN)} minimum.`,
             ].map((step, index) => (
@@ -312,9 +310,7 @@ export default function AffiliatePage() {
           <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
           <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
             {[
-              rewardRange
-                ? `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`
-                : 'The plan your invitee funds sets your reward; the ledger credits the published amount.',
+              `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`,
               'Qualifies after your invitee funds their wallet and makes an investment.',
               'Paid into your wallet and recorded as Referral payment in your transaction history.',
               `Withdraw with your wallet balance once you reach ₦${MIN_WITHDRAWAL_NGN.toLocaleString('en-NG')}.`,

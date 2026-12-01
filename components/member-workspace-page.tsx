@@ -543,8 +543,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                 <p className="mt-3 text-xs leading-5 text-[#a8c7b8]">
-                  Earn {referralRewardRangeLabel()} for each qualified referral. The plan your invitee funds sets the
-                  amount.
+                  Earn {referralRewardRangeLabel()} for each qualified referral, set by the plan your invitee funds.
                   Referral payouts are added to your wallet and recorded as{' '}
                   <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}

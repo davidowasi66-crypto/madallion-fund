@@ -49,11 +49,6 @@ export function ReferralDownlinePanel() {
 
       <div className="mt-5">
         <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (naira)</h3>
-        {tiers.length === 0 ? (
-          <p className="mt-2 rounded-2xl border border-white/10 bg-white/[.025] px-4 py-3 text-xs leading-5 text-[#A8C7B8]">
-            No plan currently publishes a referral reward. The ledger still credits each qualified referral at the amount set on the plan.
-          </p>
-        ) : (
         <dl className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.025] px-4">
           {tiers.map(({ plan, amount }) => (
             <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
@@ -64,7 +59,6 @@ export function ReferralDownlinePanel() {
             </div>
           ))}
         </dl>
-        )}
         <ul className="mt-3 space-y-2 text-[11px] leading-5 text-[#A8C7B8]">
           {REFERRAL_QUALIFICATION_RULES.map((rule) => (
             <li key={rule} className="flex gap-2"><span className="text-[#C7A566]">•</span><span>{rule}</span></li>
