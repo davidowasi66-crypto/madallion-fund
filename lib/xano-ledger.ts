@@ -31,7 +31,3 @@ export const getLedgerTrialBalance = (ledgerId?: string | number) => {
   const query = ledgerId == null ? '' : `?ledger_id=${encodeURIComponent(String(ledgerId))}`
   return authenticatedGet<XanoRecord>(`/api:ledger-api/reports/trial-balance${query}`)
 }
-
-/** Payment API-group route used to check an owned payment reference. */
-export const getPaymentStatus = (reference: string) =>
-  authenticatedGet<XanoRecord>(`/api:dKuEO75q/status/${encodeURIComponent(reference)}`)

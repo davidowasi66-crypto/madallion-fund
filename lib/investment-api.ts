@@ -1,6 +1,7 @@
 import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
+import { getPublicPlans } from '@/lib/api'
 import { mockCreatePlan, mockDeletePlan, mockGetPlans, mockUpdatePlan, SANDBOX_MOCK } from '@/lib/mock-mode'
 
 export type PlanSoftLimit = {
@@ -16,7 +17,10 @@ export type Plan = {
   name: string
   description?: string
   daily_rate_bps?: number
+  daily_percent?: number
   roi_percent?: number
+  /** Naira reward paid to the referrer when an invitee funds this plan. */
+  referral_reward?: number
   duration_days: number
   min_amount?: number
   max_amount?: number
@@ -137,11 +141,14 @@ export const normalizePlan = (row: any): Plan | null => {
     if (Number.isFinite(parsed) && parsed >= 0) return parsed
     return cents(metaCents)
   }
+  const reward = Number(row.referral_reward ?? metadata.referral_reward)
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
     description: row.description ? String(row.description) : undefined,
     daily_rate_bps: row.daily_rate_bps == null ? undefined : Number(row.daily_rate_bps),
+    daily_percent: row.daily_percent == null ? undefined : Number(row.daily_percent),
+    referral_reward: Number.isFinite(reward) && reward >= 0 ? reward : undefined,
     roi_percent: row.roi_percent == null ? undefined : Number(row.roi_percent),
     duration_days: duration,
     min_amount: cap(row.min_amount ?? row.minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
@@ -179,14 +186,11 @@ export const getPlans = async (): Promise<PlanCatalogue> => {
   if (SANDBOX_MOCK) return { plans: await mockGetPlans(), source: 'fallback' }
   if (typeof window !== 'undefined') {
     try {
-      const response = await fetch('/api/plans', { cache: 'no-store', credentials: 'same-origin' })
-      if (response.ok) {
-        const payload = await response.json()
-        const plans = list(payload, ['plans', 'items', 'data'])
-          .map(normalizePlan)
-          .filter((plan): plan is Plan => plan !== null)
-        if (plans.length && payload?.source === 'live') return { plans, source: 'live' }
-      }
+      const payload: any = await getPublicPlans()
+      const plans = list(payload, ['plans', 'items', 'data'])
+        .map(normalizePlan)
+        .filter((plan): plan is Plan => plan !== null)
+      if (plans.length && payload?.source === 'live') return { plans, source: 'live' }
     } catch {}
   }
   try {
@@ -292,7 +296,6 @@ export const savePayoutDestination = async (payload: PayoutDestinationInput) => 
     return xanoRequest<Record<string, any>>('/api:ledger-api/payout-destination', { method: 'PUT', body: JSON.stringify(payload) }, { auth: true })
   }
 }
-export const getDepositStatus = (reference: string) => xanoPaymentRequest(`/status/${encodeURIComponent(reference)}`, {}, true)
 
 export const getReferralLeaderboard = async (): Promise<{ rows: Record<string, any>[]; available: boolean }> => {
   if (SANDBOX_MOCK) {

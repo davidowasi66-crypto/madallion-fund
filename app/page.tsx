@@ -31,6 +31,7 @@ import { PlanCalculator } from '@/components/investment-widgets'
 import { LandingPlanCard } from '@/components/landing-plan-card'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
+import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 
 const BRAND = 'Madallion fund'
 
@@ -607,7 +608,7 @@ export default function Home() {
               {
                 icon: CircleDollarSign,
                 title: 'Referral program',
-                copy: 'Earn ₦1,000 when someone you invite funds their wallet and invests.',
+                copy: `Earn ${referralRewardRangeLabel()} when someone you invite funds their wallet and invests.`,
                 href: '/affiliate',
               },
             ].map(({ icon: Icon, title, copy, href }) => (

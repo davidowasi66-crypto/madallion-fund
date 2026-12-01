@@ -22,7 +22,8 @@ import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
-import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
+import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
@@ -541,8 +542,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                 <p className="mt-3 text-xs leading-5 text-[#a8c7b8]">
-                  Earn {toMoney(REFERRAL_REWARD_NGN)} for each qualified referral. Referral payouts are added to your
-                  wallet and recorded as <span className="font-semibold text-white">Referral payment</span> in transaction history.
+                  Earn {referralRewardRangeLabel()} for each qualified referral, set by the plan your invitee funds.
+                  Referral payouts are added to your wallet and recorded as{' '}
+                  <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
                   {referralAvailable >= MIN_WITHDRAWAL_NGN
                     ? ' You can withdraw them with your wallet balance.'

@@ -1,4 +1,4 @@
-import { xanoRequest } from '@/lib/xano-auth'
+import { apiRequest } from '@/lib/api'
 import { localReferralCreditSummary, markLocalReferralCreditsSynced } from '@/lib/referral-local'
 
 /** GET /api:ledger-api/referral/credits */
@@ -123,7 +123,7 @@ function creditsFromLocal(): ReferralCredits | null {
 
 export async function getReferralCredits(): Promise<ReferralCredits | null> {
   try {
-    const body = unwrapObject(await xanoRequest('/api:ledger-api/referral/credits', { method: 'GET' }, { auth: true }))
+    const body = unwrapObject(await apiRequest('/referral/credits', { method: 'GET' }))
     // The route answered (no 404): no credit record yet means zero earned.
     if (!body || (body.available == null && body.lifetime == null && body.cap == null)) {
       return creditsFromLocal() ?? { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN' }
@@ -158,7 +158,7 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
 
 export async function getReferralMe(): Promise<ReferralMe | null> {
   try {
-    const body = unwrapObject(await xanoRequest('/api:ledger-api/referral/me', { method: 'GET' }, { auth: true }))
+    const body = unwrapObject(await apiRequest('/referral/me', { method: 'GET' }))
     if (!body || typeof body !== 'object') return null
     return {
       referral_code: body.referral_code != null ? String(body.referral_code) : undefined,
@@ -187,7 +187,7 @@ export async function getInvestmentCertificate(
   const id = encodeURIComponent(String(investmentId))
   try {
     const body = unwrapObject(
-      await xanoRequest(`/api:ledger-api/investments/${id}/certificate`, { method: 'GET' }, { auth: true }),
+      await apiRequest(`/investments/${id}/certificate`, { method: 'GET' }),
     )
     if (!body || (body.share_url == null && body.signed_share_url == null && body.certificate_id == null)) {
       return null

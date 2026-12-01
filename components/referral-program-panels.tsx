@@ -4,7 +4,8 @@ import useSWR from 'swr'
 import Link from 'next/link'
 import { Clock3, Wallet } from 'lucide-react'
 import { getReferralCredits } from '@/lib/member-routes'
-import { MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
+import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { REFERRAL_REWARD_RANGE_NGN, referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number, currency = 'NGN') =>
@@ -17,9 +18,11 @@ const money = (value: number, currency = 'NGN') =>
 export function ReferralPaymentCard({
   available,
   qualified,
+  rewardRange = REFERRAL_REWARD_RANGE_NGN,
 }: {
   available: number
   qualified: number | null
+  rewardRange?: { min: number; max: number }
 }) {
   const hasCount = qualified != null && Number.isFinite(Number(qualified))
   const ready = available >= MIN_WITHDRAWAL_NGN
@@ -31,7 +34,7 @@ export function ReferralPaymentCard({
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
           <h2 id="referral-payment-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">
-            {money(REFERRAL_REWARD_NGN)} per qualified referral
+            Up to {money(rewardRange.max)} per qualified referral
           </h2>
         </div>
         <Wallet size={18} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
@@ -49,9 +52,10 @@ export function ReferralPaymentCard({
       </div>
 
       <p className="mt-3 text-xs leading-5 text-[#A8C7B8]">
-        When someone you invite funds their wallet and makes an investment, {money(REFERRAL_REWARD_NGN)} is credited to
-        your wallet. It appears as <span className="font-semibold text-[#F3F6F2]">Referral payment</span> in your
-        transaction history and can be withdrawn with your wallet balance.
+        When someone you invite funds their wallet and makes an investment, your reward follows the plan they chose
+        ({referralRewardRangeLabel(rewardRange)}). It is credited to your wallet as{' '}
+        <span className="font-semibold text-[#F3F6F2]">Referral payment</span> in your transaction history and can be
+        withdrawn with your wallet balance.
       </p>
 
       {ready ? (

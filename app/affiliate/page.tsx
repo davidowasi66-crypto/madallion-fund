@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
 import { getXanoSession, xanoMe } from '@/lib/xano-auth'
 import { getReferralCredits, getReferralMe } from '@/lib/member-routes'
-import { getReferralLeaderboard } from '@/lib/investment-api'
-import { MIN_WITHDRAWAL_NGN, REFERRAL_REWARD_NGN } from '@/lib/program-limits'
+import { getReferralLeaderboard, getPlans, PLANS_KEY } from '@/lib/investment-api'
+import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
@@ -82,6 +83,9 @@ export default function AffiliatePage() {
     getReferralCredits,
   )
   const { data, isLoading } = useSWR(hasSession ? 'referral-leaderboard' : null, getReferralLeaderboard)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const rewardTiers = useMemo(() => referralRewardTiers(catalogue?.plans), [catalogue])
+  const rewardRange = useMemo(() => referralRewardRange(rewardTiers), [rewardTiers])
 
   const inviteCode = useMemo(() => {
     if (!hasSession) return ''
@@ -150,7 +154,8 @@ export default function AffiliatePage() {
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
           <p className="mt-2 max-w-sm text-sm leading-6 text-[#a8c7b8]">
-            Earn ₦1,000 when someone you invite funds their wallet and makes an investment. Your referral payment lands in your wallet and can be withdrawn with your balance.
+            Earn {referralRewardRangeLabel(rewardRange)} when someone you invite funds their wallet and makes an investment. The
+            plan they choose sets your reward, and it lands in your wallet ready to withdraw.
           </p>
         </div>
       </div>
@@ -188,13 +193,14 @@ export default function AffiliatePage() {
 
         <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-terms-title">
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
-          <h2 id="referral-terms-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">How you earn ₦1,000</h2>
+          <h2 id="referral-terms-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">How referral payments work</h2>
           <ol className="mt-4 space-y-3">
             {[
               'Someone opens an account using your invite link or code.',
               'They fund their wallet and make an investment.',
-              '₦1,000 is credited to your wallet as a referral payment.',
-              'Withdraw it with your balance once you reach the ₦5,000 minimum.',
+              `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral.`,
+              'The ledger credits the referral payment to your wallet.',
+              `Withdraw it with your balance once you reach the ${money(MIN_WITHDRAWAL_NGN)} minimum.`,
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-[#F3F6F2]">
@@ -204,9 +210,23 @@ export default function AffiliatePage() {
               </li>
             ))}
           </ol>
+
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[.025] px-4 py-2">
+            <dl className="divide-y divide-white/10">
+              {rewardTiers.map(({ plan, amount }) => (
+                <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <dt className="text-[#A8C7B8]">{plan}</dt>
+                  <dd className="font-semibold text-[#F3F6F2]">
+                    {amount > 0 ? money(amount) : 'No referral reward'}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
           <p className="mt-4 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
-            A signup alone does not earn a referral payment. The invitee must fund their wallet and make an investment.
-            Each qualified referral is stated as ₦1,000.
+            A signup alone does not earn a referral payment. The invitee must fund their wallet and make an investment,
+            and each qualified referral pays the amount set for the plan they funded.
           </p>
         </section>
 
@@ -269,7 +289,7 @@ export default function AffiliatePage() {
                 : credits
                   ? credits.lifetime > 0 || credits.available > 0 || credits.pending_hold > 0
                     ? 'Referral payments are credited to your wallet and update as qualified invites are recorded.'
-                    : 'No referral payment yet. ₦1,000 appears after an invited member funds their wallet and makes an investment.'
+                    : 'No referral payment yet. Your first payment appears after an invited member funds their wallet and makes an investment.'
                   : 'Referral payment details are temporarily unavailable. Your invite link remains ready to share.'}
           </p>
         </section>
@@ -279,6 +299,7 @@ export default function AffiliatePage() {
             <ReferralDownlinePanel />
             <ReferralPaymentCard
               available={Number(credits?.available ?? 0)}
+              rewardRange={rewardRange}
               qualified={
                 credits && credits.qualified != null && Number.isFinite(Number(credits.qualified))
                   ? Number(credits.qualified)
@@ -293,7 +314,7 @@ export default function AffiliatePage() {
           <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
           <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
             {[
-              `₦${REFERRAL_REWARD_NGN.toLocaleString('en-NG')} per qualified referral.`,
+              `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`,
               'Qualifies after your invitee funds their wallet and makes an investment.',
               'Paid into your wallet and recorded as Referral payment in your transaction history.',
               `Withdraw with your wallet balance once you reach ₦${MIN_WITHDRAWAL_NGN.toLocaleString('en-NG')}.`,

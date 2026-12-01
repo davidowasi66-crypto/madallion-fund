@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
@@ -12,6 +12,7 @@ import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
+import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import {
   createInvestment,
@@ -92,6 +93,7 @@ function Counter({ label, value, tone = 'default' }: { label: string; value: str
 
 /** Dashboard maturity tracker — shows progress bars when the member has investments. */
 export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: number }) {
+  const { mutate: mutateGlobal } = useSWRConfig()
   const [session, setSession] = useState<{ authenticated: boolean; cacheKey: string } | null>(null)
   const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null)
   const [activating, setActivating] = useState(false)
@@ -133,9 +135,10 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     setActivationError('')
     setActivationMessage('')
     try {
+      const principalMinor = Math.round(pendingPlan.principal * 100)
       const result = await createInvestment({
         plan_id: pendingPlan.plan_id,
-        principal: Math.round(pendingPlan.principal * 100),
+        principal: principalMinor,
         currency: pendingPlan.currency,
         rollover_enabled: true,
         rollover_mode: 'both',
@@ -143,6 +146,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
       markCurrentInvestorReferralQualified()
+      if (referralPayoutFrom(result)) await mutateGlobal(isReferralSwrKey)
       const plan = catalogue?.plans.find((item) => Number(item.id) === pendingPlan.plan_id) ?? {
         id: pendingPlan.plan_id,
         name: pendingPlan.plan_name,

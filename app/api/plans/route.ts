@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { normalizePlan, unwrapList, type Plan } from '@/lib/investment-api'
+import { getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
 
 const SESSION_COOKIE = 'madallion_xano_session'
 
@@ -32,6 +33,30 @@ async function fetchPlans(url: string, token?: string): Promise<Plan[]> {
 
 export const dynamic = 'force-dynamic'
 
+const SERVICE_PLANS_TTL_MS = 5 * 60_000
+let servicePlans: { at: number; plans: Plan[] } | null = null
+
+/**
+ * The ledger `/plans` route requires a member token, so anonymous visitors only see
+ * live terms when a server-side service token is configured (XANO_CRON_TOKEN).
+ */
+async function serviceCatalogue(): Promise<Plan[]> {
+  if (servicePlans && Date.now() - servicePlans.at < SERVICE_PLANS_TTL_MS) return servicePlans.plans
+  try {
+    const token = await getXanoServiceToken()
+    for (const [group, path] of [['ledger-api', '/plans'], ['yYNRHo4K', '/fn_admin_plans']] as const) {
+      try {
+        const plans = normalizeCatalogue(await xanoServerRequest(group, path, token))
+        if (plans.length) {
+          servicePlans = { at: Date.now(), plans }
+          return plans
+        }
+      } catch {}
+    }
+  } catch {}
+  return []
+}
+
 export async function GET(request: NextRequest) {
   const publicUrl = publicPlansUrl()
   if (publicUrl) {
@@ -44,6 +69,14 @@ export async function GET(request: NextRequest) {
         )
       }
     } catch {}
+  }
+
+  const service = await serviceCatalogue()
+  if (service.length) {
+    return NextResponse.json(
+      { plans: service, source: 'live', updated_at: new Date().toISOString() },
+      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } },
+    )
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value

@@ -4,7 +4,8 @@ import Link from 'next/link'
 import useSWR from 'swr'
 import { CheckCircle2, Clock3, Users, Wallet } from 'lucide-react'
 import { getReferralDownline, type ReferralDownlineRow } from '@/lib/referral-downline'
-import { REFERRAL_REWARDS_NGN, REFERRAL_QUALIFICATION_RULES } from '@/lib/referral-rewards'
+import { referralRewardTiers, REFERRAL_QUALIFICATION_RULES } from '@/lib/referral-rewards'
+import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(Number.isFinite(value) ? value : 0)
@@ -25,6 +26,8 @@ function joinedDate(value: number | string | undefined) {
 
 export function ReferralDownlinePanel() {
   const { data, error, isLoading } = useSWR('referral-downline', getReferralDownline, antiThrottleSwrConfig)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const tiers = referralRewardTiers(catalogue?.plans)
   const rows = data?.rows ?? []
   const count = data?.count ?? rows.length
 
@@ -45,13 +48,13 @@ export function ReferralDownlinePanel() {
       </p>
 
       <div className="mt-5">
-        <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (niara)</h3>
+        <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (naira)</h3>
         <dl className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.025] px-4">
-          {REFERRAL_REWARDS_NGN.map(({ plan, amount }) => (
+          {tiers.map(({ plan, amount }) => (
             <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
               <dt className="text-[#A8C7B8]">{plan}</dt>
               <dd className="font-semibold text-[#F3F6F2]">
-                {amount === 0 ? '0 niara' : amount == null ? 'Not specified' : `${amount.toLocaleString('en-NG')} niara`}
+                {amount > 0 ? `${amount.toLocaleString('en-NG')} naira` : 'No reward'}
               </dd>
             </div>
           ))}
