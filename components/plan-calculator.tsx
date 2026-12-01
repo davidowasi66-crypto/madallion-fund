@@ -2,14 +2,12 @@
 
 import useSWR from 'swr'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { MIN_PLAN_NGN } from '@/lib/program-limits'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
-const PREVIEW_PLAN_COUNT = 4
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
@@ -18,7 +16,6 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const [selected, setSelected] = useState(0)
   const [reinvest, setReinvest] = useState(false)
   const [terms, setTerms] = useState(2)
-  const [showAllPlans, setShowAllPlans] = useState(false)
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const pendingFocus = useRef(false)
 
@@ -33,7 +30,6 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const minimum = Math.max(MIN_PLAN_NGN, Number(plan?.min_amount ?? MIN_PLAN_NGN))
   const maximum = Math.max(minimum + 1, Number(plan?.max_amount ?? 5_000_000))
   const amountIsValid = Number.isFinite(amount) && amount >= minimum && amount <= maximum
-  const hiddenPlanCount = Math.max(0, plans.length - PREVIEW_PLAN_COUNT)
 
   useEffect(() => {
     if (!plan) return
@@ -117,14 +113,14 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   return (
     <section className="plan-card relative overflow-hidden rounded-[2rem] border" style={planThemeStyle(theme)} aria-labelledby="plan-calculator-title">
       <div className="plan-glow pointer-events-none absolute -right-20 -top-24 size-64 rounded-full blur-3xl" aria-hidden="true" />
-      <div className="plan-rule relative border-b p-5 sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="plan-rule relative border-b px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="plan-accent text-[10px] font-bold uppercase tracking-[.2em]">Plan calculator</p>
-            <h2 id="plan-calculator-title" className="cinematic-display mt-2 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">
+            <h2 id="plan-calculator-title" className="cinematic-display mt-1 text-2xl font-semibold tracking-[-.05em] sm:text-3xl">
               Choose a plan, see what it pays.
             </h2>
-            <p className="plan-muted mt-2 max-w-2xl text-sm leading-6">
+            <p className="plan-muted mt-1.5 max-w-2xl text-xs leading-5">
               Pick a plan category and set the principal to see simple interest on the plan&apos;s daily rate. Figures are
               illustrative until the live plan and ledger confirm them.
             </p>
@@ -137,7 +133,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
       </div>
 
       <div className="relative grid lg:grid-cols-[1.05fr_.95fr]">
-        <div className="p-5 sm:p-7 lg:p-8">
+        <div className="p-4 sm:p-5 lg:p-6">
           <div className="flex items-baseline justify-between gap-3">
             <p className="plan-muted text-[11px] font-bold uppercase tracking-[.14em]">Plan category</p>
             {plans.length > 0 && (
@@ -146,21 +142,21 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           </div>
           <div
             id="calculator-plans"
-            className="mt-3 flex flex-col gap-2"
+            className="mt-2.5 grid grid-cols-2 gap-2"
             role="radiogroup"
             aria-label="Investment plans"
             onKeyDown={handlePlanKey}
           >
             {plans.length === 0 && (
-              <p className="plan-inset plan-muted rounded-2xl border px-4 py-6 text-sm">
+              <p className="plan-inset plan-muted col-span-2 rounded-xl border px-4 py-5 text-sm">
                 Plans will show here when the catalogue is available.
               </p>
             )}
             {plans.map((item, index) => {
-              if (!showAllPlans && index >= PREVIEW_PLAN_COUNT && index !== selected) return null
               const rate = planDailyRate(item)
               const span = Math.max(0, Number(item.duration_days ?? 0))
               const active = index === selected
+              const metaStyle = { color: active ? theme.accentContrast : undefined, opacity: active ? .72 : 1 }
               return (
                 <button
                   key={item.id ?? index}
@@ -170,47 +166,31 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                   aria-checked={active}
                   tabIndex={active ? 0 : -1}
                   onClick={() => choosePlan(index)}
-                  className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${active ? 'shadow-[0_10px_24px_rgba(0,0,0,.18)]' : 'plan-inset plan-muted hover:border-white/20'}`}
+                  className={`min-w-0 rounded-xl border px-3 py-2 text-left transition ${active ? 'shadow-[0_10px_24px_rgba(0,0,0,.18)]' : 'plan-inset plan-muted hover:border-white/20'}`}
                   style={active ? { backgroundColor: theme.accent, borderColor: theme.accent, color: theme.accentContrast } : undefined}
                 >
-                  <span>
-                    <span className="block text-sm font-semibold">{item.name}</span>
-                    <span className="mt-0.5 block text-xs" style={{ color: active ? theme.accentContrast : undefined, opacity: active ? .72 : 1 }}>
-                      {span} days · {money(Number(item.min_amount ?? 0))} – {money(Number(item.max_amount ?? 0))}
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[13px] font-semibold">{item.name}</span>
+                    <span className="shrink-0 text-[11px] font-bold tabular-nums" style={{ color: active ? theme.accentContrast : undefined }}>
+                      {rate.toFixed(2)}%/day
                     </span>
                   </span>
-                  <span className="text-right">
-                    <span className="block text-sm font-bold tabular-nums" style={{ color: active ? theme.accentContrast : undefined }}>
-                      {rate.toFixed(2)}% / day
-                    </span>
-                    <span className="block text-[11px]" style={{ color: active ? theme.accentContrast : undefined, opacity: active ? .72 : 1 }}>
-                      +{(rate * span).toFixed(1)}% over the term
-                    </span>
+                  <span className="mt-0.5 block text-[10px] leading-4" style={metaStyle}>
+                    {span}d · {money(Number(item.min_amount ?? 0))} – {money(Number(item.max_amount ?? 0))}
+                  </span>
+                  <span className="block text-[10px] leading-4" style={metaStyle}>
+                    +{(rate * span).toFixed(1)}% over term
                   </span>
                 </button>
               )
             })}
           </div>
-          {hiddenPlanCount > 0 && (
-            <div className="mt-3 flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowAllPlans((current) => !current)}
-                aria-expanded={showAllPlans}
-                aria-controls="calculator-plans"
-                className="plan-inset plan-muted inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold"
-              >
-                {showAllPlans ? 'Show fewer plans' : `Show all ${plans.length} plans`}
-                <ChevronDown size={13} aria-hidden="true" className={`transition-transform ${showAllPlans ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-          )}
 
           {plan && (
-            <div className="mt-5">
-              <label className="plan-muted text-sm font-medium" htmlFor="plan-amount">
+            <div className="mt-4">
+              <label className="plan-muted text-[13px] font-medium" htmlFor="plan-amount">
                 Deposit amount
-                <div className="plan-inset mt-2 flex min-h-12 items-center rounded-xl border px-3 focus-within:ring-2 focus-within:ring-[var(--plan-accent)]/30">
+                <div className="plan-inset mt-1.5 flex min-h-11 items-center rounded-xl border px-3 focus-within:ring-2 focus-within:ring-[var(--plan-accent)]/30">
                   <span className="mr-2 text-sm font-semibold" style={{ color: theme.muted }}>USDT</span>
                   <input
                     id="plan-amount"
@@ -238,11 +218,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 value={Math.min(maximum, Math.max(minimum, amount || minimum))}
                 onChange={(event) => setAmount(Number(event.target.value))}
                 aria-valuetext={money(Math.min(maximum, Math.max(minimum, amount || minimum)))}
-                className="mt-3 h-2 w-full cursor-pointer"
+                className="mt-2.5 h-2 w-full cursor-pointer"
                 style={{ accentColor: theme.accent }}
                 aria-label="Adjust deposit amount"
               />
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {[minimum, minimum * 2, minimum * 5, maximum]
                   .filter((value, index, values) => value > 0 && values.indexOf(value) === index)
                   .map((preset) => (
@@ -250,14 +230,14 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                       key={preset}
                       type="button"
                       onClick={() => setAmount(Math.min(maximum, Math.max(minimum, preset)))}
-                      className="plan-inset plan-muted rounded-full border px-3 py-1.5 text-[10px] font-semibold"
+                      className="plan-inset plan-muted rounded-full border px-2.5 py-1 text-[10px] font-semibold"
                     >
                       {money(preset)}
                     </button>
                   ))}
               </div>
               {!amountIsValid && (
-                <p className="mt-3 text-xs font-medium text-rose-300" role="status">
+                <p className="mt-2 text-xs font-medium text-rose-300" role="status">
                   Enter an amount between {money(minimum)} and {money(maximum)}.
                 </p>
               )}
@@ -265,7 +245,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           )}
 
           {!upfrontPayout && (
-            <div className="plan-inset mt-5 rounded-2xl border p-4">
+            <div className="plan-inset mt-4 rounded-xl border p-3">
               <label className="flex items-center gap-3 text-sm font-semibold">
                 <input
                   type="checkbox"
@@ -276,7 +256,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 />
                 <span>Reinvest at maturity</span>
               </label>
-              <p className="plan-muted mt-1 text-xs leading-5">
+              <p className="plan-muted mt-1 text-[11px] leading-4">
                 Repeat the term back to back. Interest stays simple: it is earned on the principal for the full period,
                 so nothing compounds.
               </p>
@@ -300,18 +280,18 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
         </div>
 
         <div
-          className="plan-rule relative flex flex-col justify-between gap-5 border-t p-5 sm:p-7 lg:border-l lg:border-t-0 lg:p-8"
+          className="plan-rule relative flex flex-col justify-between gap-4 border-t p-4 sm:p-5 lg:border-l lg:border-t-0 lg:p-6"
           style={{ backgroundColor: theme.key === 'gold' ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.18)' }}
         >
           <div>
             <p className="plan-accent text-[10px] font-bold uppercase tracking-[.16em]">What you receive</p>
-            <p className="plan-muted mt-3 text-sm">
+            <p className="plan-muted mt-2 text-sm">
               {plan
                 ? `${plan.name} · ${daily.toFixed(2)}% a day · ${effectiveDays} days${reinvest ? ` (${terms} terms)` : ''}`
                 : 'Pick a plan'}
             </p>
-            <p className="plan-muted mt-2 text-xs">{totalLabel}</p>
-            <p className="cinematic-display mt-1 break-words text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
+            <p className="plan-muted mt-1.5 text-xs">{totalLabel}</p>
+            <p className="cinematic-display mt-1 break-words text-3xl font-semibold tracking-[-.055em] sm:text-4xl">
               {amountIsValid && plan ? money(payoutTotal) : '—'}
             </p>
             <p className="plan-accent mt-1 text-xs font-semibold">
@@ -323,7 +303,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             </p>
           </div>
 
-          <dl className="grid grid-cols-2 gap-2">
+          <dl className="grid grid-cols-2 gap-1.5">
             {[
               ['Per day', amountIsValid ? money(amount * dayGrowth) : '—'],
               ['Per week', amountIsValid ? money(amount * weekGrowth) : '—'],
@@ -335,14 +315,14 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 amountIsValid ? money(upfrontPayout ? amount : payoutTotal) : '—',
               ],
             ].map(([label, value]) => (
-              <div key={label} className="plan-inset rounded-xl border px-3 py-2.5">
+              <div key={label} className="plan-inset rounded-xl border px-2.5 py-2">
                 <dt className="plan-muted text-[10px]">{label}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">{value}</dd>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
 
-          <div className="grid grid-cols-3 gap-2 text-[10px] leading-4">
+          <div className="grid grid-cols-3 gap-1.5 text-[10px] leading-4">
             <p><span className="plan-muted block">Plan opens</span>{openedLabel}</p>
             <p><span className="plan-muted block">{firstCreditLabel}</span>{firstCreditValue}</p>
             <p><span className="plan-muted block">Principal</span>{plan ? (principalReturned ? `Back ${maturity}` : 'Per plan terms') : '—'}</p>
@@ -350,11 +330,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
 
           <a
             href={plan && amountIsValid ? planDepositHref(plan, amount) : '/dashboard/wallet?mode=deposit'}
-            className="plan-cta inline-flex min-h-12 items-center justify-center rounded-xl px-4 py-3 text-center text-sm font-semibold"
+            className="plan-cta inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2.5 text-center text-sm font-semibold"
           >
             {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
           </a>
-          <p className="plan-muted text-[10px] leading-5">
+          <p className="plan-muted text-[10px] leading-4">
             Estimate only. For Bronze upfront payout, the interest estimate is paid to your wallet at investment start;
             the full principal stays locked until maturity. Interest is simple: the daily rate applies to the principal
             for the whole period, with no compounding. Actual crediting and maturity payout follow your ledger terms.{' '}
