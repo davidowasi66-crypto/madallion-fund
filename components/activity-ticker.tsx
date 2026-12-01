@@ -316,7 +316,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   if (isHeader) {
     return (
       <div
-        className={'overflow-hidden border-t border-white/10 bg-[#06130F]/95 py-2'}
+        className="sticky top-0 z-40 overflow-hidden border-b border-white/10 bg-[#06130F]/95 py-2 shadow-[0_10px_30px_rgba(0,0,0,.28)] backdrop-blur-md"
         aria-label="Recent member activity"
       >
         <div className="relative overflow-hidden activity-marquee-mask">

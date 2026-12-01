@@ -329,6 +329,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       </aside>
 
       <div className="lg:pl-72">
+        <ActivityTicker variant="memberHeader" />
         {section === 'wallet' ? (
           <>
             <header className="rounded-b-[2rem] bg-[radial-gradient(ellipse_at_top_right,_rgba(185,244,127,.16),_transparent_52%),linear-gradient(145deg,#0b4537_0%,#071a18_70%,#0a2b23_100%)] px-5 pb-6 pt-5 text-white shadow-[0_22px_44px_rgba(4,24,20,.24)] sm:mx-4 sm:mt-4 sm:rounded-[2rem] sm:px-8">
@@ -567,10 +568,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </button>
                 </div>
               </section>
-
-              <div className="mt-6">
-                <ActivityTicker variant="memberHeader" />
-              </div>
             </div>
 
             </>
@@ -597,9 +594,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </Link>
               </div>
             </header>
-            <div className="mx-auto max-w-7xl px-5 pt-5 sm:px-8">
-              <ActivityTicker variant={section === 'activity' ? 'member' : 'memberHeader'} />
-            </div>
             <section className="mx-auto max-w-7xl p-5 sm:p-8">
               <p className="text-sm text-[#60716b] lg:text-[#8eaea0]">{subtitle}</p>
               {error && section !== 'investments' && (

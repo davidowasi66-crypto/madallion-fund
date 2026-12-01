@@ -137,6 +137,8 @@ export default function AffiliatePage() {
 
   return (
     <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] text-[#eaf2ed] ${hasSession ? 'member-tab-page' : ''}`}>
+      {hasSession && <ActivityTicker variant="memberHeader" />}
+
       <div className="bg-gradient-to-b from-[#0b4537] via-[#0d3d32] to-[#123f34] px-5 pb-8 pt-6 text-white sm:px-8">
         <div className="mx-auto max-w-lg">
           <div className="flex items-center justify-between gap-3">
@@ -229,12 +231,6 @@ export default function AffiliatePage() {
             and each qualified referral pays the amount set for the plan they funded.
           </p>
         </section>
-
-        {hasSession && (
-          <div className="mt-4">
-            <ActivityTicker variant="memberHeader" />
-          </div>
-        )}
 
         {hasSession && <ReferralShareActions inviteUrl={inviteUrl} code={inviteCode} />}
 
