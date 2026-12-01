@@ -6,7 +6,7 @@ import { CalendarClock, Package, Pause, Pencil, Percent, Play, Plus, RefreshCw, 
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
 import { ReportTable } from '@/components/admin-report-table'
 import { getAdminPlanPerformance, reportRows, type ReportPayload } from '@/lib/admin-reports-api'
-import { createAdminPlan, deleteAdminPlan, getAdminPlans, pauseAdminPlan, resumeAdminPlan, updateAdminPlan, type AdminPlan } from '@/lib/admin-plans-api'
+import { createAdminPlan, deleteAdminPlan, getAdminPlans, pauseAdminPlan, resumeAdminPlan, syncAdminPlans, updateAdminPlan, type AdminPlan } from '@/lib/admin-plans-api'
 
 const emptyPlan: Partial<AdminPlan> = { name: '', daily_rate_bps: 120, duration_days: 30, principal_returned: true, description: '', min_amount: 10_000, max_amount: 500_000, referral_reward: 0, featured: false }
 const money = (cents: number) => `${Math.round((cents || 0) / 100).toLocaleString('en-NG')} USDT`
@@ -21,6 +21,7 @@ export default function PlansAdminPage() {
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [togglingId, setTogglingId] = useState<number | null>(null)
+  const [syncing, setSyncing] = useState(false)
   const [message, setMessage] = useState('')
   const [failure, setFailure] = useState('')
   const totals = useMemo(() => ({
@@ -101,8 +102,19 @@ export default function PlansAdminPage() {
     } finally { setRemoving(false) }
   }
 
+  const sync = async () => {
+    setSyncing(true); setMessage(''); setFailure('')
+    try {
+      await syncAdminPlans()
+      await mutate()
+      setMessage('Plan catalogue synchronized with the server templates.')
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : 'Unable to sync plans.')
+    } finally { setSyncing(false) }
+  }
+
   return <AdminShell eyebrow="Product controls" title="Investment Plans & Yield Tiers">
-    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="max-w-2xl text-sm leading-6 text-slate-400">Create, edit, pause, or remove yield tiers. Pause blocks new subscriptions only — existing member contracts keep their locked rate until maturity.</p></div><button onClick={() => setDraft(emptyPlan)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950"><Plus size={16} /> Create New Plan</button></div>
+    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="max-w-2xl text-sm leading-6 text-slate-400">Create, edit, pause, or remove yield tiers. Pause blocks new subscriptions only — existing member contracts keep their locked rate until maturity.</p></div><div className="flex flex-wrap gap-3"><button disabled={syncing} onClick={sync} className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-emerald-400/50 disabled:opacity-60">{syncing ? <RefreshCw className="animate-spin" size={16} /> : <RefreshCw size={16} />}{syncing ? 'Syncing…' : 'Sync plans'}</button><button onClick={() => setDraft(emptyPlan)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950"><Plus size={16} /> Create New Plan</button></div></div>
     <div className="mt-6 grid gap-4 md:grid-cols-3"><Metric label="Total active plans" value={String(plans.length)} detail="Live yield tiers" tone="good" icon={Package} /><Metric label="Total AUM across plans" value={money(totals.aum)} detail="Locked principal" icon={Percent} /><Metric label="Active subscriptions" value={String(totals.investors)} detail="Currently earning" icon={CalendarClock} /></div>
     {message && <div role="status" className="mt-5 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">{message}</div>}
     {failure && <div role="alert" className="mt-5 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{failure}</div>}

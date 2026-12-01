@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
-import { memberSafeError } from '@/lib/member-routes'
+import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { getAutoRollover, migrateInvestmentTier, setAutoRollover } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
@@ -146,7 +146,8 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
       markCurrentInvestorReferralQualified()
-      if (referralPayoutFrom(result)) await mutateGlobal(isReferralSwrKey)
+      const referred = await qualifyReferral({ plan_id: pendingPlan.plan_id, amount_invested: principalMinor }).catch(() => null)
+      if (referralPayoutFrom(result) || referred) await mutateGlobal(isReferralSwrKey)
       const plan = catalogue?.plans.find((item) => Number(item.id) === pendingPlan.plan_id) ?? {
         id: pendingPlan.plan_id,
         name: pendingPlan.plan_name,
