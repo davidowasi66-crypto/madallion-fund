@@ -4,6 +4,7 @@ import { ArrowRight, FileCheck2 } from 'lucide-react'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PaymentProofGallery } from '@/components/payment-proof-gallery'
 import { PublicProofVerification } from '@/components/public-proof-verification'
+import { PublicStats } from '@/components/public-stats'
 
 export default function ProofPage() {
   return (
@@ -17,6 +18,7 @@ export default function ProofPage() {
             Recent deposits, withdrawals, and payouts appear here only when returned by the ledger. Investor names are masked.
           </p>
         </header>
+        <PublicStats variant="proof" />
         <section className="mt-10 overflow-hidden rounded-[2rem] border border-[#dfe8e2] bg-white p-4 shadow-sm sm:p-6" aria-label="Recent ledger activity">
           <ActivityTicker variant="landing" />
         </section>
