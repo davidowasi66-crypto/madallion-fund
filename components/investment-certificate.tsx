@@ -32,8 +32,6 @@ function certificateRate(investment: Investment, certificate: Record<string, any
 }
 
 function expectedReturn(investment: Investment, certificate: Record<string, any> | null | undefined): number {
-  const direct = Number(certificate?.expected_return ?? certificate?.expected_return_amount)
-  if (Number.isFinite(direct) && direct > 0) return direct
   const principal = Number(certificate?.principal ?? investment.principal ?? 0)
   const dailyRateBps = Number(certificate?.daily_rate_bps ?? investment.daily_rate_bps ?? investment.plan?.daily_rate_bps ?? 0)
   const durationDays = Number(certificate?.duration_days ?? investment.plan?.duration_days ?? 0)
@@ -202,20 +200,20 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   const canGenerate = Number.isFinite(principalValue) && principalValue > 0
   const currency = 'USDT'
   const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
-  const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
+  const holder = String(certificate?.masked_member_name ?? certificate?.member_alias ?? memberName ?? '').trim() || 'Madallion investor'
   const publicShareUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
   const verified = certificate?.is_verified === true || certificate?.is_verified === 'true'
   const certificateId = certificate?.certificate_id != null
     ? String(certificate.certificate_id)
-    : stableCertificateId(investmentId, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)
+    : stableCertificateId(investmentId, certificate?.start_date ?? certificate?.created_at ?? investment.created_at ?? investment.started_at, plan)
   const principal = certificate?.display_principal ?? money(principalValue)
   const expectedValue = expectedReturn(investment, certificate)
-  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
+  const expected = expectedValue > 0 ? money(expectedValue) : 'Pending'
   const { label: rate, term } = certificateRate(investment, certificate)
   const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
-  const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
+  const issued = dateLabel(certificate?.start_date ?? certificate?.created_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
   const maturity = dateLabel(
-    certificate?.maturity_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
+    certificate?.maturity_date ?? certificate?.ends_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
     'Per plan terms',
   )
 

@@ -27,22 +27,24 @@ export type ReferralMe = {
 
 /** GET /api:ledger-api/investments/{investment_id}/certificate */
 export type InvestmentCertificatePayload = {
-  certificate_id?: string | number
-  investment_id?: string | number
-  user_name?: string
-  member_name?: string
-  investor_name?: string
+  certificate_id?: string
+  investment_id?: string
   plan_name?: string
   principal?: number | string
   display_principal?: string
-  daily_rate_bps?: number | string
-  duration_days?: number | string
-  expected_return?: number | string
-  expected_return_amount?: number | string
-  expected_return_display?: string
   currency?: string
-  issued_at?: number | string
-  maturity_at?: number | string
+  daily_rate_bps?: number | string
+  daily_percent?: number | string
+  annual_yield_percent?: number | string
+  duration_days?: number | string
+  start_date?: number | string
+  created_at?: number | string
+  maturity_date?: number | string
+  ends_at?: number | string
+  status?: string
+  masked_member_name?: string
+  member_alias?: string
+  referral_code?: string
   share_url?: string
   signed_share_url?: string
   is_verified?: boolean | string
