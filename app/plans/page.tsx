@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { ChevronDown, Layers } from 'lucide-react'
+import { Layers } from 'lucide-react'
 import { PlanCard } from '@/components/plan-card'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
@@ -11,19 +11,13 @@ import { getXanoSession } from '@/lib/xano-auth'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 
-const PREVIEW_PLAN_COUNT = 4
-
 export default function PlansPage() {
   const [hasSession, setHasSession] = useState(false)
-  const [showAllPlans, setShowAllPlans] = useState(false)
   useEffect(() => {
     setHasSession(Boolean(getXanoSession()?.authenticated))
   }, [])
   const { data: catalogue, isLoading } = useSWR(PLANS_KEY, getPlans)
   const plans = catalogue?.plans ?? []
-  const previewPlans = plans.slice(0, PREVIEW_PLAN_COUNT)
-  const hiddenPlanCount = Math.max(0, plans.length - PREVIEW_PLAN_COUNT)
-  const visiblePlans = showAllPlans ? plans : previewPlans
   const sourceNote =
     catalogue?.source === 'live'
       ? 'Rates follow the current plan catalogue.'
@@ -53,39 +47,10 @@ export default function PlansPage() {
         ) : (
           <>
             <div id="catalogue" className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:mt-12 xl:grid-cols-3 xl:gap-5">
-              {visiblePlans.map((plan, index) => (
-                <PlanCard
-                  key={plan.id ?? index}
-                  plan={plan}
-                  className={
-                    index >= PREVIEW_PLAN_COUNT
-                      ? 'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2'
-                      : ''
-                  }
-                />
+              {plans.map((plan, index) => (
+                <PlanCard key={plan.id ?? index} plan={plan} />
               ))}
             </div>
-            {hiddenPlanCount > 0 && (
-              <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setShowAllPlans((current) => !current)}
-                  aria-expanded={showAllPlans}
-                  aria-controls="catalogue"
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 text-sm font-semibold text-[#eaf2ed] transition hover:bg-white/10"
-                >
-                  {showAllPlans ? 'Show fewer plans' : `Show all ${plans.length} plans`}
-                  <span className="text-[11px] font-medium opacity-70">
-                    {showAllPlans ? `${PREVIEW_PLAN_COUNT} of ${plans.length}` : `+${hiddenPlanCount} more`}
-                  </span>
-                  <ChevronDown
-                    size={16}
-                    aria-hidden="true"
-                    className={`transition-transform ${showAllPlans ? 'rotate-180' : ''}`}
-                  />
-                </button>
-              </div>
-            )}
           </>
         )}
         <div className="mt-10">
