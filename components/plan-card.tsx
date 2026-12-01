@@ -6,7 +6,7 @@ import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 
 const money = (value: number) => `₦${value.toLocaleString('en-NG')}`
 
-export function PlanCard({ plan }: { plan: Plan }) {
+export function PlanCard({ plan, className = '' }: { plan: Plan; className?: string }) {
   const soldOut = plan.sold_out === true || plan.availability_status === 'sold_out'
   const paused = planIsPaused(plan)
   const unavailable = soldOut || paused
@@ -15,7 +15,7 @@ export function PlanCard({ plan }: { plan: Plan }) {
   const payoutDescription = String(plan.payout_cadence ?? 'Plan terms not provided')
 
   return (
-    <article className={`plan-card group motion-safe-lift relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${soldOut ? 'opacity-55' : ''}`} style={planThemeStyle(theme)}>
+    <article className={`plan-card group motion-safe-lift relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${soldOut ? 'opacity-55' : ''} ${className}`} style={planThemeStyle(theme)}>
       <div className="plan-glow pointer-events-none absolute -right-14 -top-16 size-44 rounded-full blur-3xl" aria-hidden="true" />
       {soldOut && <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rotate-[-14deg] whitespace-nowrap border-[3px] border-[#e26f5f] px-5 py-2 text-4xl font-black uppercase tracking-[.2em] text-[#e26f5f]">CLOSED</span>}
       <div className="relative z-0">

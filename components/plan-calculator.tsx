@@ -1,13 +1,15 @@
 'use client'
 
 import useSWR from 'swr'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { MIN_PLAN_NGN } from '@/lib/program-limits'
 
 const money = (value: number) => `₦${Math.round(value).toLocaleString('en-NG')}`
+const PREVIEW_PLAN_COUNT = 4
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
@@ -16,8 +18,13 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const [selected, setSelected] = useState(0)
   const [reinvest, setReinvest] = useState(false)
   const [terms, setTerms] = useState(2)
+  const [showAllPlans, setShowAllPlans] = useState(false)
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const pendingFocus = useRef(false)
 
-  useEffect(() => { setSelected((current) => Math.min(current, Math.max(0, plans.length - 1))) }, [plans.length])
+  useEffect(() => {
+    setSelected((current) => Math.min(current, Math.max(0, plans.length - 1)))
+  }, [plans.length])
 
   const plan = plans[selected] ?? plans[0]
   const theme = planTheme(plan)
@@ -26,10 +33,18 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const minimum = Math.max(MIN_PLAN_NGN, Number(plan?.min_amount ?? MIN_PLAN_NGN))
   const maximum = Math.max(minimum + 1, Number(plan?.max_amount ?? 5_000_000))
   const amountIsValid = Number.isFinite(amount) && amount >= minimum && amount <= maximum
+  const hiddenPlanCount = Math.max(0, plans.length - PREVIEW_PLAN_COUNT)
+
   useEffect(() => {
     if (!plan) return
     setAmount((current) => Math.min(maximum, Math.max(minimum, current || minimum)))
   }, [plan?.id, minimum, maximum])
+
+  useEffect(() => {
+    if (!pendingFocus.current) return
+    pendingFocus.current = false
+    optionRefs.current[selected]?.focus()
+  }, [selected])
 
   const reinvestTerms = reinvest ? terms : 1
   const effectiveDays = days * reinvestTerms
@@ -50,8 +65,18 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const dailyPayout = cadence === 'daily'
   const payoutScheduleKnown = cadence.length > 0
   const payoutTotal = upfrontPayout ? termInterest : principalReturned ? totalValue : termInterest
-  const totalLabel = upfrontPayout ? 'Interest credited to your wallet upfront' : principalReturned ? 'Illustrative total at maturity' : 'Illustrative income'
-  const firstCreditLabel = upfrontPayout ? 'Interest payout' : !payoutScheduleKnown ? 'Payout schedule' : dailyPayout ? 'First credit' : 'At maturity'
+  const totalLabel = upfrontPayout
+    ? 'Interest credited to your wallet upfront'
+    : principalReturned
+      ? 'Illustrative total at maturity'
+      : 'Illustrative income'
+  const firstCreditLabel = upfrontPayout
+    ? 'Interest payout'
+    : !payoutScheduleKnown
+      ? 'Payout schedule'
+      : dailyPayout
+        ? 'First credit'
+        : 'At maturity'
   const openDate = useMemo(() => new Date(), [])
   const firstCredit = useMemo(() => {
     const date = new Date(openDate)
@@ -59,7 +84,13 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
   }, [openDate])
   const openedLabel = openDate.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-  const firstCreditValue = upfrontPayout ? 'At investment start' : !payoutScheduleKnown ? 'Per plan terms' : dailyPayout ? firstCredit : maturity
+  const firstCreditValue = upfrontPayout
+    ? 'At investment start'
+    : !payoutScheduleKnown
+      ? 'Per plan terms'
+      : dailyPayout
+        ? firstCredit
+        : maturity
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
@@ -67,6 +98,20 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     const nextMaximum = Math.max(nextMinimum + 1, Number(nextPlan?.max_amount ?? 5_000_000))
     setSelected(index)
     setAmount((current) => Math.min(nextMaximum, Math.max(nextMinimum, current || nextMinimum)))
+    pendingFocus.current = true
+  }
+
+  function handlePlanKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!plans.length) return
+    const last = plans.length - 1
+    let next = selected
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = Math.min(last, selected + 1)
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = Math.max(0, selected - 1)
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = last
+    else return
+    event.preventDefault()
+    if (next !== selected) choosePlan(next)
   }
 
   return (
@@ -86,30 +131,44 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           </div>
           <span className="plan-inset plan-muted inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.16em]">
             <span className="size-1.5 rounded-full bg-[var(--plan-accent)]" aria-hidden="true" />
-            {plan?.name ?? 'Catalogue loading'}
+            {plan ? `${plans.length} tiers · ${plan.name}` : 'Catalogue loading'}
           </span>
         </div>
       </div>
 
       <div className="relative grid lg:grid-cols-[1.05fr_.95fr]">
         <div className="p-5 sm:p-7 lg:p-8">
-          <p className="plan-muted text-[11px] font-bold uppercase tracking-[.14em]">Plan category</p>
-          <div className="mt-3 flex flex-col gap-2" role="listbox" aria-label="Investment plans">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="plan-muted text-[11px] font-bold uppercase tracking-[.14em]">Plan category</p>
+            {plans.length > 0 && (
+              <p className="plan-muted text-[11px]">{selected + 1} of {plans.length}</p>
+            )}
+          </div>
+          <div
+            id="calculator-plans"
+            className="mt-3 flex flex-col gap-2"
+            role="radiogroup"
+            aria-label="Investment plans"
+            onKeyDown={handlePlanKey}
+          >
             {plans.length === 0 && (
               <p className="plan-inset plan-muted rounded-2xl border px-4 py-6 text-sm">
                 Plans will show here when the catalogue is available.
               </p>
             )}
             {plans.map((item, index) => {
+              if (!showAllPlans && index >= PREVIEW_PLAN_COUNT && index !== selected) return null
               const rate = planDailyRate(item)
               const span = Math.max(0, Number(item.duration_days ?? 0))
               const active = index === selected
               return (
                 <button
                   key={item.id ?? index}
+                  ref={(element) => { optionRefs.current[index] = element }}
                   type="button"
-                  role="option"
-                  aria-selected={active}
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => choosePlan(index)}
                   className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${active ? 'shadow-[0_10px_24px_rgba(0,0,0,.18)]' : 'plan-inset plan-muted hover:border-white/20'}`}
                   style={active ? { backgroundColor: theme.accent, borderColor: theme.accent, color: theme.accentContrast } : undefined}
@@ -132,6 +191,20 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               )
             })}
           </div>
+          {hiddenPlanCount > 0 && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllPlans((current) => !current)}
+                aria-expanded={showAllPlans}
+                aria-controls="calculator-plans"
+                className="plan-inset plan-muted inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold"
+              >
+                {showAllPlans ? 'Show fewer plans' : `Show all ${plans.length} plans`}
+                <ChevronDown size={13} aria-hidden="true" className={`transition-transform ${showAllPlans ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          )}
 
           {plan && (
             <div className="mt-5">
@@ -164,6 +237,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 step={10_000}
                 value={Math.min(maximum, Math.max(minimum, amount || minimum))}
                 onChange={(event) => setAmount(Number(event.target.value))}
+                aria-valuetext={money(Math.min(maximum, Math.max(minimum, amount || minimum)))}
                 className="mt-3 h-2 w-full cursor-pointer"
                 style={{ accentColor: theme.accent }}
                 aria-label="Adjust deposit amount"
@@ -192,12 +266,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
 
           {!upfrontPayout && (
             <div className="plan-inset mt-5 rounded-2xl border p-4">
-              <p className="text-sm font-semibold">Reinvest at maturity</p>
-              <p className="plan-muted mt-1 text-xs leading-5">
-                Repeat the term back to back. Interest stays simple: it is earned on the principal for the full period,
-                so nothing compounds.
-              </p>
-              <label className="mt-3 flex items-center gap-3 text-xs">
+              <label className="flex items-center gap-3 text-sm font-semibold">
                 <input
                   type="checkbox"
                   checked={reinvest}
@@ -207,6 +276,10 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 />
                 <span>Reinvest at maturity</span>
               </label>
+              <p className="plan-muted mt-1 text-xs leading-5">
+                Repeat the term back to back. Interest stays simple: it is earned on the principal for the full period,
+                so nothing compounds.
+              </p>
               {reinvest && (
                 <label className="plan-muted mt-2 flex items-center justify-between gap-3 text-xs">
                   <span>Reinvest terms</span>
@@ -233,7 +306,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           <div>
             <p className="plan-accent text-[10px] font-bold uppercase tracking-[.16em]">What you receive</p>
             <p className="plan-muted mt-3 text-sm">
-              {plan ? `${plan.name} · ${daily.toFixed(2)}% a day · ${days} days${reinvest ? ` · ${terms} terms` : ''}` : 'Pick a plan'}
+              {plan
+                ? `${plan.name} · ${daily.toFixed(2)}% a day · ${effectiveDays} days${reinvest ? ` (${terms} terms)` : ''}`
+                : 'Pick a plan'}
             </p>
             <p className="plan-muted mt-2 text-xs">{totalLabel}</p>
             <p className="cinematic-display mt-1 break-words text-4xl font-semibold tracking-[-.055em] sm:text-5xl">
@@ -242,7 +317,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             <p className="plan-accent mt-1 text-xs font-semibold">
               {plan && amountIsValid
                 ? upfrontPayout
-                  ? `Estimated upfront interest (${(daily * effectiveDays).toFixed(2)}% simple)`
+                  ? `Estimated upfront interest (${termPercent.toFixed(2)}% simple)`
                   : `+${termPercent.toFixed(1)}% simple return${reinvest ? ' across the reinvested period' : ' over the term'}`
                 : 'Estimate appears when the amount fits the plan.'}
             </p>
@@ -255,7 +330,10 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               ['Per month', amountIsValid ? money(amount * monthGrowth) : '—'],
               [upfrontPayout ? 'Interest paid upfront' : 'Term income', amountIsValid ? money(termInterest) : '—'],
               ['Principal locked until maturity', amountIsValid ? money(amount) : '—'],
-              [upfrontPayout ? 'Principal returned at maturity' : principalReturned ? 'Total at maturity' : 'Illustrative income', amountIsValid ? money(upfrontPayout ? amount : payoutTotal) : '—'],
+              [
+                upfrontPayout ? 'Principal returned at maturity' : principalReturned ? 'Total at maturity' : 'Illustrative income',
+                amountIsValid ? money(upfrontPayout ? amount : payoutTotal) : '—',
+              ],
             ].map(([label, value]) => (
               <div key={label} className="plan-inset rounded-xl border px-3 py-2.5">
                 <dt className="plan-muted text-[10px]">{label}</dt>
