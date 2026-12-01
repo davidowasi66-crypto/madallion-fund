@@ -302,11 +302,25 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   }, [])
 
   const usingLive = liveItems.length > 0
-  const showSample = !usingLive
   const items = useMemo(() => {
-    if (isHeader) return usingLive ? [...liveItems.slice(0, 8), ...sampleItems.slice(0, 8)] : sampleItems
-    return usingLive ? liveItems.slice(0, MAX_LIVE) : showSample ? sampleItems : []
-  }, [isHeader, liveItems, sampleItems, showSample, usingLive])
+    // Real items first, then pad with mocked samples so the ticker always
+    // shows many varied results until enough real data arrives.
+    const pad = (list: ActivityItem[], target: number) => {
+      const out = [...list]
+      let i = 0
+      while (out.length < target && sampleItems[i]) {
+        out.push(sampleItems[i]!)
+        i++
+      }
+      return out
+    }
+    if (isHeader) {
+      return usingLive ? [...liveItems.slice(0, 8), ...sampleItems.slice(0, 8)] : sampleItems
+    }
+    const real = liveItems.slice(0, MAX_LIVE)
+    if (!usingLive) return sampleItems
+    return pad(real, MAX_LIVE)
+  }, [isHeader, liveItems, sampleItems, usingLive])
   const half = useMemo(() => repeatToFill(items), [items])
 
   if (isHeader) {
