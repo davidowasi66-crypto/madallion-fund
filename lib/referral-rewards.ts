@@ -3,7 +3,7 @@ import type { Plan } from '@/lib/investment-api'
 export type ReferralRewardTier = { plan: string; amount: number }
 
 /**
- * Referral rewards are in NGN and are selected by the plan the invitee funds.
+ * Referral rewards are in USDT and are selected by the plan the invitee funds.
  * This schedule mirrors the ledger backend and is used whenever the live plan
  * catalogue does not carry its own referral reward.
  */
@@ -75,18 +75,18 @@ export function referralRewardRange(tiers: ReferralRewardTier[]): { min: number;
     : { ...REFERRAL_REWARD_RANGE_NGN }
 }
 
-const ngn = (value: number) => `₦${Math.round(value).toLocaleString('en-NG')}`
+const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
-/** "₦500–₦3,000" style label used in copy that cannot know the invitee's plan yet. */
+/** "500 USDT–3,000 USDT" style label used in copy that cannot know the invitee's plan yet. */
 export function referralRewardRangeLabel(
   range: { min: number; max: number } = REFERRAL_REWARD_RANGE_NGN,
 ): string {
-  if (range.min === range.max) return ngn(range.max)
-  return `${ngn(range.min)}–${ngn(range.max)}`
+  if (range.min === range.max) return money(range.max)
+  return `${money(range.min)}–${money(range.max)}`
 }
 
 export const REFERRAL_QUALIFICATION_RULES = [
-  'Rewards are denominated in naira and depend on the plan selected and funded by the referred member.',
+  'Rewards are denominated in USDT and depend on the plan selected and funded by the referred member.',
   'Registration alone does not qualify; the referred member must complete an investment.',
   'The ledger qualifies the referral and posts the credit to the referrer wallet as “Referral payment”.',
   'Each referral pays once; the backend keeps an idempotent investment/referral record.',

@@ -11,7 +11,7 @@ const fieldClass = 'mt-1 w-full rounded-xl border border-[#dfe8e2] bg-white px-3
 const money = (value: unknown) => {
   const amount = Number(value)
   if (!Number.isFinite(amount)) return '—'
-  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(amount / 100)
+  return `${(amount / 100).toLocaleString('en-US')} USDT`
 }
 
 const date = (value: unknown) => {
@@ -106,7 +106,7 @@ export function WithdrawalProofPanel() {
           <input value={payoutReference} onChange={(event) => setPayoutReference(event.target.value)} placeholder="Optional gateway ref" className={fieldClass} />
         </label>
         <label className="text-[10px] font-semibold text-[#60716b]">
-          Amount (NGN)
+          Amount (USDT)
           <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Optional" className={fieldClass} />
         </label>
         <label className="text-[10px] font-semibold text-[#60716b] sm:col-span-2">

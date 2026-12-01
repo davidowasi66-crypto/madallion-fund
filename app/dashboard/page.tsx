@@ -353,7 +353,7 @@ export default function DashboardPage() {
                 </button>
               </div>
               <p className="mt-3 text-4xl font-semibold tracking-tight">
-                {hideBalance ? '••••••' : toMoney(balance, '₦0')}
+                {hideBalance ? '••••••' : toMoney(balance)}
               </p>
               <p className="mt-2 text-xs text-[#8eaea0]">{currency} ledger · funds on your Madallion accounts{referralAvailable > 0 ? ' · includes referral earnings' : ''}</p>
               <div className="mt-5 grid grid-cols-2 gap-3">
@@ -376,14 +376,14 @@ export default function DashboardPage() {
                     <ArrowDownLeft size={16} />
                     Deposits
                   </p>
-                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(deposits, '₦0')}</p>
+                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(deposits)}</p>
                 </div>
                 <div className="rounded-2xl bg-white/5 px-3 py-3">
                   <p className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-[#8eaea0]">
                     <ArrowUpRight size={16} />
                     Withdrawals
                   </p>
-                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(withdrawals, '₦0')}</p>
+                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(withdrawals)}</p>
                 </div>
               </div>
             </div>
@@ -526,7 +526,7 @@ export default function DashboardPage() {
                         {String(entry.date ?? entry.created_at ?? entry.posted_at ?? '—')} ·{' '}
                         {String(entry.description ?? entry.narration ?? entry.reference ?? 'Posting')}
                       </span>
-                      <span className="font-medium text-[#0b4537]">{toMoney(entry.amount ?? entry.value, '₦0')}</span>
+                      <span className="font-medium text-[#0b4537]">{toMoney(entry.amount ?? entry.value)}</span>
                     </div>
                   ))}
                   {!statementRows.length && <Empty text="No statement postings returned." />}
@@ -583,11 +583,11 @@ function AccountRow({ account, onStatement }: { account: Row; onStatement: () =>
       <div>
         <p className="text-sm font-semibold text-[#0b4537]">{name}</p>
         <p className="mt-1 text-xs text-[#708079]">
-          {account.currency ?? 'NGN'} · {toTitleCase(status)}
+          USDT · {toTitleCase(status)}
         </p>
       </div>
       <div className="text-right">
-        <p className="text-sm font-semibold text-[#0b4537]">{toMoney(amount, '₦0')}</p>
+        <p className="text-sm font-semibold text-[#0b4537]">{toMoney(amount)}</p>
         <button onClick={onStatement} className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#2f7a4a]">
           <FileText size={14} />
           View statement
@@ -628,7 +628,7 @@ function TransactionRow({ transaction }: { transaction: Row }) {
       <div className="text-right">
         <p className={`text-sm font-semibold ${amount >= 0 ? 'text-[#2f7a4a]' : 'text-[#c45c2a]'}`}>
           {amount >= 0 ? '+' : '-'}
-          {toMoney(Math.abs(amount), '₦0')}
+          {toMoney(Math.abs(amount), '0 USDT')}
         </p>
         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-[#708079]">
           {pending ? <Clock3 size={12} /> : <CircleCheck size={12} />}
@@ -643,7 +643,7 @@ function StatementBalance({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="rounded-xl border border-[#e7eee8] soft-3d-soft p-4">
       <p className="text-xs text-[#708079]">{label}</p>
-      <p className="mt-2 font-semibold text-[#0b4537]">{toMoney(value, '₦0')}</p>
+      <p className="mt-2 font-semibold text-[#0b4537]">{toMoney(value)}</p>
     </div>
   )
 }

@@ -200,8 +200,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
 
   const principalValue = Number(certificate?.principal ?? investment.principal ?? 0)
   const canGenerate = Number.isFinite(principalValue) && principalValue > 0
-  const currencyCandidate = String(certificate?.currency ?? investment.currency ?? 'NGN')
-  const currency = /^[A-Za-z]{3}$/.test(currencyCandidate) ? currencyCandidate.toUpperCase() : 'NGN'
+  const currency = 'USDT'
   const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
   const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
   const publicShareUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
@@ -209,9 +208,9 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   const certificateId = certificate?.certificate_id != null
     ? String(certificate.certificate_id)
     : stableCertificateId(investmentId, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)
-  const principal = certificate?.display_principal ?? money(principalValue, currency)
+  const principal = certificate?.display_principal ?? money(principalValue)
   const expectedValue = expectedReturn(investment, certificate)
-  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue, currency) : 'Pending')
+  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
   const { label: rate, term } = certificateRate(investment, certificate)
   const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
   const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))

@@ -19,7 +19,7 @@ export type Plan = {
   daily_rate_bps?: number
   daily_percent?: number
   roi_percent?: number
-  /** Naira reward paid to the referrer when an invitee funds this plan. */
+  /** USDT reward paid to the referrer when an invitee funds this plan. */
   referral_reward?: number
   duration_days: number
   min_amount?: number

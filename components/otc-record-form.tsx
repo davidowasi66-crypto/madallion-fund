@@ -131,7 +131,7 @@ export function OtcRecordForm({ kind, onRecorded }: { kind: 'deposit' | 'withdra
           />
         </label>
         <label className="text-xs font-medium text-slate-400">
-          Amount (NGN)
+          Amount (USDT)
           <input
             value={amount}
             onChange={(event) => setAmount(event.target.value)}

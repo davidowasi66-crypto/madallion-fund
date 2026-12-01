@@ -26,7 +26,7 @@ type PlanSummary = {
   nextMaturity: number | null
 }
 
-const naira = (value: number) => `₦${Math.round(value || 0).toLocaleString('en-NG')}`
+const money = (value: number) => `${Math.round(value || 0).toLocaleString('en-NG')} USDT`
 const rate = (bps: number) => `${((bps || 0) / 100).toFixed(2)}% / day`
 const dateLabel = (value: number | null) => (value ? new Date(value).toLocaleDateString('en-NG', { dateStyle: 'medium' }) : '—')
 
@@ -186,9 +186,9 @@ export default function AccrualsPage() {
       </Link>
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <Metric label="Total principal" value={naira(totals.principal)} detail="Across returned investments" tone="good" icon={Wallet} />
-        <Metric label="Accrued to date" value={naira(totals.accrued)} detail="Posted by the ledger" icon={Coins} />
-        <Metric label="Projected yield" value={naira(totals.projected)} detail="At each plan's maturity" icon={TrendingUp} />
+        <Metric label="Total principal" value={money(totals.principal)} detail="Across returned investments" tone="good" icon={Wallet} />
+        <Metric label="Accrued to date" value={money(totals.accrued)} detail="Posted by the ledger" icon={Coins} />
+        <Metric label="Projected yield" value={money(totals.projected)} detail="At each plan's maturity" icon={TrendingUp} />
         <Metric label="Due in 7 days" value={String(totals.dueSoon)} detail="Active contracts maturing soon" tone="warn" icon={Bell} />
       </div>
 
@@ -242,9 +242,9 @@ export default function AccrualsPage() {
                     <td className="py-3 pr-4">{plan.durationDays ? `${plan.durationDays} days` : '—'}</td>
                     <td className="py-3 pr-4">{plan.active}</td>
                     <td className="py-3 pr-4">{plan.matured}</td>
-                    <td className="py-3 pr-4">{naira(plan.principal)}</td>
-                    <td className="py-3 pr-4">{naira(plan.accrued)}</td>
-                    <td className="py-3 pr-4">{naira(plan.projectedYield)}</td>
+                    <td className="py-3 pr-4">{money(plan.principal)}</td>
+                    <td className="py-3 pr-4">{money(plan.accrued)}</td>
+                    <td className="py-3 pr-4">{money(plan.projectedYield)}</td>
                     <td className="py-3 text-slate-400">{dateLabel(plan.nextMaturity)}</td>
                   </tr>
                 ))}
@@ -307,9 +307,9 @@ export default function AccrualsPage() {
                     <tr key={investment.id} className="border-t border-slate-800 text-slate-200">
                       <td className="py-3 pr-4">{investment.user?.name ?? investment.user?.email ?? '—'}</td>
                       <td className="py-3 pr-4">{investment.plan?.name ?? '—'}</td>
-                      <td className="py-3 pr-4">{naira(principal)}</td>
-                      <td className="py-3 pr-4">{naira(Number(investment.accrued_total ?? 0))}</td>
-                      <td className="py-3 pr-4">{naira(projected)}</td>
+                      <td className="py-3 pr-4">{money(principal)}</td>
+                      <td className="py-3 pr-4">{money(Number(investment.accrued_total ?? 0))}</td>
+                      <td className="py-3 pr-4">{money(projected)}</td>
                       <td className="py-3 pr-4 text-slate-400">{dateLabel(maturity)}</td>
                       <td className={`py-3 pr-4 ${remaining != null && remaining <= 7 ? 'text-amber-300' : 'text-slate-400'}`}>
                         {remaining == null ? '—' : remaining < 0 ? `${Math.abs(remaining)}d overdue` : `${remaining}d`}

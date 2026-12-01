@@ -15,12 +15,7 @@ import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referr
 import { ReferralDownlinePanel } from '@/components/referral-downline-panel'
 import { ReferralShareActions } from '@/components/referral-share-actions'
 
-const money = (value: unknown, currency = 'NGN') =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(Number(value)) ? Number(value) : 0)
+const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
 
 function pickReferralCode(profile: Record<string, unknown> | null, userId: string): string {
   if (profile) {
@@ -151,7 +146,7 @@ export default function AffiliatePage() {
             </Link>
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C7A566]">Referrals</p>
             <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-[#dcebe4]">
-              {myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime, credits.currency) : '—'}
+              {myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}
             </span>
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
@@ -237,7 +232,7 @@ export default function AffiliatePage() {
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-2xl border border-white/10 soft-3d-dark p-4 text-white">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Referral earnings</p>
-            <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime, credits.currency) : '—'}</p>
+            <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}</p>
           </div>
           <div className="rounded-2xl border border-white/10 soft-3d p-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C7A566]">Referrals</p>
@@ -272,7 +267,7 @@ export default function AffiliatePage() {
               <div key={label} className="rounded-2xl border border-white/10 soft-3d-soft p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
                 <p className="mt-2 text-sm font-semibold text-[#A8C7B8]">
-                  {!hasSession ? 'Sign in' : creditsLoading ? 'Loading…' : credits ? money(amount, credits.currency) : 'Unavailable'}
+                  {!hasSession ? 'Sign in' : creditsLoading ? 'Loading…' : credits ? money(amount) : 'Unavailable'}
                 </p>
               </div>
             ))}
@@ -313,7 +308,7 @@ export default function AffiliatePage() {
               `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`,
               'Qualifies after your invitee funds their wallet and makes an investment.',
               'Paid into your wallet and recorded as Referral payment in your transaction history.',
-              `Withdraw with your wallet balance once you reach ₦${MIN_WITHDRAWAL_NGN.toLocaleString('en-NG')}.`,
+              `Withdraw with your wallet balance once you reach ${MIN_WITHDRAWAL_NGN.toLocaleString('en-US')} USDT.`,
             ].map((item) => (
               <li key={item} className="flex gap-2.5">
                 <Check size={14} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />

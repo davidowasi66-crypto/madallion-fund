@@ -8,12 +8,7 @@ import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
 import { REFERRAL_REWARD_RANGE_NGN, referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
-const money = (value: number, currency = 'NGN') =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 export function ReferralPaymentCard({
   available,
@@ -107,15 +102,15 @@ export function ReferralCreditsHistory() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Available to withdraw</p>
-                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.available, data.currency)}</p>
+                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.available)}</p>
                 {data.pending_hold > 0 && (
-                  <p className="mt-1 text-[11px] text-[#a36d2c]">{money(data.pending_hold, data.currency)} on hold</p>
+                  <p className="mt-1 text-[11px] text-[#a36d2c]">{money(data.pending_hold)} on hold</p>
                 )}
               </div>
               <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Lifetime referral payments</p>
-                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.lifetime, data.currency)}</p>
-                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#94A69D]">Cap {money(data.cap, data.currency)}</p>}
+                <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.lifetime)}</p>
+                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#94A69D]">Cap {money(data.cap)}</p>}
               </div>
               <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Referrals</p>
@@ -130,7 +125,7 @@ export function ReferralCreditsHistory() {
                   {data.pending_hold > 0 ? 'Some credit is still on hold' : 'No credit on hold'}
                 </p>
                 <p className="mt-1 text-[11px] text-[#94A69D]">
-                  Referral payments are credited to your wallet after the invited member funds their wallet and invests. Withdrawals open at ₦5,000.
+                  Referral payments are credited to your wallet after the invited member funds their wallet and invests. Withdrawals open at 5,000 USDT.
                 </p>
               </div>
             </div>

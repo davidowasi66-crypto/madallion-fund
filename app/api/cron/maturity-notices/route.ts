@@ -53,7 +53,6 @@ async function sendNotices(now: number) {
   const token = await getXanoServiceToken()
   const windowDays = Math.max(1, Number(process.env.MATURITY_NOTICE_WINDOW_DAYS ?? 14) || 14)
   const milestones = parseMilestones(process.env.MATURITY_NOTICE_MILESTONES)
-  const ngn = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 })
   const dateLabel = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
   const results: Array<Record<string, unknown>> = []
   let checked = 0
@@ -113,7 +112,7 @@ async function sendNotices(now: number) {
           body: JSON.stringify({
             user_id: userId,
             title: 'Maturity payout scheduled',
-            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. Estimated payout: ${ngn.format(amount)}. We are preparing it for review.`,
+            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. Estimated payout: ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT. We are preparing it for review.`,
             type: 'maturity',
             icon: 'calendar',
             action_url: '/dashboard/investments',

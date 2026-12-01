@@ -10,7 +10,6 @@ import { reportRows } from '@/lib/admin-reports-api'
 import { getAdminPending } from '@/lib/xano-admin'
 import { ArrowDownToLine, ArrowUpFromLine, Check, ClipboardCheck, FlaskConical, Inbox, RefreshCw, Wrench } from 'lucide-react'
 
-const ngn = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const lagosDate = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })
 
 export default function ApprovalsPage() {
@@ -79,7 +78,7 @@ export default function ApprovalsPage() {
                 <tr key={item.id} className="border-t border-slate-800 align-top text-slate-200">
                   <td className="py-3 pr-4">{item.reference}</td>
                   <td className="py-3 pr-4">{item.user?.name ?? 'Unknown'}</td>
-                  <td className="py-3 pr-4 font-medium">{ngn.format(item.amount)}</td>
+                  <td className="py-3 pr-4 font-medium">{`${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`}</td>
                   <td className="py-3 pr-4">{item.channel ?? item.method ?? '—'}</td>
                   <td className="py-3 pr-4">{item.partner_name ?? '—'}</td>
                   <td className="py-3 pr-4">

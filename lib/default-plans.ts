@@ -1,5 +1,5 @@
 // Public plan terms used when the live catalogue has not loaded yet.
-// Amount bands are expressed in NGN; the source schedule lists them in thousands.
+// Amount bands are expressed in USDT; the source schedule lists them in thousands.
 import type { Plan } from './investment-api'
 
 const plan = (input: {

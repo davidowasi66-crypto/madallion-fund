@@ -92,12 +92,8 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
   }
 }
 
-function naira(value: number) {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 0,
-  }).format(value)
+function money(value: number) {
+  return `${value.toLocaleString('en-US')} USDT`
 }
 
 function relativeTime(ts: number, now: number) {
@@ -247,7 +243,7 @@ function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) 
       <p className="mt-2 truncate text-sm text-[#91b0a2]">
         <span className="font-semibold text-[#edf7f1]">{item.displayName}</span> {verb(item.type)}
       </p>
-      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{naira(item.amount)}</p>
+      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{money(item.amount)}</p>
     </article>
   )
 }
@@ -265,7 +261,7 @@ function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
         </time>
       </div>
       <p className="mt-2 truncate text-sm font-semibold text-[#EDF5F0]">{item.displayName}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{naira(item.amount)}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{money(item.amount)}</p>
     </article>
   )
 }
@@ -283,7 +279,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   }, [])
 
   const { data: liveItems = [] } = useSWR<ActivityItem[]>(
-    'public-naira-activity-feed',
+    'public-usdt-activity-feed',
     async () => {
       try {
         const response = await xanoRequest<any>('/api:ledger-api/activity/feed', { method: 'GET' })
@@ -329,7 +325,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
                       {directionIcon(item.type, 12)}
                       <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
                       <span className="text-[#91b0a2]">{verb(item.type)}</span>
-                      <span className="font-semibold text-[#C7A566]">{naira(item.amount)}</span>
+                      <span className="font-semibold text-[#C7A566]">{money(item.amount)}</span>
                       <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
                     </span>
                   ))}

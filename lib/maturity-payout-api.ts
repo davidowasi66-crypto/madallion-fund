@@ -69,7 +69,7 @@ export async function notifyMaturityPayout(input: NotifyMaturityInput) {
   return createMemberNotification({
     user_id: input.userId,
     title: 'Maturity payout scheduled',
-    message: `Your ${input.planName ?? 'investment'} matures on ${payoutDate}. Estimated payout: NGN ${Math.round(input.amount).toLocaleString('en-NG')}. We are preparing it for review.`,
+    message: `Your ${input.planName ?? 'investment'} matures on ${payoutDate}. Estimated payout: ${Math.round(input.amount).toLocaleString('en-US')} USDT. We are preparing it for review.`,
     type: 'maturity',
     icon: 'calendar',
     action_url: '/dashboard/investments',

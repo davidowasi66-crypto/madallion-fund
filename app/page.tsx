@@ -35,12 +35,7 @@ import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 
 const BRAND = 'Madallion fund'
 
-const money = (value: number) =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 const navItems = [
   ['#plans', 'Plans'],
@@ -85,7 +80,7 @@ const steps = [
     number: '02',
     icon: Wallet,
     title: 'Fund your wallet',
-    copy: 'Deposit NGN into your wallet. Every movement is recorded in your ledger.',
+    copy: 'Deposit USDT into your wallet. Every movement is recorded in your ledger.',
     offset: 'sm:ml-8',
   },
   {
@@ -182,7 +177,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-2 text-center text-[10px] font-semibold tracking-[.08em] sm:text-[11px] lg:px-8">
           <ShieldCheck size={13} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
           Ledger-backed records · Clear plan terms · Verified payouts
-          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion NGN</span>
+          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion USDT</span>
         </div>
       </div>
 
@@ -284,9 +279,9 @@ export default function Home() {
 
         <div className="relative mx-auto grid max-w-7xl gap-12 px-5 pb-24 pt-16 sm:pt-20 lg:grid-cols-12 lg:px-8 lg:pb-32 lg:pt-24">
           <div className="relative z-10 lg:col-span-7">
-            <Eyebrow light>Structured NGN investment plans</Eyebrow>
+            <Eyebrow light>Structured USDT investment plans</Eyebrow>
             <h1 className="cinematic-display mt-7 max-w-3xl text-6xl font-semibold leading-[.9] tracking-[-.065em] text-[#F3F6F2] sm:text-7xl lg:text-[6.4rem]">
-              Put your naira <span className="text-[#C7A566]">to work</span> with terms you can read.
+              Put your USDT <span className="text-[#C7A566]">to work</span> with terms you can read.
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
               Compare daily rates, terms, minimums, and maturity dates before you commit. Track every deposit, accrual, and payout in a ledger-backed account.
@@ -718,7 +713,7 @@ export default function Home() {
               {BRAND}
             </Link>
             <p className="mt-2 max-w-sm text-xs leading-5 text-[#72857C]">
-              Structured NGN investment plans with transparent terms and ledger-backed account activity.
+              Structured USDT investment plans with transparent terms and ledger-backed account activity.
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] font-semibold uppercase tracking-[.12em]" aria-label="Footer navigation">

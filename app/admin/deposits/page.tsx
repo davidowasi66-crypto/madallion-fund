@@ -6,7 +6,7 @@ import { OtcRecordForm } from '@/components/otc-record-form'
 import { getAdminPending, type AdminPendingResponse } from '@/lib/xano-admin'
 import { ArrowDownToLine, BadgeCheck, Inbox } from 'lucide-react'
 
-const naira = (v: unknown) => `₦${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 
 export default function AdminDepositsPage() {
   const [data, setData] = useState<AdminPendingResponse | null>(null)
@@ -68,7 +68,7 @@ export default function AdminDepositsPage() {
                 <tr key={row.id} className="border-t border-slate-800 text-slate-200">
                   <td className="py-3 pr-4">{row.reference || row.id}</td>
                   <td className="py-3 pr-4">{row.user?.name ?? row.user?.email ?? '—'}</td>
-                  <td className="py-3 pr-4 font-medium">{naira(row.amount)}</td>
+                  <td className="py-3 pr-4 font-medium">{money(row.amount)}</td>
                   <td className="py-3 pr-4">{row.channel ?? row.method ?? '—'}</td>
                   <td className="py-3 pr-4">{row.partner_name ?? '—'}</td>
                   <td className="py-3 pr-4">{row.status}{row.is_overdue ? ' · overdue' : ''}</td>

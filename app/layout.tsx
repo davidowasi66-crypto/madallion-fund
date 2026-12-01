@@ -19,11 +19,11 @@ const bodyFont = Manrope({
 })
 
 export const metadata: Metadata = {
-  title: 'Madallion Fund — NGN Investment Plans with Clear Terms',
+  title: 'Madallion Fund — USDT Investment Plans with Clear Terms',
   description:
     'Compare daily rates, terms, minimums, and maturity dates before you invest. Track deposits, accruals, and payouts in a ledger-backed account.',
   openGraph: {
-    title: 'Madallion Fund — NGN Investment Plans with Clear Terms',
+    title: 'Madallion Fund — USDT Investment Plans with Clear Terms',
     description:
       'Compare plan terms before you commit and track every deposit, accrual, and payout in one account.',
     type: 'website',

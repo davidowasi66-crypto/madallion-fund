@@ -80,9 +80,9 @@ export function getFirstValue(data: any, paths: string[]) {
   }
   return undefined
 }
-export function toMoney(value: unknown, fallback = "₦0") {
+export function toMoney(value: unknown, fallback = "0 USDT") {
   const numeric = Number(value)
-  return Number.isFinite(numeric) ? `₦${Math.abs(numeric).toLocaleString()}` : fallback
+  return Number.isFinite(numeric) ? `${Math.abs(numeric).toLocaleString()} USDT` : fallback
 }
 export async function xanoAuthLogin(email: string, password: string) { return xanoRequest<any>("/api:r2YmAApr/auth/login", { method: "POST", body: JSON.stringify({ email, username: email, password }) }) }
 export async function xanoAuthSignup(name: string, email: string, password: string) { return xanoRequest<any>("/api:r2YmAApr/auth/signup", { method: "POST", body: JSON.stringify({ name, email, username: email, password }) }) }
