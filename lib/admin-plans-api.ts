@@ -10,6 +10,10 @@ export type AdminPlan = {
   principal_returned: boolean
   min_amount?: number
   max_amount?: number
+  payout_cadence?: string
+  lock_period_days?: number
+  currency?: string
+  featured?: boolean
   active_investments: number
   total_aum_cents: number
   description?: string
@@ -39,6 +43,9 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     metadata,
     min_amount: cap(plan.min_amount ?? (plan as any).minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
     max_amount: cap(plan.max_amount ?? (plan as any).maximum_amount, metadata.max_amount ?? metadata.maximum_amount, metadata.max_deposit_cents),
+    payout_cadence: plan.payout_cadence ?? (plan as any).payout_frequency ?? (plan as any).payout_schedule ?? (typeof metadata.payout_cadence === 'string' ? metadata.payout_cadence : undefined),
+    lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
+    currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : 'NGN'),
   }
 }
 
@@ -63,7 +70,6 @@ export async function deleteAdminPlan(id: number) {
   return xanoAdminFunctionRequest<{ ok?: boolean }>(`/fn_admin_plan/${id}`, { method: 'DELETE' })
 }
 
-/** Pause new subscriptions only. Existing member contracts keep locked terms. */
 export async function pauseAdminPlan(id: number) {
   return updateAdminPlan(id, { is_paused: true, status: 'paused' })
 }
