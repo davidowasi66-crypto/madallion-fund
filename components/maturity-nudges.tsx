@@ -6,10 +6,7 @@ import type { Investment } from '@/lib/investment-api'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
 const DAY = 24 * 60 * 60 * 1000
-const money = (value: unknown) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(
-    Number.isFinite(Number(value)) ? Number(value) : 0,
-  )
+const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
 
 function maturityOf(investment: Investment): number | null {
   return toTimestamp(

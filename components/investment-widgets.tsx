@@ -27,7 +27,7 @@ import {
   type Plan,
 } from '@/lib/investment-api'
 
-const money = (n: unknown) => `₦${Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+const money = (n: unknown) => `${Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 const date = (v: any) => (v ? new Date(Number(v) < 1e12 ? Number(v) * 1000 : v).toLocaleDateString('en-NG') : '—')
 const toMs = (value: unknown, fallback: number) => {
   const numeric = Number(value)

@@ -4,7 +4,7 @@ import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 
-const money = (value: number) => `₦${value.toLocaleString('en-NG')}`
+const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
 
 export function PlanCard({ plan, className = '' }: { plan: Plan; className?: string }) {
   const soldOut = plan.sold_out === true || plan.availability_status === 'sold_out'

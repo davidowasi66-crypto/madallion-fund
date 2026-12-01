@@ -224,7 +224,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     ? amountNum > 0 && amountNum < MIN_DEPOSIT_NGN
       ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`
       : amountNum > 5_000_000
-        ? 'Maximum deposit is ₦5,000,000.'
+        ? 'Maximum deposit is 5,000,000 USDT.'
         : ''
     : amountNum > 0 && amountNum < MIN_WITHDRAWAL_NGN
       ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`
@@ -244,7 +244,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       return
     }
     if (mode === 'deposit' && amountNum > 5_000_000) {
-      setError('The maximum deposit is ₦5,000,000.')
+      setError('The maximum deposit is 5,000,000 USDT.')
       return
     }
     if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_NGN) {
@@ -353,19 +353,19 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
                 <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
                   <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available balance</p>
-                  <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance, '₦0')}</p>
-                  <p className="mt-2 text-xs text-[#8eaea0]">NGN ledger · deposit or withdraw anytime</p>
+                  <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
+                  <p className="mt-2 text-xs text-[#8eaea0]">USDT ledger · deposit or withdraw anytime</p>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Accrued earnings</p>
-                    <p className="mt-2 text-lg font-semibold text-[#b9f47f]">{toMoney(accruedEarnings, '₦0')}</p>
+                    <p className="mt-2 text-lg font-semibold text-[#b9f47f]">{toMoney(accruedEarnings)}</p>
                     <p className="mt-1 text-[10px] text-[#8eaea0]">From investments</p>
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Settlement</p>
-                    <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(settlementBalance, '₦0')}</p>
+                    <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(settlementBalance)}</p>
                     <p className="mt-1 text-[10px] text-[#8eaea0]">Pending / clearing</p>
                   </div>
                 </div>
@@ -427,7 +427,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
                   <p className="text-xs text-[#8eaea0]">Enter amount</p>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold text-[#b9f47f]">₦</span>
+                    <span className="text-2xl font-semibold text-[#b9f47f]">USDT</span>
                     <input
                       type="number"
                       inputMode="decimal"
@@ -447,7 +447,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     />
                   </div>
                   {amountError && <p id="amount-error" role="alert" className="mt-2 text-xs font-medium text-rose-300">{amountError}</p>}
-                  <p className="mt-3 text-xs text-[#8eaea0]">Available: {toMoney(walletBalance, '₦0')}</p>
+                  <p className="mt-3 text-xs text-[#8eaea0]">Available: {toMoney(walletBalance)}</p>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -458,7 +458,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       onClick={() => setAmount(String(preset))}
                       className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#dcebe4]"
                     >
-                      ₦{preset.toLocaleString('en-NG')}
+                      {preset.toLocaleString('en-US')} USDT
                     </button>
                   ))}
                 </div>
@@ -523,7 +523,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#b9f47f]">Referral earnings</p>
-                    <p className="mt-2 text-3xl font-semibold tracking-tight">{toMoney(referralAvailable, '₦0')}</p>
+                    <p className="mt-2 text-3xl font-semibold tracking-tight">{toMoney(referralAvailable)}</p>
                     <p className="mt-1 text-xs text-[#a8c7b8]">Available to withdraw</p>
                   </div>
                   <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 text-[#b9f47f]">
@@ -534,7 +534,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
                     <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Lifetime earned</p>
-                    <p className="mt-1 text-sm font-semibold">{toMoney(referralCredits?.lifetime ?? 0, '₦0')}</p>
+                    <p className="mt-1 text-sm font-semibold">{toMoney(referralCredits?.lifetime ?? 0)}</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
                     <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referrals</p>
@@ -715,7 +715,7 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        <p className="whitespace-nowrap text-sm font-semibold text-[#0b4537] lg:text-white">{toMoney(Math.abs(amount), '₦0')}</p>
+        <p className="whitespace-nowrap text-sm font-semibold text-[#0b4537] lg:text-white">{toMoney(Math.abs(amount), '0 USDT')}</p>
         {shareableProof && <PaymentProof transaction={row} memberName={memberName} />}
       </div>
     </article>

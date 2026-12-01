@@ -19,7 +19,7 @@ type Entry = {
 
 type Result = { ok: boolean; text: string }
 
-const naira = (value: number) => `₦${(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`
+const money = (value: number) => `${(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 })} USDT`
 
 function parseMetadata(value: string): Record<string, unknown> | undefined {
   if (!value.trim()) return undefined
@@ -224,8 +224,8 @@ export default function LedgerToolsPage() {
               <div className="flex items-center justify-between">
                 <p className="text-xs uppercase tracking-[.14em] text-slate-500">Entries</p>
                 <div className="flex gap-3 text-xs">
-                  <span className="text-emerald-300">Debits {naira(debitTotal)}</span>
-                  <span className="text-sky-300">Credits {naira(creditTotal)}</span>
+                  <span className="text-emerald-300">Debits {money(debitTotal)}</span>
+                  <span className="text-sky-300">Credits {money(creditTotal)}</span>
                   <span className={balanced ? 'text-emerald-300' : 'text-amber-300'}>{balanced ? 'Balanced' : 'Out of balance'}</span>
                 </div>
               </div>
@@ -233,7 +233,7 @@ export default function LedgerToolsPage() {
                 <div key={index} className="grid gap-2 sm:grid-cols-[1fr_110px_1fr_1.2fr_auto]">
                   <input required type="number" min="1" placeholder="Account ID" value={entry.account_id} onChange={(e) => setEntries(entries.map((item, i) => i === index ? { ...item, account_id: e.target.value } : item))} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
                   <select value={entry.type} onChange={(e) => setEntries(entries.map((item, i) => i === index ? { ...item, type: e.target.value as 'debit' | 'credit' } : item))} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"><option value="debit">Debit</option><option value="credit">Credit</option></select>
-                  <input required type="number" min="0.01" step="0.01" placeholder="Amount (NGN)" value={entry.amount} onChange={(e) => setEntries(entries.map((item, i) => i === index ? { ...item, amount: e.target.value } : item))} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+                  <input required type="number" min="0.01" step="0.01" placeholder="Amount (USDT)" value={entry.amount} onChange={(e) => setEntries(entries.map((item, i) => i === index ? { ...item, amount: e.target.value } : item))} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
                   <input placeholder="Narration" value={entry.narration} onChange={(e) => setEntries(entries.map((item, i) => i === index ? { ...item, narration: e.target.value } : item))} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
                   <button type="button" disabled={entries.length <= 2} onClick={() => setEntries(entries.filter((_, i) => i !== index))} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40"><Trash2 size={16} />Remove</button>
                 </div>

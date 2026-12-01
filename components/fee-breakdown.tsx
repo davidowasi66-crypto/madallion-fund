@@ -7,12 +7,7 @@ import { getFeePolicy, getInvestmentFeeSummary } from '@/lib/investment-controls
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
-const money = (value: number, currency = 'NGN') =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 const rate = (bps?: number) =>
   bps == null || bps === 0 ? 'Free' : `${(bps / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`
@@ -40,7 +35,6 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
     antiThrottleSwrConfig,
   )
 
-  const currency = summary?.currency ?? policy?.currency ?? 'NGN'
   const settlementRows = summary
     ? ([
         ['Early exit penalty', summary.early_exit_fee],
@@ -78,10 +72,10 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
             <p className="mt-2 text-[11px] text-[#829088]">
               Withdrawal fee
               {policy.min_withdrawal_fee != null && policy.max_withdrawal_fee != null
-                ? ` is between ${money(policy.min_withdrawal_fee, currency)} and ${money(policy.max_withdrawal_fee, currency)}.`
+                ? ` is between ${money(policy.min_withdrawal_fee)} and ${money(policy.max_withdrawal_fee)}.`
                 : policy.min_withdrawal_fee != null
-                  ? ` is at least ${money(policy.min_withdrawal_fee, currency)}.`
-                  : ` is at most ${money(policy.max_withdrawal_fee as number, currency)}.`}
+                  ? ` is at least ${money(policy.min_withdrawal_fee)}.`
+                  : ` is at most ${money(policy.max_withdrawal_fee as number)}.`}
             </p>
           )}
           {policy.effective_from && <p className="mt-2 text-[11px] text-[#829088]">{effectiveLabel(policy.effective_from)}</p>}
@@ -103,17 +97,17 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
               {settlementRows.map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-3">
                   <dt className="text-[#60716b]">{label}</dt>
-                  <dd className="font-semibold text-[#0b4537]">{money(value, currency)}</dd>
+                  <dd className="font-semibold text-[#0b4537]">{money(value)}</dd>
                 </div>
               ))}
               <div className="flex items-center justify-between gap-3 border-t border-[#eef2ee] pt-2">
                 <dt className="font-semibold text-[#31574b]">Total fees</dt>
-                <dd className="font-semibold text-[#0b4537]">{money(summary.total_fees ?? 0, currency)}</dd>
+                <dd className="font-semibold text-[#0b4537]">{money(summary.total_fees ?? 0)}</dd>
               </div>
               {summary.net_payout != null && (
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-[#60716b]">Net payout</dt>
-                  <dd className="font-semibold text-[#2f7a4a]">{money(summary.net_payout, currency)}</dd>
+                  <dd className="font-semibold text-[#2f7a4a]">{money(summary.net_payout)}</dd>
                 </div>
               )}
             </dl>
@@ -124,7 +118,7 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
         ) : (
           <p className="mt-2 text-xs text-[#708079]">
             Settlement fees are not available yet.
-            {investment.fee_total != null ? ` Ledger total: ${money(Number(investment.fee_total), currency)}.` : ''}
+            {investment.fee_total != null ? ` Ledger total: ${money(Number(investment.fee_total))}.` : ''}
           </p>
         )}
       </div>

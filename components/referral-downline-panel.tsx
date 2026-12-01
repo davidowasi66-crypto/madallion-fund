@@ -8,7 +8,7 @@ import { referralRewardTiers, REFERRAL_QUALIFICATION_RULES } from '@/lib/referra
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
-const money = (value: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 const statusCopy: Record<ReferralDownlineRow['status'], string> = {
   qualified: 'Qualified',
@@ -48,13 +48,13 @@ export function ReferralDownlinePanel() {
       </p>
 
       <div className="mt-5">
-        <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (naira)</h3>
+        <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (USDT)</h3>
         <dl className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.025] px-4">
           {tiers.map(({ plan, amount }) => (
             <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
               <dt className="text-[#A8C7B8]">{plan}</dt>
               <dd className="font-semibold text-[#F3F6F2]">
-                {amount > 0 ? `${amount.toLocaleString('en-NG')} naira` : 'No reward'}
+                {amount > 0 ? `${amount.toLocaleString('en-US')} USDT` : 'No reward'}
               </dd>
             </div>
           ))}

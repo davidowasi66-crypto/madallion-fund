@@ -1,12 +1,7 @@
 export const xml = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]!)
 
-export const money = (value: number, currency = 'NGN') =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0)
+export const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 export function toDate(value: unknown): Date | null {
   if (value == null || value === '') return null

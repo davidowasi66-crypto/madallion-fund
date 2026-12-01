@@ -10,10 +10,7 @@ import { settleInvestment } from '@/lib/investment-settlement-api'
 import { memberSafeError } from '@/lib/member-routes'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
-const money = (value: unknown) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(
-    Number.isFinite(Number(value)) ? Number(value) : 0,
-  )
+const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
 
 const RESOLUTION_OPTIONS: Array<{ value: MaturityResolutionAction; label: string; icon: typeof Wallet }> = [
   { value: 'payout_all', label: 'Withdraw all to wallet', icon: Wallet },

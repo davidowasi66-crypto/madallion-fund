@@ -12,7 +12,7 @@ import { isPendingRoute } from '@/lib/pending-route'
 
 type UserRow = AdminUserListResponse['items'][number]
 
-const naira = (value: unknown) => `₦${Number(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+const money = (value: unknown) => `${Number(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 
 async function loadUser360(id: number | string): Promise<Record<string, unknown> | null> {
   try {
@@ -116,8 +116,8 @@ export default function AdminUsersPage() {
                   <td className="py-3 pr-4 font-medium">{user.name}</td>
                   <td className="py-3 pr-4">{user.email ?? '—'}</td>
                   <td className="py-3 pr-4">{user.role ?? 'member'}</td>
-                  <td className="py-3 pr-4">{naira(user.invested)}</td>
-                  <td className="py-3 pr-4">{naira(user.wallet)}</td>
+                  <td className="py-3 pr-4">{money(user.invested)}</td>
+                  <td className="py-3 pr-4">{money(user.wallet)}</td>
                   <td className="py-3 pr-4 text-slate-400">
                     {user.created_at
                       ? new Date(Number(user.created_at) < 1e12 ? Number(user.created_at) * 1000 : user.created_at).toLocaleDateString('en-NG')
@@ -167,11 +167,11 @@ export default function AdminUsersPage() {
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
                 <p className="text-[10px] uppercase tracking-[.12em] text-slate-500">Invested</p>
-                <p className="mt-1 text-sm font-semibold text-white">{naira(selectedUser.invested)}</p>
+                <p className="mt-1 text-sm font-semibold text-white">{money(selectedUser.invested)}</p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
                 <p className="text-[10px] uppercase tracking-[.12em] text-slate-500">Wallet</p>
-                <p className="mt-1 text-sm font-semibold text-white">{naira(selectedUser.wallet)}</p>
+                <p className="mt-1 text-sm font-semibold text-white">{money(selectedUser.wallet)}</p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
                 <p className="text-[10px] uppercase tracking-[.12em] text-slate-500">Joined</p>
@@ -195,7 +195,7 @@ export default function AdminUsersPage() {
               <h3 className="text-sm font-semibold text-white">Adjust wallet balance</h3>
               <form onSubmit={submitAdjustment} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <label className="block"><span className="text-xs text-slate-400">Direction</span><select value={adjust.direction} onChange={(e) => setAdjust({ ...adjust, direction: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"><option value="credit">Credit</option><option value="debit">Debit</option></select></label>
-                <label className="block"><span className="text-xs text-slate-400">Amount (NGN)</span><input required type="number" min="0.01" step="0.01" value={adjust.amount} onChange={(e) => setAdjust({ ...adjust, amount: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
+                <label className="block"><span className="text-xs text-slate-400">Amount (USDT)</span><input required type="number" min="0.01" step="0.01" value={adjust.amount} onChange={(e) => setAdjust({ ...adjust, amount: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
                 <label className="block"><span className="text-xs text-slate-400">Currency</span><input required value={adjust.currency} onChange={(e) => setAdjust({ ...adjust, currency: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
                 <label className="block lg:col-span-2"><span className="text-xs text-slate-400">Reason</span><input required value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
                 <div className="flex items-end lg:col-span-5"><button disabled={adjusting} className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"><ShieldCheck size={16} />{adjusting ? 'Posting…' : 'Post adjustment'}</button></div>

@@ -8,7 +8,7 @@ import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { MIN_PLAN_NGN } from '@/lib/program-limits'
 
-const money = (value: number) => `₦${Math.round(value).toLocaleString('en-NG')}`
+const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 const PREVIEW_PLAN_COUNT = 4
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
@@ -211,7 +211,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               <label className="plan-muted text-sm font-medium" htmlFor="plan-amount">
                 Deposit amount
                 <div className="plan-inset mt-2 flex min-h-12 items-center rounded-xl border px-3 focus-within:ring-2 focus-within:ring-[var(--plan-accent)]/30">
-                  <span className="mr-2 text-sm font-semibold" style={{ color: theme.muted }}>₦</span>
+                  <span className="mr-2 text-sm font-semibold" style={{ color: theme.muted }}>USDT</span>
                   <input
                     id="plan-amount"
                     type="number"

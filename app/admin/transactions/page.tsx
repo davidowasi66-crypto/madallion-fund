@@ -10,7 +10,7 @@ import { getMemberTransaction } from '@/lib/xano-ledger'
 import { isPendingRoute } from '@/lib/pending-route'
 import { xanoRequest } from '@/lib/xano-auth'
 
-const naira = (v: unknown) => `₦${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 
 function unwrap(payload: any): Record<string, any>[] {
   if (Array.isArray(payload)) return payload
@@ -130,7 +130,7 @@ export default function AdminTransactionsPage() {
                   </td>
                   <td className="py-3 pr-4">{row.type ?? row.kind ?? '—'}</td>
                   <td className="py-3 pr-4">{row.reference ?? row.id ?? '—'}</td>
-                  <td className="py-3 pr-4 font-medium">{naira(row.amount ?? row.value)}</td>
+                  <td className="py-3 pr-4 font-medium">{money(row.amount ?? row.value)}</td>
                   <td className="py-3 pr-4">{row.status ?? '—'}</td>
                   <td className="py-3">
                     <button onClick={() => void openDetail(row)} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:border-emerald-400/50">

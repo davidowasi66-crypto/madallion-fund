@@ -20,10 +20,9 @@ import { getAdminInvestments, getAdminPending } from '@/lib/xano-admin'
 import { getMaturityLedgerTransactions, notifyMaturityPayout } from '@/lib/maturity-payout-api'
 import { buildMaturityRow, type MaturityRow } from '@/lib/maturity-payout-model'
 
-const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 })
 const lagosDate = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
 
-const money = (value: number) => naira.format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 const date = (value: number | null) => (value ? lagosDate.format(new Date(value)) : '—')
 
 export default function MaturityPayoutsPage() {

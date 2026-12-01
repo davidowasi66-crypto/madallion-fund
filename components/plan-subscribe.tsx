@@ -13,7 +13,7 @@ import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 
-const money = (value: number) => `₦${value.toLocaleString('en-NG')}`
+const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
 
 function createdInvestment(result: unknown, plan: Plan, amount: number): Investment {
   const payload = result as Record<string, any> | null | undefined
@@ -191,7 +191,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             </p>
 
             <label className="mt-4 block">
-              <span className="text-xs text-[#94A69D]">Principal (NGN)</span>
+              <span className="text-xs text-[#94A69D]">Principal (USDT)</span>
               <input
                 required
                 type="number"

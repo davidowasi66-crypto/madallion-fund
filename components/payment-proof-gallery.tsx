@@ -6,12 +6,7 @@ import { BadgeCheck, ExternalLink, FileCheck2 } from 'lucide-react'
 import { getPublicProofs, sampleProofs, type PublicProof } from '@/lib/public-proofs-api'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
-const money = (value: number, currency = 'NGN') =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'NGN',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(value) ? value : 0)
+const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 function proofDate(value: unknown): string {
   if (value == null || value === '') return 'Date not shown'
@@ -39,7 +34,7 @@ function ProofCard({ proof }: { proof: PublicProof }) {
           {proof.is_sample ? 'Sample' : 'Live'}
         </span>
       </div>
-      <p className="mt-4 text-2xl font-semibold tracking-tight text-[#0b4537]">{money(proof.amount, proof.currency)}</p>
+      <p className="mt-4 text-2xl font-semibold tracking-tight text-[#0b4537]">{money(proof.amount)}</p>
       <p className="mt-1 text-[11px] text-[#60716b]">{proof.member} · {proofDate(proof.created_at)}</p>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#edf1ed] pt-2 text-[10px] text-[#829088]">
         <span className="font-mono">{proof.reference ?? 'Reference withheld'}</span>

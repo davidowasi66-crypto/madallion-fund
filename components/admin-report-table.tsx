@@ -37,7 +37,7 @@ export function formatReportCell(key: string, value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (typeof value === 'number') {
     if (/(amount|balance|debit|credit|value|cost|revenue|expense|profit|principal|accrued|yield|difference|delta|fee|price)/i.test(key)) {
-      return `₦${Math.round(value).toLocaleString('en-NG')}`
+      return `${Math.round(value).toLocaleString('en-NG')} USDT`
     }
     if (/(_at|date|time|timestamp|maturity)/i.test(key)) {
       const milliseconds = value < 1e12 ? value * 1000 : value

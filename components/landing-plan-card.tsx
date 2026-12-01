@@ -5,7 +5,7 @@ import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 
-const money = (value: number) => `₦${Number(value).toLocaleString('en-NG')}`
+const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
 export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
   const rate = planDailyRate(plan)

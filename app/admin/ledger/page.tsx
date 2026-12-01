@@ -10,12 +10,12 @@ import { getAdminReconciliation, reportBoolean, reportNumber, reportRows } from 
 import { getLedgerTrialBalance } from '@/lib/xano-ledger'
 
 const fallbackRows = [
-  ['Mon, Oct 26', '₦8,420,000', '₦151,560'],
-  ['Tue, Oct 27', '₦8,610,000', '₦154,980'],
-  ['Wed, Oct 28', '₦8,740,000', '₦157,320'],
+  ['Mon, Oct 26', '8,420,000 USDT', '151,560 USDT'],
+  ['Tue, Oct 27', '8,610,000 USDT', '154,980 USDT'],
+  ['Wed, Oct 28', '8,740,000 USDT', '157,320 USDT'],
 ]
 
-const money = (value: number | undefined) => (value == null ? '—' : `₦${Math.round(value).toLocaleString('en-NG')}`)
+const money = (value: number | undefined) => (value == null ? '—' : `${Math.round(value).toLocaleString('en-NG')} USDT`)
 const countLabel = (value: number | undefined) => (value == null ? '—' : value.toLocaleString('en-NG'))
 
 export default function AdminDashboardPage() {
@@ -48,20 +48,20 @@ export default function AdminDashboardPage() {
   const adminSummary = useMemo(() => {
     const payload = dashboard?.summary ?? dashboard?.data ?? dashboard ?? {}
     return {
-      totalValue: getFirstValue(payload, ['total_value', 'portfolio_value', 'net_balance', 'balance']) ?? '₦12.4M',
+      totalValue: getFirstValue(payload, ['total_value', 'portfolio_value', 'net_balance', 'balance']) ?? '12.4M USDT',
       reserve: getFirstValue(payload, ['reserve_surplus_ratio', 'reserveSurplusRatio']) ?? '12.4%',
       queued: getFirstValue(payload, ['pending_count', 'pending', 'queue_count']) ?? 7,
-      pnl: getFirstValue(payload, ['pnl', 'profit_loss']) ?? '₦2.4M',
+      pnl: getFirstValue(payload, ['pnl', 'profit_loss']) ?? '2.4M USDT',
     }
   }, [dashboard])
 
   const ledgerSummary = useMemo(() => {
     const payload = ledger?.summary ?? ledger?.data ?? ledger ?? {}
     return {
-      netBalance: getFirstValue(payload, ['net_balance', 'netBalance']) ?? '₦12.4M',
-      pendingMovement: getFirstValue(payload, ['pending_movement', 'pendingMovement']) ?? '₦1.8M',
-      investorInflows: getFirstValue(payload, ['inflows', 'investor_inflows']) ?? '₦46.2M',
-      investorOutflows: getFirstValue(payload, ['outflows', 'investor_outflows']) ?? '₦28.9M',
+      netBalance: getFirstValue(payload, ['net_balance', 'netBalance']) ?? '12.4M USDT',
+      pendingMovement: getFirstValue(payload, ['pending_movement', 'pendingMovement']) ?? '1.8M USDT',
+      investorInflows: getFirstValue(payload, ['inflows', 'investor_inflows']) ?? '46.2M USDT',
+      investorOutflows: getFirstValue(payload, ['outflows', 'investor_outflows']) ?? '28.9M USDT',
     }
   }, [ledger])
 

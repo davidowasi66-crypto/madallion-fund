@@ -33,7 +33,7 @@ import {
   Wallet,
 } from 'lucide-react'
 
-const naira = (value: unknown) => `₦${Math.round(Number(value || 0)).toLocaleString('en-NG')}`
+const money = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('en-NG')} USDT`
 const count = (value: unknown) => Number(value || 0).toLocaleString('en-NG')
 
 type ChannelRow = {
@@ -46,7 +46,7 @@ type ChannelRow = {
 
 const CAPABILITIES = [
   {
-    capability: 'Collect NGN from members',
+    capability: 'Collect USDT from members',
     monnify: 'Checkout, payment links, virtual accounts',
     here: 'Manual bank proof + OTC/partner recorder',
     status: 'Covered',
@@ -215,24 +215,24 @@ export default function LiabilitiesPage() {
       )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <Metric label="Total liabilities" value={isLoading ? '…' : naira(data?.position.liabilities.total)} detail="What the platform owes members" tone="warn" icon={Scale} />
-        <Metric label="Assets" value={isLoading ? '…' : naira(data?.position.assets.total)} detail="Current position" tone="good" icon={Landmark} />
-        <Metric label="Equity" value={isLoading ? '…' : naira(data?.position.equity.net)} detail={data ? `Surplus ${data.position.equity.surplus_ratio}% · ${data.position.equity.surplus_status}` : 'Net position'} icon={TrendingUp} />
-        <Metric label="Active principal" value={isLoading ? '…' : naira(data?.aum.active_principal)} detail="Locked member principal" icon={Wallet} />
+        <Metric label="Total liabilities" value={isLoading ? '…' : money(data?.position.liabilities.total)} detail="What the platform owes members" tone="warn" icon={Scale} />
+        <Metric label="Assets" value={isLoading ? '…' : money(data?.position.assets.total)} detail="Current position" tone="good" icon={Landmark} />
+        <Metric label="Equity" value={isLoading ? '…' : money(data?.position.equity.net)} detail={data ? `Surplus ${data.position.equity.surplus_ratio}% · ${data.position.equity.surplus_status}` : 'Net position'} icon={TrendingUp} />
+        <Metric label="Active principal" value={isLoading ? '…' : money(data?.aum.active_principal)} detail="Locked member principal" icon={Wallet} />
       </div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-4">
-        <Metric label="Accrued today" value={isLoading ? '…' : naira(data?.today.interest_accrued)} detail="Interest posted today" icon={Coins} />
-        <Metric label="Daily interest due" value={isLoading ? '…' : naira(data?.interest_forecast.daily_interest_due)} detail="Forecast run-rate" tone="warn" icon={CalendarClock} />
+        <Metric label="Accrued today" value={isLoading ? '…' : money(data?.today.interest_accrued)} detail="Interest posted today" icon={Coins} />
+        <Metric label="Daily interest due" value={isLoading ? '…' : money(data?.interest_forecast.daily_interest_due)} detail="Forecast run-rate" tone="warn" icon={CalendarClock} />
         <Metric label="Coverage" value={isLoading ? '…' : `${data?.interest_forecast.coverage_days ?? 0} days`} detail="At the current payout pace" icon={ShieldCheck} />
-        <Metric label="Maturities in 30 days" value={isLoading ? '…' : naira(data?.interest_forecast.maturities_30d)} detail="Principal and yield due" tone="warn" icon={Hourglass} />
+        <Metric label="Maturities in 30 days" value={isLoading ? '…' : money(data?.interest_forecast.maturities_30d)} detail="Principal and yield due" tone="warn" icon={Hourglass} />
       </div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-4">
         <Metric label="Pending deposits" value={isLoading ? '…' : count(data?.counts.pending_deposits)} detail="Awaiting approval" icon={ArrowDownToLine} />
         <Metric label="Pending withdrawals" value={isLoading ? '…' : count(data?.counts.pending_withdrawals)} detail="Awaiting approval" tone="warn" icon={ArrowUpFromLine} />
-        <Metric label="Lifetime net inflow" value={isLoading ? '…' : naira(data?.lifetime.net_inflow)} detail={`Credited ${naira(data?.lifetime.total_credited)} · Debited ${naira(data?.lifetime.total_debited)}`} tone="good" icon={TrendingUp} />
-        <Metric label="Costs to date" value={isLoading ? '…' : naira(data?.costs_to_date)} detail="Recorded operating costs" icon={Receipt} />
+        <Metric label="Lifetime net inflow" value={isLoading ? '…' : money(data?.lifetime.net_inflow)} detail={`Credited ${money(data?.lifetime.total_credited)} · Debited ${money(data?.lifetime.total_debited)}`} tone="good" icon={TrendingUp} />
+        <Metric label="Costs to date" value={isLoading ? '…' : money(data?.costs_to_date)} detail="Recorded operating costs" icon={Receipt} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -242,7 +242,7 @@ export default function LiabilitiesPage() {
               <div key={item.name}>
                 <div className="flex items-center justify-between text-sm text-slate-300">
                   <span>{item.name}</span>
-                  <span className="font-medium text-white">{naira(item.value)}</span>
+                  <span className="font-medium text-white">{money(item.value)}</span>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-slate-800">
                   <div className="h-full rounded-full bg-emerald-400" style={{ width: barWidth(Number(item.value ?? 0), liabilityMax) }} />
@@ -267,7 +267,7 @@ export default function LiabilitiesPage() {
                 {(data?.charts.plan_mix ?? []).map((plan) => (
                   <tr key={plan.plan_id} className="border-t border-slate-800 text-slate-200">
                     <td className="py-3 pr-4">{plan.name}</td>
-                    <td className="py-3 pr-4">{naira(plan.principal)}</td>
+                    <td className="py-3 pr-4">{money(plan.principal)}</td>
                     <td className="py-3">{count(plan.investors_count)}</td>
                   </tr>
                 ))}
@@ -293,7 +293,7 @@ export default function LiabilitiesPage() {
                 <div key={`${label}-${index}`}>
                   <div className="flex items-center justify-between text-sm text-slate-300">
                     <span>{label}</span>
-                    <span className="font-medium text-white">{naira(value)}</span>
+                    <span className="font-medium text-white">{money(value)}</span>
                   </div>
                   <div className="mt-2 h-2 rounded-full bg-slate-800">
                     <div className="h-full rounded-full bg-emerald-400" style={{ width: barWidth(value, cashflowMax) }} />
@@ -320,9 +320,9 @@ export default function LiabilitiesPage() {
                 {effectiveChannels.map((channel) => (
                   <tr key={channel.channel} className="border-t border-slate-800 text-slate-200">
                     <td className="py-3 pr-4 font-medium text-white">{channel.channel}</td>
-                    <td className="py-3 pr-4">{channel.deposits} · {naira(channel.depositAmount)}</td>
-                    <td className="py-3 pr-4">{channel.withdrawals} · {naira(channel.withdrawalAmount)}</td>
-                    <td className="py-3">{naira(channel.depositAmount - channel.withdrawalAmount)}</td>
+                    <td className="py-3 pr-4">{channel.deposits} · {money(channel.depositAmount)}</td>
+                    <td className="py-3 pr-4">{channel.withdrawals} · {money(channel.withdrawalAmount)}</td>
+                    <td className="py-3">{money(channel.depositAmount - channel.withdrawalAmount)}</td>
                   </tr>
                 ))}
                 {!deposits.isLoading && !withdrawals.isLoading && effectiveChannels.length === 0 && (

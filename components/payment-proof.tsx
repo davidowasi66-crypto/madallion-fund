@@ -154,9 +154,8 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const confirmed = Boolean(certificate) || /paid|completed|success|settled|credited|approved|verified/i.test(status)
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
   const headline = withdrawal ? 'Payout confirmed' : 'Deposit confirmed'
-  const currency = String(certificate?.currency ?? transaction.currency ?? 'NGN')
   const rawAmount = Number(certificate?.amount ?? transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
-  const amount = money(Math.abs(rawAmount), currency)
+  const amount = money(Math.abs(rawAmount))
   const date = dateLabel(
     certificate?.settled_at ?? certificate?.created_at ?? transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date,
     'Today',

@@ -18,7 +18,7 @@ import {
   type ReportPayload,
 } from '@/lib/admin-reports-api'
 
-const naira = (value: number | undefined) => (value == null ? '—' : `₦${Math.round(value).toLocaleString('en-NG')}`)
+const money = (value: number | undefined) => (value == null ? '—' : `${Math.round(value).toLocaleString('en-NG')} USDT`)
 const percent = (value: number | undefined) => (value == null ? '—' : `${value.toFixed(2)}%`)
 
 function BalanceBadge({ value }: { value: boolean | undefined }) {
@@ -90,25 +90,25 @@ export default function TreasuryPage() {
       )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-4">
-        <Metric label="Revenue" value={pnl.isLoading ? '…' : naira(revenue)} detail="Reported by fn_admin_pnl" tone="good" icon={TrendingUp} />
-        <Metric label="Expenses" value={pnl.isLoading ? '…' : naira(expenses)} detail="Reported by fn_admin_pnl" icon={TrendingDown} />
+        <Metric label="Revenue" value={pnl.isLoading ? '…' : money(revenue)} detail="Reported by fn_admin_pnl" tone="good" icon={TrendingUp} />
+        <Metric label="Expenses" value={pnl.isLoading ? '…' : money(expenses)} detail="Reported by fn_admin_pnl" icon={TrendingDown} />
         <Metric
           label="Net profit"
-          value={pnl.isLoading ? '…' : naira(netProfit)}
+          value={pnl.isLoading ? '…' : money(netProfit)}
           detail={margin == null ? 'Margin unavailable' : `${percent(margin)} margin`}
           tone={netProfit != null && netProfit < 0 ? 'warn' : 'good'}
           icon={PiggyBank}
         />
-        <Metric label="Costs to date" value={dashboard.isLoading ? '…' : naira(costs)} detail="Dashboard and P&amp;L" icon={Receipt} />
+        <Metric label="Costs to date" value={dashboard.isLoading ? '…' : money(costs)} detail="Dashboard and P&amp;L" icon={Receipt} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <SectionCard title="Trial balance" action={trialBalance.isLoading ? 'Loading' : trialBalance.data ? 'Live Xano data' : 'Route pending'} icon={Scale}>
           <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
             <BalanceBadge value={balanced} />
-            <span>Debits {naira(debits)}</span>
-            <span>Credits {naira(credits)}</span>
-            <span className={delta && delta !== 0 ? 'text-red-300' : 'text-emerald-300'}>Delta {naira(delta)}</span>
+            <span>Debits {money(debits)}</span>
+            <span>Credits {money(credits)}</span>
+            <span className={delta && delta !== 0 ? 'text-red-300' : 'text-emerald-300'}>Delta {money(delta)}</span>
           </div>
           <ReportTable rows={trialRows} empty="No trial-balance rows returned." maxColumns={6} />
         </SectionCard>
@@ -117,7 +117,7 @@ export default function TreasuryPage() {
           <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
             <span>Matched {matched == null ? '—' : matched.toLocaleString('en-NG')}</span>
             <span className={unmatched ? 'text-amber-300' : 'text-emerald-300'}>Unmatched {unmatched == null ? '—' : unmatched.toLocaleString('en-NG')}</span>
-            <span>Variance {naira(variance)}</span>
+            <span>Variance {money(variance)}</span>
           </div>
           <ReportTable rows={reconciliationRows} empty="No reconciliation rows returned." maxColumns={6} />
         </SectionCard>
@@ -138,9 +138,9 @@ export default function TreasuryPage() {
       <div className="mt-6">
         <SectionCard title="Balance sheet position" action={position.isLoading ? 'Loading' : position.data ? 'Live Xano data' : 'Route pending'} icon={Landmark}>
           <div className="mb-4 flex flex-wrap gap-3 text-sm text-slate-300">
-            <span>Assets {totalAssets == null ? '—' : naira(totalAssets)}</span>
-            <span>Liabilities {totalLiabilities == null ? '—' : naira(totalLiabilities)}</span>
-            <span>Equity {totalEquity == null ? '—' : naira(totalEquity)}</span>
+            <span>Assets {totalAssets == null ? '—' : money(totalAssets)}</span>
+            <span>Liabilities {totalLiabilities == null ? '—' : money(totalLiabilities)}</span>
+            <span>Equity {totalEquity == null ? '—' : money(totalEquity)}</span>
           </div>
           <ReportTable rows={positionRows} empty="No position rows returned." maxColumns={7} />
         </SectionCard>
