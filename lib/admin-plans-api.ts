@@ -83,3 +83,8 @@ export async function pauseAdminPlan(id: number) {
 export async function resumeAdminPlan(id: number) {
   return updateAdminPlan(id, { is_paused: false, status: 'active' })
 }
+
+/** POST /fn_admin_sync_plans — re-apply the server's canonical 7-plan templates. */
+export async function syncAdminPlans() {
+  return xanoAdminFunctionRequest<{ success?: string; message?: string; plans?: unknown }>('/fn_admin_sync_plans', { method: 'POST' })
+}

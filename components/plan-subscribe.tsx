@@ -10,6 +10,7 @@ import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum } from '@/
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
+import { qualifyReferral } from '@/lib/member-routes'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 
@@ -148,8 +149,9 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       }
       clearPendingPlan()
       markCurrentInvestorReferralQualified()
+      const referred = await qualifyReferral({ plan_id: Number(plan.id), amount_invested: principalMinor }).catch(() => null)
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
-      if (referralPayoutFrom(result)) await mutate(isReferralSwrKey)
+      if (referralPayoutFrom(result) || referred) await mutate(isReferralSwrKey)
       setMessage('Investment created. Your certificate is ready to share.')
       setShareInvestment(createdInvestment(result, plan, Number(amount)))
       setOpen(false)
