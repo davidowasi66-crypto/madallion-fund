@@ -1,10 +1,33 @@
 import { Analytics } from '@vercel/analytics/next'
+import { Fraunces, Manrope } from 'next/font/google'
+import { ReferralCapture } from '@/components/referral-capture'
+import { SessionTokenCleanup } from '@/components/session-token-cleanup'
+import { TelegramCommunity } from '@/components/telegram-community'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
+const displayFont = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-display',
+  display: 'swap',
+})
+
+const bodyFont = Manrope({
+  subsets: ['latin'],
+  variable: '--font-body',
+  display: 'swap',
+})
+
 export const metadata: Metadata = {
-  title: 'Madallion fund — Thoughtful investing for Nigeria',
-  description: 'Build wealth with thoughtfully designed investment plans, transparent returns, and a team that keeps you informed at every step.',
+  title: 'Madallion Fund — NGN Investment Plans with Clear Terms',
+  description:
+    'Compare daily rates, terms, minimums, and maturity dates before you invest. Track deposits, accruals, and payouts in a ledger-backed account.',
+  openGraph: {
+    title: 'Madallion Fund — NGN Investment Plans with Clear Terms',
+    description:
+      'Compare plan terms before you commit and track every deposit, accrual, and payout in one account.',
+    type: 'website',
+  },
   generator: 'v0.app',
   icons: {
     icon: [
@@ -26,11 +49,10 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  colorScheme: 'light',
+  themeColor: '#06130f',
+  width: 'device-width',
+  initialScale: 1,
 }
 
 export default function RootLayout({
@@ -39,9 +61,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
+      <body className={`${bodyFont.className} antialiased`}>
+        <ReferralCapture />
+        <SessionTokenCleanup />
         {children}
+        <TelegramCommunity />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

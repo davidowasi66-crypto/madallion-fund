@@ -1,0 +1,175 @@
+import { handleSchedule } from '@vercel/schedules'
+import { claimNotice, releaseNotice } from '@/lib/cron-dedupe'
+import { getXanoServiceToken, rowsFrom, timestamp, xanoServerRequest } from '@/lib/xano-server'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+const DEFAULT_MILESTONES = [14, 7, 3, 1, 0]
+
+function parseMilestones(value: string | undefined): number[] {
+  const raw = (value ?? '').trim()
+  if (!raw) return DEFAULT_MILESTONES
+  return [...new Set(raw.split(',').map((part) => Number(part.trim())).filter((day) => Number.isFinite(day) && day >= 0 && day <= 90))]
+}
+
+function claimNoticeConfigured(): boolean {
+  return Boolean((process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL) && (process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN))
+}
+
+async function fetchInvestments(token: string) {
+  const perPage = 100
+  const investments: Record<string, any>[] = []
+  let page = 1
+  let pages = 0
+  let total: number | null = null
+
+  while (page <= 50) {
+    const payload = await xanoServerRequest<Record<string, unknown>>(
+      'yYNRHo4K',
+      `/fn_admin_investments?page=${page}&per_page=${perPage}`,
+      token,
+    )
+    const rows = rowsFrom(payload)
+    pages += 1
+    if (!rows.length) break
+    investments.push(...rows)
+
+    const payloadRecord = payload as Record<string, any>
+    const reportedTotal = Number(payloadRecord.total_count ?? payloadRecord.itemsReceived ?? 0)
+    if (Number.isFinite(reportedTotal) && reportedTotal > 0) total = reportedTotal
+    if (total != null && investments.length >= total) break
+
+    const nextPage = Number(payloadRecord.nextPage ?? payloadRecord.next_page ?? 0)
+    if (Number.isFinite(nextPage) && nextPage > page) page = nextPage
+    else if (rows.length < perPage) break
+    else page += 1
+  }
+
+  return { investments, pages, total: total ?? investments.length }
+}
+
+async function sendNotices(now: number) {
+  const token = await getXanoServiceToken()
+  const windowDays = Math.max(1, Number(process.env.MATURITY_NOTICE_WINDOW_DAYS ?? 14) || 14)
+  const milestones = parseMilestones(process.env.MATURITY_NOTICE_MILESTONES)
+  const ngn = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 })
+  const dateLabel = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
+  const results: Array<Record<string, unknown>> = []
+  let checked = 0
+  let due = 0
+  let sent = 0
+  let skipped = 0
+  let deduped = 0
+  let failed = 0
+
+  const { investments, pages, total } = await fetchInvestments(token)
+
+  for (const investment of investments) {
+    checked += 1
+    const investmentId = Number(investment.id)
+    const userId = Number(investment.user?.id ?? investment.user_id ?? investment.member_id ?? investment.investor_id)
+    const maturity = timestamp(investment.ends_at ?? investment.maturity_at ?? investment.maturity_date ?? investment.end_date ?? investment.maturity)
+    const status = String(investment.status ?? '').toLowerCase()
+    if (!Number.isFinite(investmentId) || !Number.isFinite(userId) || userId <= 0 || maturity == null) {
+      skipped += 1
+      continue
+    }
+    if (status && !/active|ongoing|open|current|approved/.test(status)) {
+      skipped += 1
+      continue
+    }
+
+    const days = Math.ceil((maturity - now) / 86_400_000)
+    if (days < 0 || days > windowDays || (milestones.length && !milestones.includes(days))) {
+      skipped += 1
+      continue
+    }
+
+    const principal = Number(investment.principal ?? investment.investment_amount ?? 0)
+    const accrued = Number(investment.net_accrued_total ?? investment.accrued_total ?? investment.accrued ?? 0)
+    const amount = principal > 0 ? principal + accrued : Number(investment.amount ?? investment.total_value ?? 0)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      skipped += 1
+      continue
+    }
+
+    due += 1
+    const planName = String(investment.plan?.name ?? investment.plan_name ?? 'your investment')
+    const noticeKey = `maturity-notice:${investmentId}:${maturity}:${days}`
+    const claim = await claimNotice(noticeKey, 60 * 60 * 24 * 45)
+    if (claim === 'duplicate') {
+      deduped += 1
+      continue
+    }
+
+    try {
+      await xanoServerRequest(
+        'ledger-api',
+        '/notifications',
+        token,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            user_id: userId,
+            title: 'Maturity payout scheduled',
+            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. Estimated payout: ${ngn.format(amount)}. We are preparing it for review.`,
+            type: 'maturity',
+            icon: 'calendar',
+            action_url: '/dashboard/investments',
+            priority: 'normal',
+            metadata: {
+              investment_id: investmentId,
+              maturity_at: maturity,
+              estimated_payout: amount,
+              milestone_days: days,
+              source: 'schedule',
+              notice_key: noticeKey,
+            },
+          }),
+        },
+      )
+      sent += 1
+      results.push({ investment_id: investmentId, user_id: userId, days, amount, status: 'sent' })
+    } catch (cause) {
+      failed += 1
+      if (claim === 'claimed') await releaseNotice(noticeKey)
+      results.push({
+        investment_id: investmentId,
+        user_id: userId,
+        days,
+        status: 'error',
+        message: cause instanceof Error ? cause.message : 'Notification failed',
+      })
+    }
+  }
+
+  return {
+    checked,
+    due,
+    sent,
+    skipped,
+    deduped,
+    failed,
+    pages,
+    total,
+    windowDays,
+    milestones,
+    dedupe: claimNoticeConfigured() ? 'kv' : 'milestone-only',
+    results: results.slice(0, 50),
+  }
+}
+
+export const POST = handleSchedule(async (metadata) => {
+  const summary = await sendNotices(metadata.scheduledAt.getTime())
+  const output = {
+    schedule: metadata.name,
+    execution_id: metadata.executionId,
+    scheduled_at: metadata.scheduledAt.toISOString(),
+    ...summary,
+  }
+  console.log(JSON.stringify(output))
+  if (summary.due > 0 && summary.sent === 0 && summary.failed > 0) {
+    throw new Error('All maturity notifications failed. Check the Xano admin token and permissions.')
+  }
+})

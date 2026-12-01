@@ -1,150 +1,753 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Check, ChevronDown, CircleDollarSign, Menu, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { xanoRequest } from '@/lib/xano-auth'
-
-type FeedItem = { id: string; displayName: string; country: string; type: 'Deposit' | 'Withdrawal'; amount: number; currency: 'NGN' | 'GHS'; createdAt: number; sample: boolean }
-type RawActivity = Record<string, any>
-
-const sampleActivity: FeedItem[] = [
-  { id: 'sample-1', displayName: 'Amina O.', country: 'Nigeria', type: 'Deposit', amount: 250000, currency: 'NGN', createdAt: Date.now() - 3 * 60_000, sample: true },
-  { id: 'sample-2', displayName: 'Chinedu K.', country: 'Nigeria', type: 'Withdrawal', amount: 75000, currency: 'NGN', createdAt: Date.now() - 8 * 60_000, sample: true },
-  { id: 'sample-3', displayName: 'Zainab M.', country: 'Nigeria', type: 'Deposit', amount: 500000, currency: 'NGN', createdAt: Date.now() - 14 * 60_000, sample: true },
-  { id: 'sample-4', displayName: 'Kwame A.', country: 'Ghana', type: 'Withdrawal', amount: 1800, currency: 'GHS', createdAt: Date.now() - 20 * 60_000, sample: true },
-  { id: 'sample-5', displayName: 'Ama K.', country: 'Ghana', type: 'Deposit', amount: 4200, currency: 'GHS', createdAt: Date.now() - 27 * 60_000, sample: true },
-  { id: 'sample-6', displayName: 'Tunde B.', country: 'Nigeria', type: 'Withdrawal', amount: 120000, currency: 'NGN', createdAt: Date.now() - 35 * 60_000, sample: true },
-]
-
-function rowsFrom(payload: any): RawActivity[] {
-  if (Array.isArray(payload)) return payload
-  for (const candidate of [payload?.items, payload?.activities, payload?.feed, payload?.data?.items, payload?.data?.activities, payload?.data]) {
-    if (Array.isArray(candidate)) return candidate
-  }
-  return []
-}
-
-function parseActivity(row: RawActivity, index: number): FeedItem | null {
-  const kind = String(row.type ?? row.kind ?? row.event_type ?? row.transaction_type ?? '').toLowerCase()
-  if (!kind.includes('deposit') && !kind.includes('withdraw')) return null
-  // Only accept an alias intentionally exposed by the public feed; never use raw user fields.
-  const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name
-  const created = Number(row.created_at ?? row.createdAt ?? row.timestamp ?? row.date ?? Date.now())
-  const amount = Number(row.amount ?? row.value ?? row.total_amount ?? 0)
-  const currency = String(row.currency ?? row.currency_code ?? 'NGN').toUpperCase() === 'GHS' ? 'GHS' : 'NGN'
-  return {
-    id: String(row.id ?? row.event_id ?? `live-${index}-${created}`),
-    displayName: typeof alias === 'string' && alias.trim() ? alias.trim() : 'Anonymous member',
-    country: String(row.country ?? row.country_name ?? row.region ?? (currency === 'GHS' ? 'Ghana' : 'Nigeria')),
-    type: kind.includes('deposit') ? 'Deposit' : 'Withdrawal',
-    amount: Number.isFinite(amount) ? Math.abs(amount) : 0,
-    currency,
-    createdAt: Number.isFinite(created) ? (created < 1e12 ? created * 1000 : created) : Date.now(),
-    sample: false,
-  }
-}
-
-function money(value: number, currency: 'NGN' | 'GHS') {
-  return new Intl.NumberFormat(currency === 'GHS' ? 'en-GH' : 'en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value)
-}
-
-function LiveActivity() {
-  const [liveItems, setLiveItems] = useState<FeedItem[]>([])
-  const [feedAvailable, setFeedAvailable] = useState(false)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    let mounted = true
-    const load = async () => {
-      try {
-        const response = await xanoRequest<any>('/api:ledger-api/activity/feed', { method: 'GET' })
-        if (!mounted) return
-        setLiveItems(rowsFrom(response).map(parseActivity).filter((item): item is FeedItem => item !== null))
-        setFeedAvailable(true)
-      } catch {
-        if (!mounted) return
-        setFeedAvailable(false)
-        setLiveItems([])
-      } finally {
-        if (mounted) setLoading(false)
-      }
-    }
-    void load()
-    const timer = window.setInterval(load, 60_000)
-    return () => { mounted = false; window.clearInterval(timer) }
-  }, [])
-
-  // Sample examples remain visible alongside live activity. Keep the disclaimer below so
-  // examples cannot be mistaken for real customer transactions.
-  const activity = useMemo(() => [...liveItems, ...sampleActivity], [liveItems])
-  const totals = useMemo(() => activity.reduce((sum, item) => {
-    const bucket = item.currency === 'GHS' ? sum.ghs : sum.ngn
-    bucket[item.type] += item.amount
-    return sum
-  }, { ngn: { Deposit: 0, Withdrawal: 0 }, ghs: { Deposit: 0, Withdrawal: 0 } }), [activity])
-  const repeated = activity.length > 1 ? [...activity, ...activity] : activity
-
-  return <section aria-label="Deposit and withdrawal activity" className="border-y border-[#e1e9e3] bg-white py-8">
-    <div className="mx-auto max-w-7xl px-5 lg:px-8">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">Money movement</p><h2 className="mt-1 text-xl font-semibold text-[#0b4537]">Recent deposits & withdrawals</h2></div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{loading ? 'Loading activity…' : feedAvailable ? 'Live activity and examples' : 'Examples while live activity loads'}</span>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ActivityTotal label="Deposits" ngn={money(totals.ngn.Deposit, 'NGN')} ghs={money(totals.ghs.Deposit, 'GHS')} />
-        <ActivityTotal label="Withdrawals" ngn={money(totals.ngn.Withdrawal, 'NGN')} ghs={money(totals.ghs.Withdrawal, 'GHS')} />
-      </div>
-      <div className="activity-window mt-5 overflow-hidden rounded-2xl border border-[#e6ede7] bg-[#f7faf6] py-3" aria-label="Horizontally scrolling transaction activity">
-        <div className={`activity-track flex w-max gap-3 px-3 ${activity.length <= 1 ? 'activity-static' : ''}`}>
-          {repeated.map((item, index) => <article key={`${item.id}-${index}`} aria-hidden={index >= activity.length} className="flex min-w-[265px] items-center gap-3 rounded-xl border border-[#e6ede7] bg-white px-4 py-3 shadow-sm">
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${item.type === 'Deposit' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}`}>{item.type === 'Deposit' ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#173c30]">{item.displayName} · {item.country}</span><span className="text-xs text-[#708079]">{item.type} · {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></span>
-            <span className="whitespace-nowrap text-sm font-bold text-[#0b4537]">{money(item.amount, item.currency)}</span>
-          </article>)}
-        </div>
-      </div>
-      <p className="mt-2 text-xs text-[#77857e]">The strip combines illustrative examples with live activity where available. Examples are not actual customer transactions; live names are anonymized aliases from the public feed.</p>
-    </div>
-  </section>
-}
-
-function ActivityTotal({ label, ngn, ghs }: { label: string; ngn: string; ghs: string }) {
-  return <div className="rounded-xl border border-[#e6ede7] bg-[#f7faf6] px-4 py-3"><p className="text-xs font-medium text-[#718078]">{label}</p><div className="mt-1 flex flex-wrap gap-x-5 gap-y-1"><p className="text-lg font-bold tracking-tight text-[#0b4537]">{ngn}</p><p className="text-lg font-bold tracking-tight text-[#0b4537]">{ghs}</p></div></div>
-}
+import { useState } from 'react'
+import useSWR from 'swr'
+import {
+  ArrowRight,
+  BarChart3,
+  Calculator,
+  Check,
+  ChevronDown,
+  CircleDollarSign,
+  Clock3,
+  HelpCircle,
+  Landmark,
+  Layers,
+  LayoutGrid,
+  LockKeyhole,
+  LogIn,
+  Menu,
+  Route,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  UserPlus,
+  Wallet,
+  X,
+} from 'lucide-react'
+import { ActivityTicker } from '@/components/activity-ticker'
+import { PlanCalculator } from '@/components/investment-widgets'
+import { LandingPlanCard } from '@/components/landing-plan-card'
+import { DEFAULT_PLANS } from '@/lib/default-plans'
+import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
 
 const BRAND = 'Madallion fund'
-const plans = [
-  { name: 'Starter', eyebrow: 'Build your base', roi: '1.2%', days: '30 days', range: '₦50k – ₦499k', featured: false },
-  { name: 'Gold', eyebrow: 'For steady growth', roi: '1.8%', days: '60 days', range: '₦500k – ₦4.9m', featured: true },
-  { name: 'Diamond', eyebrow: 'Private wealth', roi: '2.4%', days: '90 days', range: '₦5m – ₦25m', featured: false },
+
+const money = (value: number) =>
+  new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(value) ? value : 0)
+
+const navItems = [
+  ['#plans', 'Plans'],
+  ['#how-it-works', 'How it works'],
+  ['#calculator', 'Calculator'],
+  ['#safety', 'Safety'],
+  ['#faq', 'FAQ'],
+] as const
+
+const trustItems = [
+  {
+    icon: ShieldCheck,
+    title: 'Ledger-backed records',
+    copy: 'Deposits, accruals, and payouts are recorded against your account.',
+  },
+  {
+    icon: BarChart3,
+    title: 'Terms shown upfront',
+    copy: 'See the daily rate, term, minimum, and principal treatment before you commit.',
+  },
+  {
+    icon: Clock3,
+    title: 'Maturity tracking',
+    copy: 'Follow progress, payout dates, and reinvestment status from your dashboard.',
+  },
+  {
+    icon: LockKeyhole,
+    title: 'Account protection',
+    copy: 'A saved payout destination and clear ledger activity keep withdrawals predictable.',
+  },
 ]
-const faqs = [
-  ['How does Madallion fund work?', 'Choose a plan, fund your wallet, and our investment team puts your capital to work across vetted opportunities. You can track your progress from your dashboard.'],
-  ['When can I withdraw my returns?', 'Returns are paid at maturity according to your chosen plan. Review the plan terms before investing.'],
-  ['Is my money secure?', 'We use secure access and transparent accounting to make activity traceable. Investments carry risk, which we explain clearly.'],
-  ['Who can invest?', 'Madallion fund is built for eligible residents with a valid bank account and completed identity verification.'],
+
+const steps = [
+  {
+    number: '01',
+    icon: UserPlus,
+    title: 'Create and fund',
+    copy: 'Set up your account, choose a plan, and add a payout destination.',
+    offset: 'sm:ml-16',
+  },
+  {
+    number: '02',
+    icon: Wallet,
+    title: 'Fund your wallet',
+    copy: 'Deposit NGN into your wallet. Every movement is recorded in your ledger.',
+    offset: 'sm:ml-8',
+  },
+  {
+    number: '03',
+    icon: Layers,
+    title: 'Choose a plan',
+    copy: 'Compare rate, term, minimum, and principal treatment. Confirm the terms.',
+    offset: 'sm:ml-20',
+  },
+  {
+    number: '04',
+    icon: TrendingUp,
+    title: 'Track to maturity',
+    copy: 'Follow progress and payout dates, then withdraw to your verified bank account.',
+    offset: 'sm:ml-12',
+  },
 ]
+
+const faqs: Array<[string, string]> = [
+  [
+    'How does Madallion fund work?',
+    'Choose an investment plan, fund your wallet, and track the plan from your dashboard. Each plan has its own daily rate, term, minimum, and maturity terms. Your ledger records the activity against your account.',
+  ],
+  [
+    'How are returns calculated?',
+    'The illustrative return is the plan daily rate multiplied by your principal and the plan term. For example, a 1.20% daily rate over 30 days is an illustrative 36% return over the term. Actual results follow the plan terms and are not guaranteed.',
+  ],
+  [
+    'When can I withdraw?',
+    'Withdrawal availability depends on the plan term and your account status. Review the plan terms before you invest, and use your dashboard to see maturity and payout dates.',
+  ],
+  [
+    'What happens at maturity?',
+    'At maturity, the plan is settled according to its terms. Principal treatment and payout cadence are shown before you confirm. You can choose auto-reinvest settings when you subscribe.',
+  ],
+  [
+    'Are returns guaranteed?',
+    'No. Projected returns are illustrative, not promises. Investments carry risk, and capital may be at risk. Read the risk disclosure and only invest what you can afford to lose.',
+  ],
+  [
+    'What do I need to start?',
+    'You need to be an eligible resident and have a valid bank account for payouts. The minimum for each plan is shown on its plan card.',
+  ],
+]
+
+function Eyebrow({ children, light = false }: { children: React.ReactNode; light?: boolean }) {
+  return (
+    <p className={`flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.28em] ${light ? 'text-[#C7A566]' : 'text-[#8B6A2E]'}`}>
+      <span className={`h-px w-8 ${light ? 'bg-[#C7A566]/55' : 'bg-[#8B6A2E]/35'}`} />
+      {children}
+    </p>
+  )
+}
+
+function TrustItem({ icon: Icon, title, copy }: { icon: typeof ShieldCheck; title: string; copy: string }) {
+  return (
+    <div className="group relative rounded-2xl border border-white/[.08] bg-white/[.035] p-4">
+      <div className="flex items-center justify-between">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C7A566]/25 bg-[#C7A566]/10 text-[#E7D3A1]">
+          <Icon size={17} aria-hidden="true" />
+        </span>
+        <span className="h-px w-8 bg-[#C7A566]/35" aria-hidden="true" />
+      </div>
+      <h3 className="mt-4 text-sm font-semibold text-[#EDF5F0]">{title}</h3>
+      <p className="mt-2 text-[11px] leading-5 text-[#91A39B]">{copy}</p>
+    </div>
+  )
+}
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [openFaq, setOpenFaq] = useState(0)
-  const [amount, setAmount] = useState('500000')
-  const projected = Math.round(Number(amount || 0) * 0.018 * 60)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
+
+  const plans = catalogue?.plans?.length ? catalogue.plans : DEFAULT_PLANS
+  const availablePlans = plans.filter((plan) => !planIsPaused(plan) && plan.sold_out !== true)
+  const displayPlans = (availablePlans.length ? availablePlans : plans).slice(0, 3)
+  const spotlight = displayPlans[0] ?? DEFAULT_PLANS[0]
+  const minimums = plans.map((plan) => Number(plan.min_amount ?? 0)).filter((value) => value > 0)
+  const startingMinimum = minimums.length ? Math.min(...minimums) : 10_000
+  const spotlightRate = planDailyRate(spotlight)
+  const spotlightDays = Math.max(0, Number(spotlight.duration_days ?? 0))
+  const spotlightMinimum = Math.max(0, Number(spotlight.min_amount ?? 0))
+  const spotlightEarnings =
+    spotlightMinimum > 0 && spotlightRate > 0
+      ? Math.round(spotlightMinimum * (spotlightRate / 100) * spotlightDays)
+      : null
+  const liveTerms = catalogue?.source === 'live'
   const closeMenu = () => setMenuOpen(false)
-  return <main className="min-h-screen overflow-hidden bg-[#fbfcfa] text-[#101d1a]">
-    <header className="sticky top-0 z-50 border-b border-[#dfe8e2]/80 bg-[#fbfcfa]/95 shadow-[0_4px_20px_rgba(16,45,33,.04)] backdrop-blur-xl"><div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 lg:px-8"><Link href="#top" onClick={closeMenu} className="flex items-center gap-2.5" aria-label="Madallion fund home"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b4537] text-[#b9f47f]"><Sparkles size={18} /></span><span className="text-[15px] font-bold tracking-[-.03em]">Madallion <span className="text-[#0b4537]">fund</span></span></Link><nav className="hidden items-center gap-7 text-sm font-semibold text-[#60716b] lg:flex" aria-label="Main navigation">{[['#plans','Plans'],['#how-it-works','How it works'],['#calculator','Calculator'],['#about','About'],['#faq','FAQ']].map(([href,label]) => <Link key={href} href={href}>{label}</Link>)}</nav><div className="hidden items-center gap-3 lg:flex"><Link href="/login" className="rounded-xl px-4 py-2.5 text-sm font-semibold text-[#0b4537]">Log in</Link><Link href="/register" className="rounded-xl bg-[#0b4537] px-4 py-2.5 text-sm font-semibold text-white">Create account</Link></div><button className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#dfe8e2] text-[#0b4537] lg:hidden" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button></div>{menuOpen && <><button className="fixed inset-0 top-[72px] z-40 bg-[#10251d]/25 backdrop-blur-[2px] lg:hidden" aria-label="Close navigation overlay" onClick={closeMenu} /><nav className="absolute left-0 right-0 top-full z-50 border-t border-[#e3ebe4] bg-[#fbfcfa] px-5 pb-6 pt-3 shadow-xl lg:hidden" aria-label="Mobile navigation"><div className="mx-auto max-w-7xl divide-y divide-[#e8eee8]">{[['#plans','Plans'],['#how-it-works','How it works'],['#calculator','Calculator'],['#about','About us'],['#faq','FAQ']].map(([href,label]) => <Link key={href} href={href} onClick={closeMenu} className="flex items-center justify-between py-3.5 text-sm font-semibold text-[#314c40]">{label}<ArrowRight size={15} /></Link>)}<div className="grid grid-cols-2 gap-3 pt-5"><Link href="/login" onClick={closeMenu} className="rounded-xl border border-[#cbdacf] px-4 py-3 text-center text-sm font-semibold text-[#0b4537]">Log in</Link><Link href="/register" onClick={closeMenu} className="rounded-xl bg-[#0b4537] px-4 py-3 text-center text-sm font-semibold text-white">Create account</Link></div></div></nav></>}</header>
-    <section id="top" className="relative border-b border-[#e1e9e3]"><div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_22%,rgba(185,244,127,.38),transparent_30%),linear-gradient(135deg,#f7faf5_0%,#eef6ef_100%)]" /><div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 py-16 sm:py-24 lg:grid-cols-[1.05fr_.95fr] lg:px-8 lg:py-28"><div><div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#cfe4d1] bg-white/75 px-3 py-1.5 text-xs font-semibold text-[#267258]">Thoughtful investing, made clear</div><h1 className="max-w-2xl text-5xl font-semibold leading-[1.04] tracking-[-.065em] text-[#10251d] sm:text-6xl lg:text-[4.5rem]">Make your money work with <span className="text-[#2e7c56]">purpose.</span></h1><p className="mt-6 max-w-xl text-base leading-7 text-[#60716b] sm:text-lg">Explore carefully structured investment plans, transparent terms, and a clear view of your money’s journey.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-[#0b4537] px-5 py-3.5 text-sm font-semibold text-white">Get started <ArrowRight size={16} /></Link><Link href="#plans" className="rounded-xl border border-[#cbdacf] bg-white/70 px-5 py-3.5 text-sm font-semibold text-[#0b4537]">Explore plans</Link></div><div className="mt-8 flex flex-wrap gap-5 text-xs font-medium text-[#60716b]"><span className="inline-flex items-center gap-1.5"><ShieldCheck size={15} /> Secure account access</span><span className="inline-flex items-center gap-1.5"><Check size={15} /> Clear investment terms</span></div></div><div className="relative mx-auto w-full max-w-[510px]"><div className="absolute -inset-4 rounded-[2rem] bg-[#b9f47f]/25 blur-2xl" /><div className="relative rounded-3xl border border-white/80 bg-white/80 p-5 shadow-[0_30px_90px_rgba(21,77,52,.13)] sm:p-7"><p className="text-xs font-bold uppercase tracking-[.17em] text-[#65a85c]">Growth preview</p><h2 className="mt-2 text-2xl font-semibold text-[#10251d]">Plan calculator</h2><p className="mt-2 text-sm text-[#708079]">Illustrative only; actual returns depend on plan terms and investment performance.</p><label htmlFor="investment-amount" className="mt-7 block text-sm text-[#5f7169]">Investment amount <strong className="float-right text-[#0b4537]">{money(Number(amount || 0), 'NGN')}</strong></label><input id="investment-amount" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^\d]/g, ''))} className="mt-3 w-full accent-[#0b4537]" type="range" min="50000" max="25000000" step="50000" /><div className="mt-1 flex justify-between text-xs text-[#819087]"><span>₦50,000</span><span>₦25,000,000</span></div><div className="mt-6 rounded-2xl bg-[#0b4537] p-5 text-white"><div className="flex items-center justify-between"><div><p className="text-xs text-white/65">Illustrative projected return</p><p className="mt-2 text-3xl font-semibold">{money(projected, 'NGN')}</p></div><CircleDollarSign className="text-[#b9f47f]" size={27} /></div><p className="mt-3 text-xs text-white/65">Based on sample Gold plan assumptions (1.8% × 60 days). Not guaranteed.</p></div><Link href="/plans" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#0b4537]">Compare available plans <ArrowRight size={15} /></Link></div></div></div></section>
-    <LiveActivity />
-    <section className="border-b border-[#e1e9e3] bg-white"><div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-5 py-8 sm:grid-cols-4 lg:px-8">{[['₦4.8B+','Assets managed'],['12,000+','Active investors'],['98.7%','Payout reliability'],['24/7','Account visibility']].map(([value,label]) => <Stat key={label} value={value} label={label} />)}</div></section>
-    <section id="how-it-works" className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28"><h2 className="text-4xl font-semibold tracking-tight text-[#10251d]">A clear path from start to finish.</h2><div className="mt-10 grid gap-4 md:grid-cols-3">{[['01','Create your account','Set up your profile and review your account details.'],['02','Choose a plan','Compare duration, minimums, and terms before you commit.'],['03','Track your activity','Follow deposits, withdrawals, and account activity from your dashboard.']].map(([number,title,copy]) => <article key={number} className="rounded-2xl border border-[#e1e9e3] bg-white p-6"><span className="text-sm font-bold text-[#30794e]">{number}</span><h3 className="mt-5 text-lg font-semibold text-[#173c30]">{title}</h3><p className="mt-2 text-sm leading-6 text-[#708079]">{copy}</p></article>)}</div></section>
-    <section id="plans" className="bg-[#0b4537] px-5 py-20 text-white lg:px-8"><div className="mx-auto max-w-7xl"><h2 className="text-4xl font-semibold">Plans built around your goals.</h2><div className="mt-10 grid gap-4 lg:grid-cols-3">{plans.map((plan) => <article key={plan.name} className={`rounded-2xl p-6 ${plan.featured ? 'bg-[#b9f47f] text-[#0b3328]' : 'border border-white/15 bg-white/5'}`}><p className="text-xs uppercase">{plan.eyebrow}</p><h3 className="mt-4 text-2xl font-semibold">{plan.name}</h3><p className="mt-6 text-4xl font-semibold">{plan.roi}<span className="text-base"> / day*</span></p><p className="mt-4 text-sm">{plan.days} · {plan.range}</p><Link href="/register" className="mt-7 inline-flex rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0b4537]">Get started <ArrowRight size={15} className="ml-2" /></Link></article>)}</div><p className="mt-5 text-xs text-white/60">*Illustrative rates only. Review current plan terms and investment risks before investing.</p></div></section>
-    <section id="calculator" className="mx-auto grid max-w-7xl gap-10 px-5 py-20 lg:grid-cols-2 lg:px-8"><div><h2 className="text-4xl font-semibold text-[#10251d]">Clarity before commitment.</h2><p className="mt-4 text-sm leading-7 text-[#687870]">Review live plan details and terms before making a decision.</p><Link href="/plans" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#0b4537]">Explore plan details <ArrowRight size={15} /></Link></div><div className="rounded-3xl border border-[#e1e9e3] bg-[#f4f8f3] p-7"><ShieldCheck className="text-[#30794e]" /><h3 className="mt-4 font-semibold text-[#173c30]">Transparent by default</h3><p className="mt-2 text-sm leading-6 text-[#708079]">Personal account activity stays tied to the authenticated member.</p></div></section>
-    <section id="about" className="border-y border-[#e1e9e3] bg-[#f1f7f0] px-5 py-20 lg:px-8"><div className="mx-auto max-w-7xl"><h2 className="text-4xl font-semibold text-[#10251d]">Trust through clarity.</h2><p className="mt-4 max-w-2xl leading-8 text-[#60716b]">Investment decisions should be made with clear information, careful planning, and transparent account activity. Investments carry risk; review terms carefully.</p></div></section>
-    <section id="faq" className="mx-auto max-w-3xl px-5 py-20"><h2 className="text-center text-4xl font-semibold text-[#10251d]">Good to know.</h2><div className="mt-8 divide-y divide-[#e1e9e3]">{faqs.map(([question, answer], index) => <div key={question} className="py-5"><button className="flex w-full items-center justify-between gap-4 text-left font-semibold text-[#173c30]" onClick={() => setOpenFaq(openFaq === index ? -1 : index)} aria-expanded={openFaq === index}>{question}<ChevronDown size={18} className={`transition-transform ${openFaq === index ? 'rotate-180' : ''}`} /></button>{openFaq === index && <p className="mt-3 text-sm leading-7 text-[#708079]">{answer}</p>}</div>)}</div></section>
-    <section className="mx-5 mb-10 rounded-3xl bg-[#b9f47f] px-6 py-14 text-center lg:mx-auto lg:max-w-7xl"><h2 className="text-4xl font-semibold text-[#0b3328]">Make your next move with clarity.</h2><Link href="/register" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#0b4537] px-5 py-3.5 text-sm font-semibold text-white">Create your account <ArrowRight size={16} /></Link></section>
-    <footer className="border-t border-[#e1e9e3] px-5 py-10 lg:px-8"><div className="mx-auto flex max-w-7xl justify-between gap-6"><Link href="#top" className="font-bold text-[#0b4537]">Madallion fund</Link><nav className="flex gap-5 text-xs text-[#60716b]"><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><Link href="/risk">Risk disclosure</Link><Link href="/faq">Help</Link></nav></div></footer>
-    <style jsx global>{`@keyframes activity-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } } .activity-track { animation: activity-slide 42s linear infinite; } .activity-static { animation: none; } .activity-window:hover .activity-track, .activity-window:focus-within .activity-track { animation-play-state: paused; } @media (prefers-reduced-motion: reduce) { .activity-track { animation: none; } html { scroll-behavior: auto !important; } } html { scroll-behavior: smooth; scroll-padding-top: 84px; }`}</style>
-  </main>
+
+  return (
+    <main className="film-grain cinematic-body min-h-screen overflow-x-clip bg-[#06130F] pb-24 text-[#EDF5F0] lg:pb-0">
+      <div className="border-b border-[#C7A566]/15 bg-[#040D0A] text-[#D9E2DE]">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-2 text-center text-[10px] font-semibold tracking-[.08em] sm:text-[11px] lg:px-8">
+          <ShieldCheck size={13} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
+          Ledger-backed records · Clear plan terms · Verified payouts
+          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion NGN</span>
+        </div>
+      </div>
+
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#06130F]/88 shadow-[0_18px_60px_rgba(0,0,0,.24)] backdrop-blur-xl">
+        <div className="mx-auto flex h-[74px] max-w-7xl items-center justify-between px-5 lg:px-8">
+          <Link href="#top" onClick={closeMenu} className="flex items-center gap-3" aria-label={`${BRAND} home`}>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C7A566]/30 bg-[#0B2B23] text-[#E7D3A1]">
+              <Sparkles size={18} aria-hidden="true" />
+            </span>
+            <span className="cinematic-display text-[19px] font-semibold tracking-[-.04em] text-[#F3F6F2]">
+              Madallion <span className="text-[#C7A566]">fund</span>
+            </span>
+          </Link>
+
+          <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[.16em] text-[#AABBB3] lg:flex" aria-label="Main navigation">
+            {navItems.map(([href, label]) => (
+              <Link key={href} href={href} className="transition hover:text-[#E7D3A1]">
+                {label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="hidden items-center gap-3 lg:flex">
+            <Link href="/login" className="inline-flex items-center gap-2 px-3 py-2.5 text-xs font-semibold text-[#D9E2DE] transition hover:text-[#E7D3A1]">
+              <LogIn size={15} aria-hidden="true" />
+              Log in
+            </Link>
+            <Link
+              href="/register"
+              className="soft-3d-gold inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#171208] transition hover:brightness-105"
+            >
+              <UserPlus size={15} aria-hidden="true" />
+              Create account
+            </Link>
+          </div>
+
+          <button
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#E7D3A1] lg:hidden"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
+
+        <ActivityTicker variant="header" />
+
+        {menuOpen && (
+          <>
+            <button
+              className="fixed inset-0 z-40 bg-[#020807]/70 backdrop-blur-[2px] lg:hidden"
+              aria-label="Close navigation overlay"
+              onClick={closeMenu}
+            />
+            <nav
+              className="absolute left-0 right-0 top-full z-50 border-t border-white/10 bg-[#071711] px-5 pb-6 pt-3 shadow-2xl lg:hidden"
+              aria-label="Mobile navigation"
+            >
+              <div className="mx-auto max-w-7xl divide-y divide-white/10">
+                {navItems.map(([href, label]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={closeMenu}
+                    className="flex items-center justify-between py-3.5 text-sm font-semibold text-[#D9E2DE]"
+                  >
+                    {label}
+                    <ArrowRight size={15} />
+                  </Link>
+                ))}
+                <div className="grid grid-cols-2 gap-3 pt-5">
+                  <Link
+                    href="/login"
+                    onClick={closeMenu}
+                    className="rounded-xl border border-white/15 px-4 py-3 text-center text-sm font-semibold text-[#E7D3A1]"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={closeMenu}
+                    className="soft-3d-gold rounded-xl px-4 py-3 text-center text-sm font-semibold text-[#171208]"
+                  >
+                    Create account
+                  </Link>
+                </div>
+              </div>
+            </nav>
+          </>
+        )}
+      </header>
+
+      <section id="top" className="relative isolate overflow-hidden">
+        <div className="absolute inset-0 bg-[#06130F]" />
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 82% 12%, rgba(199,165,102,.22), transparent 28%), radial-gradient(circle at 8% 78%, rgba(11,43,35,.9), transparent 34%), linear-gradient(135deg, #06130F 0%, #081421 55%, #06130F 100%)' }} />
+        <div className="absolute inset-0 opacity-[.06]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px)', backgroundSize: '78px 78px' }} />
+        <span className="pointer-events-none absolute right-4 top-16 hidden cinematic-display text-[16vw] leading-none text-white/[.025] lg:block" aria-hidden="true">MADALLION</span>
+
+        <div className="relative mx-auto grid max-w-7xl gap-12 px-5 pb-24 pt-16 sm:pt-20 lg:grid-cols-12 lg:px-8 lg:pb-32 lg:pt-24">
+          <div className="relative z-10 lg:col-span-7">
+            <Eyebrow light>Structured NGN investment plans</Eyebrow>
+            <h1 className="cinematic-display mt-7 max-w-3xl text-6xl font-semibold leading-[.9] tracking-[-.065em] text-[#F3F6F2] sm:text-7xl lg:text-[6.4rem]">
+              Put your naira <span className="text-[#C7A566]">to work</span> with terms you can read.
+            </h1>
+            <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
+              Compare daily rates, terms, minimums, and maturity dates before you commit. Track every deposit, accrual, and payout in a ledger-backed account.
+            </p>
+
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href="#plans"
+                className="soft-3d-gold inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-[#171208] transition hover:brightness-105"
+              >
+                See live plans <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-[#F3F6F2] transition hover:border-[#C7A566]/45 hover:bg-white/[.08]"
+              >
+                <UserPlus size={16} aria-hidden="true" />
+                Create free account
+              </Link>
+            </div>
+
+            <div className="mt-8 flex flex-wrap gap-x-5 gap-y-3 text-[10px] font-bold uppercase tracking-[.14em] text-[#91A39B]">
+              <span className="inline-flex items-center gap-1.5">
+                <Check size={14} className="text-[#C7A566]" aria-hidden="true" /> Terms before commitment
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check size={14} className="text-[#C7A566]" aria-hidden="true" /> Ledger-tracked activity
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check size={14} className="text-[#C7A566]" aria-hidden="true" /> Maturity visibility
+              </span>
+            </div>
+            <p className="mt-5 text-xs text-[#72857C]">
+              Plans start from {money(startingMinimum)}. Investments carry risk; returns are not guaranteed.
+            </p>
+          </div>
+
+          <div className="relative z-20 mx-auto w-full max-w-[540px] lg:col-span-5 lg:-ml-8 lg:mt-16">
+            <div className="absolute -inset-6 rounded-[3rem] bg-[#C7A566]/10 blur-3xl" aria-hidden="true" />
+            <div className="soft-3d-dark relative overflow-hidden rounded-[2.2rem] border border-[#C7A566]/25 p-5 sm:p-7">
+              <div className="absolute -right-16 -top-20 size-52 rounded-full bg-[#C7A566]/10 blur-3xl" aria-hidden="true" />
+              <div className="relative flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#C7A566]/25 bg-[#C7A566]/10 px-3 py-1 text-[9px] font-bold uppercase tracking-[.18em] text-[#E7D3A1]">
+                  <span className="size-1.5 rounded-full bg-[#C7A566]" aria-hidden="true" />
+                  Plan spotlight
+                </span>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-semibold ${liveTerms ? 'bg-[#B9F47F]/10 text-[#D9FFB2]' : 'bg-white/5 text-[#91A39B]'}`}>
+                  <span className={`size-1.5 rounded-full ${liveTerms ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
+                  {liveTerms ? 'Live terms' : 'Sample terms'}
+                </span>
+              </div>
+
+              <div className="relative mt-8 flex items-end justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#C7A566]">{spotlight.name}</p>
+                  <p className="cinematic-display mt-2 text-6xl font-semibold leading-none tracking-[-.06em] text-[#F3F6F2]">
+                    {spotlightRate.toFixed(2)}
+                    <span className="text-3xl text-[#C7A566]">%</span>
+                  </p>
+                  <p className="mt-2 text-[11px] text-[#91A39B]">illustrative daily rate · {spotlightDays} days</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/[.035] px-3 py-3 text-right">
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#72857C]">Minimum</p>
+                  <p className="mt-1 text-sm font-semibold text-[#E7D3A1]">{spotlightMinimum ? money(spotlightMinimum) : '—'}</p>
+                </div>
+              </div>
+
+              <div className="relative mt-6 grid grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-white/10 bg-white/[.025] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#72857C]">Term</p>
+                  <p className="mt-1 text-sm font-semibold text-[#EDF5F0]">{spotlightDays} days</p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/[.025] p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#72857C]">Principal</p>
+                  <p className="mt-1 text-sm font-semibold text-[#EDF5F0]">
+                    {spotlight.principal_returned == null ? 'Per plan terms' : spotlight.principal_returned ? 'Returned' : 'Not returned'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-4 overflow-hidden rounded-2xl border border-[#C7A566]/20 bg-[#C7A566]/10 p-4">
+                <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#C7A566]">At the minimum</p>
+                <p className="mt-2 text-sm leading-6 text-[#D9E2DE]">
+                  {spotlightMinimum && spotlightEarnings != null ? (
+                    <>
+                      {money(spotlightMinimum)} principal →{' '}
+                      <span className="font-semibold text-[#E7D3A1]">{money(spotlightEarnings)}</span> illustrative income over {spotlightDays} days
+                    </>
+                  ) : (
+                    'Choose a plan to see illustrative numbers.'
+                  )}
+                </p>
+              </div>
+
+              <Link
+                href="#plans"
+                className="soft-3d-gold relative mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#171208] transition hover:brightness-105"
+              >
+                See this plan <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              <p className="relative mt-3 text-[10px] leading-5 text-[#72857C]">
+                Illustrative only. Returns are not guaranteed. Review plan terms and the risk disclosure before investing.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative mx-auto max-w-7xl px-5 pb-12 lg:px-8">
+          <div className="-mt-6 grid gap-3 rounded-[2rem] border border-white/10 bg-[#081421]/88 p-3 backdrop-blur sm:grid-cols-2 lg:grid-cols-4">
+            {trustItems.map((item) => (
+              <TrustItem key={item.title} {...item} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="plans" className="relative overflow-hidden bg-[#081421] px-5 py-24 text-[#F3F6F2] lg:px-8">
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 88% 8%, rgba(199,165,102,.16), transparent 30%), radial-gradient(circle at 4% 92%, rgba(11,43,35,.7), transparent 36%)' }} />
+        <span className="pointer-events-none absolute -right-6 top-6 hidden cinematic-display text-[18vw] leading-none text-white/[.025] lg:block" aria-hidden="true">PLANS</span>
+        <div className="relative mx-auto max-w-7xl">
+          <div className="grid gap-8 lg:grid-cols-[.75fr_1.25fr] lg:items-end">
+            <div>
+              <Eyebrow light>01 / Plans</Eyebrow>
+              <h2 className="cinematic-display mt-5 max-w-2xl text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+                Choose a term you can plan around.
+              </h2>
+            </div>
+            <div className="lg:pb-2">
+              <p className="max-w-xl text-sm leading-7 text-[#9EB0A8]">
+                Compare the rate, term, minimum, and principal treatment before you commit. Availability follows the live plan catalogue.
+              </p>
+              <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+                <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[.14em] ${liveTerms ? 'border-[#B9F47F]/25 bg-[#B9F47F]/10 text-[#D9FFB2]' : 'border-white/10 bg-white/5 text-[#91A39B]'}`}>
+                  <span className={`size-1.5 rounded-full ${liveTerms ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
+                  {liveTerms ? 'Live plan catalogue' : 'Sample terms until live catalogue loads'}
+                </span>
+                <Link href="/plans" className="inline-flex items-center gap-2 text-xs font-semibold text-[#C7A566] transition hover:text-[#E7D3A1]">
+                  Full plan table <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-12 grid items-start gap-5 lg:grid-cols-3">
+            {displayPlans.map((plan, index) => (
+              <div key={plan.id ?? index} className={index === 1 ? 'lg:mt-10' : index === 2 ? 'lg:mt-4' : ''}>
+                <LandingPlanCard plan={plan} featured={plan.featured === true} />
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-10 flex flex-col gap-4 border-t border-white/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-4xl text-[11px] leading-5 text-[#72857C]">
+              Rates and availability follow the current plan catalogue. Illustrative figures are not guarantees. Investments carry risk, and capital may be at risk. Read the{' '}
+              <Link href="/risk" className="font-semibold text-[#C7A566] underline underline-offset-2">
+                risk disclosure
+              </Link>{' '}
+              before investing.
+            </p>
+            <span className="cinematic-display shrink-0 text-3xl text-[#C7A566]/60" aria-hidden="true">01</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="how-it-works" className="relative overflow-hidden bg-[#06130F] px-5 py-24 text-[#F3F6F2] lg:px-8">
+        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[.78fr_1.22fr]">
+          <div className="lg:sticky lg:top-32 lg:self-start">
+            <Eyebrow light>02 / Process</Eyebrow>
+            <h2 className="cinematic-display mt-5 max-w-xl text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+              A clear path from account to payout.
+            </h2>
+            <p className="mt-5 max-w-md text-sm leading-7 text-[#9EB0A8]">
+              No mystery steps. You see the plan terms before you commit, and your account records what happens next.
+            </p>
+            <Link href="/register" className="mt-7 inline-flex items-center gap-2 border-b border-white/15 pb-1 text-sm font-semibold text-[#F3F6F2] transition hover:border-[#C7A566] hover:text-[#C7A566]">
+              Open an account <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+            <div className="mt-10 hidden items-center gap-4 text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566] lg:flex">
+              <Route size={14} aria-hidden="true" />
+              Four movements, one ledger
+            </div>
+          </div>
+
+          <div className="relative">
+            <div className="absolute bottom-4 left-5 top-4 hidden w-px bg-[#C7A566]/40 sm:block" aria-hidden="true" />
+            <div className="space-y-4">
+              {steps.map((step, index) => (
+                <article
+                  key={step.number}
+                  className={`soft-3d-dark relative rounded-[1.6rem] border border-white/10 p-5 sm:ml-12 ${step.offset} ${index % 2 === 1 ? 'sm:bg-white/[.04]' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <span className="cinematic-display text-4xl leading-none text-[#C7A566]">{step.number}</span>
+                      <h3 className="mt-4 text-lg font-semibold tracking-[-.02em] text-[#F3F6F2]">{step.title}</h3>
+                      <p className="mt-2 max-w-sm text-sm leading-6 text-[#9EB0A8]">{step.copy}</p>
+                    </div>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C7A566]/35 bg-[#C7A566]/10 text-[#E7D3A1]">
+                      <step.icon size={17} aria-hidden="true" />
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="calculator" className="relative overflow-hidden bg-[#06130F] px-5 py-24 text-[#F3F6F2] lg:px-8">
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 15% 15%, rgba(199,165,102,.12), transparent 28%), linear-gradient(180deg, #06130F, #081421)' }} />
+        <div className="relative mx-auto max-w-7xl">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <Eyebrow light>03 / Calculator</Eyebrow>
+              <h2 className="cinematic-display mt-5 text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+                See the numbers before you commit.
+              </h2>
+              <p className="mt-5 max-w-xl text-sm leading-7 text-[#9EB0A8]">
+                Adjust the amount and compare plan terms. The calculator uses the current catalogue and labels every figure as illustrative.
+              </p>
+            </div>
+            <Calculator size={28} className="hidden text-[#C7A566]/60 lg:block" aria-hidden="true" />
+          </div>
+          <div className="relative mt-10">
+            <div className="absolute -inset-3 rounded-[2.5rem] border border-[#C7A566]/20" aria-hidden="true" />
+            <div className="relative">
+              <PlanCalculator
+                plans={plans}
+                sourceNote={liveTerms ? 'Live plan catalogue.' : 'Sample plan terms until the live catalogue loads.'}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="safety" className="bg-[#06130F] px-5 py-24 text-[#F3F6F2] lg:px-8">
+        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-5 lg:sticky lg:top-32">
+            <Eyebrow light>04 / Safety</Eyebrow>
+            <h2 className="cinematic-display mt-5 max-w-lg text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+              Trust comes from what you can verify.
+            </h2>
+            <p className="mt-5 max-w-md text-sm leading-7 text-[#9EB0A8]">
+              We keep the important details visible: plan terms, principal treatment, maturity dates, and account activity. Only real, masked ledger activity appears in the public feed.
+            </p>
+            <div className="mt-7 space-y-3 text-sm text-[#C8D8CF]">
+              {[
+                'Plan terms shown before you confirm',
+                'Ledger entries for deposits, accruals, and payouts',
+                'Maturity and auto-reinvest status in your dashboard',
+                'A saved bank destination for withdrawals',
+              ].map((item) => (
+                <p key={item} className="flex items-start gap-2.5">
+                  <Check size={16} className="mt-0.5 shrink-0 text-[#8B6A2E]" aria-hidden="true" />
+                  {item}
+                </p>
+              ))}
+            </div>
+            <Link href="/risk" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-[#F3F6F2] transition hover:text-[#C7A566]">
+              Read the risk disclosure <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
+            {[
+              { icon: Landmark, title: 'Payout destination', copy: 'Add and verify the bank account where withdrawals should land.' },
+              { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
+              { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
+              { icon: ShieldCheck, title: 'Payout controls', copy: 'Manage the bank account where withdrawals land.' },
+            ].map(({ icon: Icon, title, copy }, index) => (
+              <article
+                key={title}
+                className={`soft-3d-dark rounded-[1.6rem] border border-white/10 p-5 ${index % 2 === 1 ? 'sm:translate-y-8' : ''}`}
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C7A566]/30 bg-[#C7A566]/10 text-[#E7D3A1]">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <h3 className="mt-5 text-sm font-semibold text-[#F3F6F2]">{title}</h3>
+                <p className="mt-2 text-xs leading-5 text-[#9EB0A8]">{copy}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="relative overflow-hidden bg-[#C7A566] px-5 py-20 text-[#171208] lg:px-8">
+        <div className="absolute inset-0 opacity-30" style={{ background: 'radial-gradient(circle at 88% 12%, rgba(255,255,255,.6), transparent 28%)' }} />
+        <div className="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[.8fr_1.2fr] lg:items-center">
+          <div>
+            <p className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-[.28em] text-[#4A3818]">
+              <LayoutGrid size={14} aria-hidden="true" />
+              Member tools
+            </p>
+            <h2 className="cinematic-display mt-5 max-w-xl text-4xl font-semibold leading-[.96] tracking-[-.05em] sm:text-5xl">
+              Keep your plan moving after you invest.
+            </h2>
+            <p className="mt-4 max-w-md text-sm leading-7 text-[#4A3818]/85">
+              Stay on top of maturity, choose what happens next, and share the platform when you are ready.
+            </p>
+            <Link href="/dashboard/investments" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#171208] underline underline-offset-4">
+              Open dashboard <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                icon: TrendingUp,
+                title: 'Auto-reinvest earnings',
+                copy: 'Choose whether principal and earnings renew at maturity, or return to your wallet.',
+                href: '/dashboard/investments',
+              },
+              {
+                icon: Clock3,
+                title: 'Maturity tracking',
+                copy: 'See progress, payout dates, and reinvestment status without guessing.',
+                href: '/dashboard/investments',
+              },
+              {
+                icon: CircleDollarSign,
+                title: 'Referral program',
+                copy: 'Earn ₦1,000 when someone you invite funds their wallet and invests.',
+                href: '/affiliate',
+              },
+            ].map(({ icon: Icon, title, copy, href }) => (
+              <Link
+                key={title}
+                href={href}
+                className="soft-3d-dark group rounded-[1.5rem] border border-white/10 p-5 text-[#EDF5F0] transition hover:-translate-y-1"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C7A566]/25 bg-[#C7A566]/10 text-[#E7D3A1]">
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <h3 className="mt-5 flex items-center justify-between gap-2 text-sm font-semibold">
+                  {title}
+                  <ArrowRight size={14} className="text-[#C7A566] transition group-hover:translate-x-0.5" aria-hidden="true" />
+                </h3>
+                <p className="mt-2 text-[11px] leading-5 text-[#91A39B]">{copy}</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="border-y border-white/10 bg-[#06130F] px-5 py-14 lg:px-8">
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <Eyebrow light>Live ledger</Eyebrow>
+              <h2 className="cinematic-display mt-4 text-3xl font-semibold text-[#F3F6F2] sm:text-4xl">Movement, in real time.</h2>
+            </div>
+            <Link href="/proof" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C7A566] underline underline-offset-2">
+              See payment proof <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="rounded-[2rem] border border-[#C7A566]/20 bg-white/[.02] p-2">
+            <ActivityTicker variant="landing" />
+          </div>
+        </div>
+      </div>
+
+      <section id="faq" className="relative overflow-hidden bg-[#081421] px-5 py-24 text-[#F3F6F2] lg:px-8">
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 0%, rgba(199,165,102,.1), transparent 36%)' }} />
+        <div className="relative mx-auto max-w-4xl">
+          <div className="text-center">
+            <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.28em] text-[#C7A566]">
+              <HelpCircle size={14} aria-hidden="true" />
+              Investor questions
+            </p>
+            <h2 className="cinematic-display mt-5 text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+              The details that matter.
+            </h2>
+          </div>
+          <div className="mt-10 divide-y divide-white/10 border-y border-white/10">
+            {faqs.map(([question, answer], index) => (
+              <div key={question} className="py-5">
+                <button
+                  className="flex w-full items-center justify-between gap-4 text-left text-sm font-semibold text-[#EDF5F0] sm:text-base"
+                  onClick={() => setOpenFaq(openFaq === index ? -1 : index)}
+                  aria-expanded={openFaq === index}
+                >
+                  {question}
+                  <ChevronDown size={18} className={`shrink-0 text-[#C7A566] transition-transform ${openFaq === index ? 'rotate-180' : ''}`} />
+                </button>
+                {openFaq === index && <p className="mt-3 max-w-3xl text-sm leading-7 text-[#9EB0A8]">{answer}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-[#06130F] px-5 pb-20 lg:px-8">
+        <div className="relative mx-auto max-w-7xl overflow-hidden rounded-[2.5rem] border border-[#C7A566]/25 bg-[#0B2B23] px-6 py-14 text-[#F3F6F2] sm:px-12">
+          <div className="absolute -left-16 -top-16 size-56 rounded-full bg-[#C7A566]/20 blur-3xl" aria-hidden="true" />
+          <div className="absolute -bottom-24 -right-10 size-64 rounded-full bg-[#081421] blur-3xl" aria-hidden="true" />
+          <div className="absolute right-8 top-8 hidden rotate-6 rounded-2xl border border-[#C7A566]/20 p-4 lg:block" aria-hidden="true">
+            <Sparkles size={28} className="text-[#C7A566]/60" />
+          </div>
+          <div className="relative grid gap-8 lg:grid-cols-[1.2fr_.8fr] lg:items-end">
+            <div>
+              <Eyebrow light>Start with clarity</Eyebrow>
+              <h2 className="cinematic-display mt-5 max-w-2xl text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
+                Your next plan should make sense on paper.
+              </h2>
+              <p className="mt-5 max-w-xl text-sm leading-7 text-[#9EB0A8]">
+                Compare live plan terms, see illustrative outcomes, and track every movement from one account.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Link href="/register" className="soft-3d-gold inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-[#171208] transition hover:brightness-105">
+                Create free account <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link href="#plans" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-semibold text-[#F3F6F2] transition hover:border-[#C7A566]/45 hover:bg-white/[.08]">
+                <BarChart3 size={16} aria-hidden="true" />
+                Compare plans
+              </Link>
+              <p className="text-center text-[10px] leading-5 text-[#72857C]">
+                Investments carry risk. Returns are illustrative and not guaranteed.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-white/10 bg-[#040D0A] px-5 py-12 text-[#91A39B] lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-7 sm:flex-row sm:items-end">
+          <div>
+            <Link href="#top" className="cinematic-display text-lg font-semibold text-[#F3F6F2]">
+              {BRAND}
+            </Link>
+            <p className="mt-2 max-w-sm text-xs leading-5 text-[#72857C]">
+              Structured NGN investment plans with transparent terms and ledger-backed account activity.
+            </p>
+          </div>
+          <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] font-semibold uppercase tracking-[.12em]" aria-label="Footer navigation">
+            <Link href="/affiliate#leaderboard" className="transition hover:text-[#C7A566]">Referrals</Link>
+            <Link href="/terms" className="transition hover:text-[#C7A566]">Terms</Link>
+            <Link href="/privacy" className="transition hover:text-[#C7A566]">Privacy</Link>
+            <Link href="/risk" className="transition hover:text-[#C7A566]">Risk disclosure</Link>
+            <Link href="/faq" className="transition hover:text-[#C7A566]">Help</Link>
+          </nav>
+        </div>
+      </footer>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#06130F]/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-lg gap-2">
+          <Link
+            href="#plans"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-[#E7D3A1]"
+          >
+            <Layers size={16} aria-hidden="true" />
+            View plans
+          </Link>
+          <Link
+            href="/register"
+            className="soft-3d-gold flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-[#171208]"
+          >
+            <UserPlus size={16} aria-hidden="true" />
+            Create account
+          </Link>
+        </div>
+      </div>
+    </main>
+  )
 }
-function Stat({ value, label }: { value: string; label: string }) { return <div><p className="text-2xl font-semibold text-[#0b4537] sm:text-3xl">{value}</p><p className="mt-1 text-xs text-[#708079] sm:text-sm">{label}</p></div> }
