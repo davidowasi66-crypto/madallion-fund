@@ -176,7 +176,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center">
-          <form onSubmit={continueToDeposit} className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
+          <form onSubmit={continueToDeposit} className="flex max-h-[90vh] w-full max-w-md flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Fund this plan</p>
