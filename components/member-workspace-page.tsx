@@ -30,6 +30,7 @@ import { MemberTabBar } from '@/components/member-tab-bar'
 import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
+import { WithdrawalRequestCard } from '@/components/withdrawal-request-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
@@ -586,6 +587,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
               {mode === 'withdraw' && (
                 <>
+                  <WithdrawalRequestCard walletBalance={walletBalance} />
                   <PayoutDestinationCard onReady={handlePayoutReady} />
                   <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
                     <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
