@@ -6,9 +6,9 @@ import { CalendarClock, Package, Pause, Pencil, Percent, Play, Plus, RefreshCw, 
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
 import { ReportTable } from '@/components/admin-report-table'
 import { getAdminPlanPerformance, reportRows, type ReportPayload } from '@/lib/admin-reports-api'
-import { createAdminPlan, deleteAdminPlan, getAdminPlans, pauseAdminPlan, resumeAdminPlan, updateAdminPlan, type AdminPlan } from '@/lib/admin-plans-api'
+import { createAdminPlan, deleteAdminPlan, getAdminPlans, pauseAdminPlan, resumeAdminPlan, syncAdminPlans, updateAdminPlan, type AdminPlan } from '@/lib/admin-plans-api'
 
-const emptyPlan: Partial<AdminPlan> = { name: '', daily_rate_bps: 120, duration_days: 30, principal_returned: true, description: '', min_amount: 10_000, max_amount: 500_000 }
+const emptyPlan: Partial<AdminPlan> = { name: '', daily_rate_bps: 120, duration_days: 30, principal_returned: true, description: '', min_amount: 10_000, max_amount: 500_000, referral_reward: 0, featured: false }
 const money = (cents: number) => `${Math.round((cents || 0) / 100).toLocaleString('en-NG')} USDT`
 const rate = (bps: number) => `${((bps || 0) / 100).toFixed(2)}%`
 const pausedOf = (plan: AdminPlan) => plan.is_paused === true || String(plan.status ?? '').toLowerCase() === 'paused'
@@ -21,6 +21,7 @@ export default function PlansAdminPage() {
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [togglingId, setTogglingId] = useState<number | null>(null)
+  const [syncing, setSyncing] = useState(false)
   const [message, setMessage] = useState('')
   const [failure, setFailure] = useState('')
   const totals = useMemo(() => ({
@@ -40,6 +41,7 @@ export default function PlansAdminPage() {
     }
     setSaving(true); setMessage(''); setFailure('')
     try {
+      const referralReward = Math.max(0, Number(draft.referral_reward ?? 0))
       const metadata = {
         ...(draft.metadata ?? {}),
         ...(draft.min_amount === undefined && draft.max_amount === undefined
@@ -50,6 +52,8 @@ export default function PlansAdminPage() {
               min_deposit_cents: Math.round(minimum * 100),
               max_deposit_cents: Math.round(maximum * 100),
             }),
+        referral_reward: referralReward,
+        featured: Boolean(draft.featured),
       }
       const payload = {
         name: draft.name,
@@ -57,6 +61,8 @@ export default function PlansAdminPage() {
         duration_days: Number(draft.duration_days),
         principal_returned: Boolean(draft.principal_returned),
         description: draft.description || '',
+        referral_reward: referralReward,
+        featured: Boolean(draft.featured),
         ...(Object.keys(metadata).length ? { metadata } : {}),
       }
       if (draft.id) await updateAdminPlan(draft.id, payload)
@@ -96,8 +102,19 @@ export default function PlansAdminPage() {
     } finally { setRemoving(false) }
   }
 
+  const sync = async () => {
+    setSyncing(true); setMessage(''); setFailure('')
+    try {
+      await syncAdminPlans()
+      await mutate()
+      setMessage('Plan catalogue synchronized with the server templates.')
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : 'Unable to sync plans.')
+    } finally { setSyncing(false) }
+  }
+
   return <AdminShell eyebrow="Product controls" title="Investment Plans & Yield Tiers">
-    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="max-w-2xl text-sm leading-6 text-slate-400">Create, edit, pause, or remove yield tiers. Pause blocks new subscriptions only — existing member contracts keep their locked rate until maturity.</p></div><button onClick={() => setDraft(emptyPlan)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950"><Plus size={16} /> Create New Plan</button></div>
+    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="max-w-2xl text-sm leading-6 text-slate-400">Create, edit, pause, or remove yield tiers. Pause blocks new subscriptions only — existing member contracts keep their locked rate until maturity.</p></div><div className="flex flex-wrap gap-3"><button disabled={syncing} onClick={sync} className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-emerald-400/50 disabled:opacity-60">{syncing ? <RefreshCw className="animate-spin" size={16} /> : <RefreshCw size={16} />}{syncing ? 'Syncing…' : 'Sync plans'}</button><button onClick={() => setDraft(emptyPlan)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950"><Plus size={16} /> Create New Plan</button></div></div>
     <div className="mt-6 grid gap-4 md:grid-cols-3"><Metric label="Total active plans" value={String(plans.length)} detail="Live yield tiers" tone="good" icon={Package} /><Metric label="Total AUM across plans" value={money(totals.aum)} detail="Locked principal" icon={Percent} /><Metric label="Active subscriptions" value={String(totals.investors)} detail="Currently earning" icon={CalendarClock} /></div>
     {message && <div role="status" className="mt-5 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">{message}</div>}
     {failure && <div role="alert" className="mt-5 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{failure}</div>}
@@ -113,7 +130,7 @@ export default function PlansAdminPage() {
         <ReportTable rows={performanceRows} empty="No plan performance rows returned." maxColumns={7} />
       </SectionCard>
     </div>
-    {draft && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-4 backdrop-blur-sm sm:items-center"><form onSubmit={submit} className="w-full max-w-lg rounded-2xl border border-slate-700 bg-[#101a29] p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-[10px] uppercase tracking-[.18em] text-emerald-300">{draft.id ? 'Edit plan' : 'New plan'}</p><h2 className="mt-2 text-xl font-semibold text-white">Investment Plan</h2></div><button type="button" onClick={() => setDraft(null)} aria-label="Close modal" className="rounded-lg p-2 text-slate-400 hover:bg-slate-800"><X size={18} /></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2"><label className="sm:col-span-2"><span className="text-xs text-slate-400">Plan name</span><input required value={draft.name ?? ''} onChange={e => setDraft({ ...draft, name: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Daily rate (basis points)</span><input required min="1" type="number" value={draft.daily_rate_bps ?? ''} onChange={e => setDraft({ ...draft, daily_rate_bps: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /><span className="mt-1 block text-xs text-emerald-300">{rate(Number(draft.daily_rate_bps) || 0)} per day</span></label><label><span className="text-xs text-slate-400">Duration in days</span><input required min="1" type="number" value={draft.duration_days ?? ''} onChange={e => setDraft({ ...draft, duration_days: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Minimum investment (USDT)</span><input min="0" type="number" value={draft.min_amount ?? ''} onChange={e => setDraft({ ...draft, min_amount: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Maximum cap (USDT)</span><input min="0" type="number" value={draft.max_amount ?? ''} onChange={e => setDraft({ ...draft, max_amount: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /><span className="mt-1 block text-xs text-slate-500">0 = no cap</span></label><label className="sm:col-span-2 flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3"><input type="checkbox" checked={draft.principal_returned !== false} onChange={e => setDraft({ ...draft, principal_returned: e.target.checked })} className="h-4 w-4 accent-emerald-400" /><span className="text-sm text-slate-200">Principal returned at maturity</span></label></div>{draft.id && <p className="mt-4 text-xs leading-5 text-amber-200/80">Existing active user contracts retain their original locked rate; new rates apply to subsequent subscriptions.</p>}<div className="mt-6 flex justify-end gap-3"><button type="button" onClick={() => setDraft(null)} className="rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300">Cancel</button><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950">{saving && <RefreshCw className="animate-spin" size={15} />}{saving ? 'Saving…' : draft.id ? 'Save changes' : 'Create plan'}</button></div></form></div>}
+    {draft && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-4 backdrop-blur-sm sm:items-center"><form onSubmit={submit} className="w-full max-w-lg rounded-2xl border border-slate-700 bg-[#101a29] p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-[10px] uppercase tracking-[.18em] text-emerald-300">{draft.id ? 'Edit plan' : 'New plan'}</p><h2 className="mt-2 text-xl font-semibold text-white">Investment Plan</h2></div><button type="button" onClick={() => setDraft(null)} aria-label="Close modal" className="rounded-lg p-2 text-slate-400 hover:bg-slate-800"><X size={18} /></button></div><div className="mt-6 grid gap-4 sm:grid-cols-2"><label className="sm:col-span-2"><span className="text-xs text-slate-400">Plan name</span><input required value={draft.name ?? ''} onChange={e => setDraft({ ...draft, name: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Daily rate (basis points)</span><input required min="1" type="number" value={draft.daily_rate_bps ?? ''} onChange={e => setDraft({ ...draft, daily_rate_bps: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /><span className="mt-1 block text-xs text-emerald-300">{rate(Number(draft.daily_rate_bps) || 0)} per day</span></label><label><span className="text-xs text-slate-400">Duration in days</span><input required min="1" type="number" value={draft.duration_days ?? ''} onChange={e => setDraft({ ...draft, duration_days: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Minimum investment (USDT)</span><input min="0" type="number" value={draft.min_amount ?? ''} onChange={e => setDraft({ ...draft, min_amount: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /></label><label><span className="text-xs text-slate-400">Maximum cap (USDT)</span><input min="0" type="number" value={draft.max_amount ?? ''} onChange={e => setDraft({ ...draft, max_amount: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /><span className="mt-1 block text-xs text-slate-500">0 = no cap</span></label><label className="sm:col-span-2 flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3"><input type="checkbox" checked={draft.principal_returned !== false} onChange={e => setDraft({ ...draft, principal_returned: e.target.checked })} className="h-4 w-4 accent-emerald-400" /><span className="text-sm text-slate-200">Principal returned at maturity</span></label><label className="sm:col-span-2"><span className="text-xs text-slate-400">Referral reward (USDT)</span><input min="0" type="number" value={draft.referral_reward ?? 0} onChange={e => setDraft({ ...draft, referral_reward: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white" /><span className="mt-1 block text-xs text-slate-500">Paid once to the referrer when an invitee funds this plan. Use 0 for none.</span></label><label className="sm:col-span-2 flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3"><input type="checkbox" checked={draft.featured === true} onChange={e => setDraft({ ...draft, featured: e.target.checked })} className="h-4 w-4 accent-emerald-400" /><span className="text-sm text-slate-200">Featured tier — highlighted on the plans page</span></label></div>{draft.id && <p className="mt-4 text-xs leading-5 text-amber-200/80">Existing active user contracts retain their original locked rate; new rates apply to subsequent subscriptions.</p>}<div className="mt-6 flex justify-end gap-3"><button type="button" onClick={() => setDraft(null)} className="rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300">Cancel</button><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950">{saving && <RefreshCw className="animate-spin" size={15} />}{saving ? 'Saving…' : draft.id ? 'Save changes' : 'Create plan'}</button></div></form></div>}
     {confirmDelete && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-4 backdrop-blur-sm sm:items-center"><div role="alertdialog" aria-label="Confirm plan removal" className="w-full max-w-md rounded-2xl border border-red-400/30 bg-[#101a29] p-6 shadow-2xl"><div className="flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-400/10 text-red-300"><Trash2 size={18} /></span><div><h2 className="text-lg font-semibold text-white">Remove “{confirmDelete.name}”?</h2><p className="mt-2 text-sm leading-6 text-slate-400">This calls DELETE /fn_admin_plan/{'{id}'}. The catalogue stops offering the plan. Existing investments keep their locked terms until maturity.</p></div></div><div className="mt-6 flex justify-end gap-3"><button onClick={() => setConfirmDelete(null)} className="rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-300">Cancel</button><button onClick={remove} disabled={removing} className="inline-flex items-center gap-2 rounded-lg bg-red-400 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-70">{removing && <RefreshCw className="animate-spin" size={15} />}{removing ? 'Removing…' : 'Remove plan'}</button></div></div></div>}
   </AdminShell>
 }

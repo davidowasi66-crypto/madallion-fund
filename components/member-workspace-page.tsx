@@ -287,8 +287,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const amountError = mode === 'deposit'
     ? amountNum > 0 && amountNum < MIN_DEPOSIT_NGN
       ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`
-      : amountNum > 5_000_000
-        ? 'Maximum deposit is 5,000,000 USDT.'
+      : amountNum > 100_000
+        ? 'Maximum deposit is 100,000 USDT.'
         : ''
     : amountNum > 0 && amountNum < MIN_WITHDRAWAL_NGN
       ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`
@@ -307,8 +307,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError(`The minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`)
       return
     }
-    if (mode === 'deposit' && amountNum > 5_000_000) {
-      setError('The maximum deposit is 5,000,000 USDT.')
+    if (mode === 'deposit' && amountNum > 100_000) {
+      setError('The maximum deposit is 100,000 USDT.')
       return
     }
     if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_NGN) {
@@ -530,7 +530,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       type="number"
                       inputMode="decimal"
                       min={mode === 'deposit' ? MIN_DEPOSIT_NGN : MIN_WITHDRAWAL_NGN}
-                      max={mode === 'deposit' ? 5_000_000 : walletBalance}
+                      max={mode === 'deposit' ? 100_000 : walletBalance}
                       step="1"
                       placeholder="0.00"
                       value={amount}

@@ -9,6 +9,7 @@ const XANO_ADMIN_FUNCTION_URL = process.env.xanoAdminUrl ?? ""
 
 const endpoints = {
   login: "/api:r2YmAApr/auth/login",
+  loginSecure: "/api:r2YmAApr/auth/secure-login",
   signup: "/api:r2YmAApr/auth/signup",
   me: "/api:r2YmAApr/auth/me",
   requestReset: "/api:r2YmAApr/reset/request-reset-link",
@@ -326,10 +327,21 @@ export async function xanoRequest<T>(path: string, init: RequestInit = {}, optio
 }
 
 export async function xanoLogin(email: string, password: string) {
-  const payload = await xanoRequest<any>(endpoints.login, { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), username: email.trim().toLowerCase(), password }) })
-  const session = normalizeAuthSession(payload)
-  saveXanoSession(session)
-  return session
+  const body = JSON.stringify({ email: email.trim().toLowerCase(), username: email.trim().toLowerCase(), password })
+  // Prefer the secure-login endpoint (sets an HttpOnly cookie and conceals the raw token).
+  // Fall back to the legacy login only when the secure endpoint is unavailable, so a
+  // genuine credential error still surfaces immediately instead of being retried.
+  try {
+    const session = normalizeAuthSession(await xanoRequest<any>(endpoints.loginSecure, { method: "POST", body }))
+    saveXanoSession(session)
+    return session
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!/(?:^|\D)(404|405|502)(?:\D|$)|did not return a session|did not establish/i.test(message)) throw error
+    const session = normalizeAuthSession(await xanoRequest<any>(endpoints.login, { method: "POST", body }))
+    saveXanoSession(session)
+    return session
+  }
 }
 
 export async function xanoSignup(name: string, email: string, password: string, referralCode?: string) {

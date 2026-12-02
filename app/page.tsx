@@ -29,6 +29,7 @@ import {
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { LandingPlanCard } from '@/components/landing-plan-card'
+import { PublicStats } from '@/components/public-stats'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
@@ -395,6 +396,12 @@ export default function Home() {
               <TrustItem key={item.title} {...item} />
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="relative bg-[#06130F] px-5 pb-4 pt-10 lg:px-8" aria-label="Platform totals">
+        <div className="mx-auto max-w-7xl">
+          <PublicStats variant="landing" />
         </div>
       </section>
 

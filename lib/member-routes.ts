@@ -168,6 +168,19 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
   }
 }
 
+/** POST /api:ledger-api/referral/qualify — qualifies an invitee and credits the referrer server-side. */
+export type ReferralQualification = {
+  qualified?: boolean | number | string
+  reward?: number | string
+  amount?: number | string
+  currency?: string
+  [key: string]: unknown
+}
+
+export async function qualifyReferral(input: { plan_id: number; amount_invested?: number; referral_code?: string }): Promise<ReferralQualification> {
+  return unwrapObject(await apiRequest('/referral/qualify', { method: 'POST', body: JSON.stringify(input) })) as ReferralQualification
+}
+
 export async function getReferralMe(): Promise<ReferralMe | null> {
   try {
     const body = unwrapObject(await apiRequest('/referral/me', { method: 'GET' }))

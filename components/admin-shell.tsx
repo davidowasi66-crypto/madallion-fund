@@ -20,6 +20,7 @@ import {
   Scale,
   Settings,
   type LucideIcon,
+  TrendingUp,
   UsersRound,
   Wrench,
   X,
@@ -36,6 +37,7 @@ function getNestedRole(value: unknown): unknown {
 const groups: { label: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
   { label: 'Overview', items: [
     { href: '/admin', label: 'Command Centre', icon: LayoutDashboard },
+    { href: '/admin/analytics', label: 'AUM & TVL', icon: TrendingUp },
     { href: '/admin/approvals', label: 'Approvals', icon: ClipboardCheck },
     { href: '/admin/treasury', label: 'Treasury', icon: Landmark },
     { href: '/admin/plans', label: 'Plans', icon: Package },
