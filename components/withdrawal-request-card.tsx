@@ -1,0 +1,176 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
+import { ArrowUpFromLine, Banknote, Clock3, ShieldCheck } from 'lucide-react'
+import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
+import { getPayoutDestination, getMyWallet, requestWithdrawal } from '@/lib/investment-api'
+import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { memberSafeError } from '@/lib/member-routes'
+import { toNumeric } from '@/lib/xano-client'
+
+const money = (value: unknown) =>
+  `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
+
+function expiredSession(message: string) {
+  return /(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(message)
+}
+
+/** Member withdrawal-request card: balance → amount → submit → pending-queue confirmation. */
+export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: number } = {}) {
+  const router = useRouter()
+  const [sessionReady, setSessionReady] = useState(false)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [amount, setAmount] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState<{ reference?: string; message?: string } | null>(null)
+  const [liveBalance, setLiveBalance] = useState<number | null>(null)
+
+  useEffect(() => {
+    const session = getXanoSession()
+    setAuthenticated(Boolean(session?.authenticated))
+    setSessionReady(true)
+    if (!session?.authenticated) router.replace('/login?next=/dashboard/wallet')
+  }, [router])
+
+  useSWR(sessionReady && authenticated ? 'withdrawal-request-wallet' : null, async () => {
+    const accounts = await getMyWallet()
+    const cash = (accounts ?? []).find((row: Record<string, any>) =>
+      /cash|wallet|available/i.test(String(row.name ?? row.type ?? row.account_type ?? '')),
+    )
+    const source = (cash ?? accounts?.[0] ?? {}) as Record<string, any>
+    setLiveBalance(toNumeric(source.balance ?? source.available_balance ?? source.amount ?? 0))
+  })
+
+  const { data: destination } = useSWR(
+    sessionReady && authenticated ? 'withdrawal-request-payout-destination' : null,
+    getPayoutDestination,
+  )
+
+  const balance = liveBalance ?? walletBalance ?? 0
+  const parsedAmount = useMemo(() => Number(amount), [amount])
+  const tooLow = amount !== '' && parsedAmount < MIN_WITHDRAWAL_NGN
+  const tooHigh = amount !== '' && parsedAmount > balance
+  const canSubmit = !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0
+
+  async function submit() {
+    if (!canSubmit) return
+    setError('')
+    setBusy(true)
+    try {
+      // Ledger amounts are minor units (cents), matching the workspace withdrawal flow.
+      const result = await requestWithdrawal({ amount: Math.round(parsedAmount * 100), currency: 'NGN' })
+      const record = (result ?? {}) as Record<string, any>
+      if (record.success === false) {
+        setError(record.message ?? 'Your withdrawal request was not accepted. Please try again.')
+        return
+      }
+      setDone({
+        reference: record.reference ?? record.id ?? undefined,
+        message:
+          record.message ??
+          'Withdrawal requested. Our payout team reviews requests and completes transfers within 24 hours.',
+      })
+      setAmount('')
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause ?? '')
+      if (expiredSession(message)) {
+        clearXanoSession()
+        router.replace('/login?next=/dashboard/wallet')
+        return
+      }
+      setError(memberSafeError(cause, 'Unable to send your withdrawal request.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!sessionReady || !authenticated) return null
+
+  return (
+    <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-5 shadow-sm">
+      <div className="flex items-center gap-3">
+        <span className="flex size-9 items-center justify-center rounded-full bg-[#fff4e5] text-[#b56b1f]" aria-hidden="true">
+          <ArrowUpFromLine size={16} />
+        </span>
+        <div>
+          <h3 className="text-sm font-semibold text-[#0b4537]">Request a withdrawal</h3>
+          <p className="text-xs text-[#708079]">
+            Available {money(balance)} · Minimum ₦{MIN_WITHDRAWAL_NGN.toLocaleString()}
+          </p>
+        </div>
+      </div>
+
+      {done ? (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <p className="flex items-center gap-2 font-semibold">
+            <ShieldCheck size={15} /> Request submitted — awaiting admin approval
+          </p>
+          <p className="mt-1">{done.message}</p>
+          {done.reference && <p className="mt-1 font-mono text-xs">Reference: {String(done.reference)}</p>}
+          <button
+            type="button"
+            onClick={() => setDone(null)}
+            className="mt-3 rounded-full border border-emerald-300 px-3 py-1 text-xs font-semibold text-emerald-800"
+          >
+            Make another request
+          </button>
+        </div>
+      ) : (
+        <>
+          <label className="mt-4 block text-xs font-semibold text-[#41544c]" htmlFor="wd-amount">
+            Amount (USDT)
+          </label>
+          <div className="relative mt-1">
+            <input
+              id="wd-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="0.00"
+              className="w-full rounded-xl border border-[#dfe8e2] bg-[#fbfdfb] px-3 py-2 pr-20 text-sm text-[#0b2a22] outline-none focus:border-[#0b4537]"
+            />
+            <button
+              type="button"
+              onClick={() => balance > 0 && setAmount(String(balance))}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-[#eef7eb] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#2f7a4a]"
+            >
+              <Banknote size={11} className="mr-1 inline" />
+              Max
+            </button>
+          </div>
+          {(tooLow || tooHigh) && (
+            <p className="mt-1 text-xs text-red-600">
+              {tooLow
+                ? `Minimum withdrawal is ₦${MIN_WITHDRAWAL_NGN.toLocaleString()}.`
+                : 'Amount exceeds your available balance.'}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-1 text-[11px] text-[#829088]">
+              <Clock3 size={12} />
+              {destination?.account_number
+                ? `Payout to ${destination.bank_name ?? 'saved bank'} · ****${String(destination.account_number).slice(-4)}`
+                : 'Add a payout account below if you have not yet.'}
+            </p>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={!canSubmit}
+              className="rounded-full bg-[#0b4537] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+            >
+              {busy ? 'Submitting…' : 'Request withdrawal'}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
