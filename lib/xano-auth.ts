@@ -17,6 +17,9 @@ const endpoints = {
 
 const STORAGE_KEYS = { authToken: "madallion_auth_token", authenticated: "madallion_authenticated", userId: "madallion_user_id" } as const
 
+const readCache = new Map<string, { at: number; promise: Promise<unknown> }>()
+let throttleUntil = 0
+
 const API_GROUPS: Record<string, string> = {
   "r2YmAApr": XANO_AUTH_URL,
   "IkEAMc9L": XANO_EVENT_LOG_URL,
@@ -120,6 +123,8 @@ export function getXanoSession() {
 
 export function saveXanoSession(data: { authenticated: true; user_id?: string }) {
   if (typeof window === "undefined") return
+  readCache.clear()
+  throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   sessionStorage.removeItem(STORAGE_KEYS.authToken)
   localStorage.setItem(STORAGE_KEYS.authenticated, 'true')
@@ -132,6 +137,8 @@ export function saveXanoSession(data: { authenticated: true; user_id?: string })
 
 export function clearXanoSession() {
   if (typeof window === "undefined") return
+  readCache.clear()
+  throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   localStorage.removeItem(STORAGE_KEYS.authenticated)
   localStorage.removeItem(STORAGE_KEYS.userId)
@@ -172,17 +179,18 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
  * and its widgets all call through this function, so it is the single place
  * that needs to smooth request bursts and recover from throttling.
  */
-const MAX_CONCURRENT_REQUESTS = 3
-const MIN_REQUEST_GAP_MS = 120
-const MAX_RETRIES = 4
-const MAX_RETRY_DELAY_MS = 15_000
-const RETRY_DEADLINE_MS = 25_000
+const MAX_CONCURRENT_REQUESTS = 1
+const MIN_REQUEST_GAP_MS = 750
+const MAX_RETRIES = 5
+const MAX_RETRY_DELAY_MS = 20_000
+const RETRY_DEADLINE_MS = 45_000
+const THROTTLE_COOLDOWN_MS = 8_000
+const READ_CACHE_MS = 5_000
 const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 let activeRequests = 0
 let nextRequestStart = 0
 const requestWaiters: Array<() => void> = []
-const inFlightReads = new Map<string, Promise<unknown>>()
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -192,10 +200,15 @@ async function acquireRequestSlot() {
   } else {
     activeRequests += 1
   }
-  const now = Date.now()
-  const delay = nextRequestStart - now
-  nextRequestStart = Math.max(now, nextRequestStart) + MIN_REQUEST_GAP_MS
-  if (delay > 0) await sleep(delay)
+  // Re-check the throttle on every wake-up so a 429 raised by another request
+  // pauses the whole queue instead of only the request that saw it.
+  while (true) {
+    const now = Date.now()
+    const wait = Math.max(nextRequestStart - now, throttleUntil - now)
+    if (wait <= 0) break
+    await sleep(wait)
+  }
+  nextRequestStart = Math.max(Date.now(), nextRequestStart) + MIN_REQUEST_GAP_MS
 }
 
 function releaseRequestSlot() {
@@ -238,6 +251,7 @@ async function executeRequest<T>(
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
     if (init.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    if (attempt > 0 && Date.now() >= deadline) break
 
     await acquireRequestSlot()
     const controller = new AbortController()
@@ -281,17 +295,25 @@ async function executeRequest<T>(
 
     if (!response) throw lastError ?? new Error('Xano request failed')
 
-    if (!response.ok && isRetriableStatus(response.status, method) && attempt < MAX_RETRIES && Date.now() < deadline) {
-      await sleep(Math.min(retryDelayMs(attempt, response), Math.max(0, deadline - Date.now())))
-      continue
+    if (response.status === 429) {
+      const cooldown = Math.min(
+        Math.max(retryAfterMs(response) ?? 0, THROTTLE_COOLDOWN_MS),
+        MAX_RETRY_DELAY_MS,
+      )
+      throttleUntil = Math.max(throttleUntil, Date.now() + cooldown)
     }
 
     let body: any = null
     if (text) { try { body = JSON.parse(text) } catch { body = text } }
     if (!response.ok) {
       const message = typeof body === 'string' ? body : body?.message || body?.error
-      throw new Error(`${response.status}: ${message || `Request failed (${response.status})`}`)
+      lastError = new Error(`${response.status}: ${message || `Request failed (${response.status})`}`)
     }
+    if (!response.ok && isRetriableStatus(response.status, method) && attempt < MAX_RETRIES && Date.now() < deadline) {
+      await sleep(Math.min(retryDelayMs(attempt, response), Math.max(0, deadline - Date.now())))
+      continue
+    }
+    if (!response.ok) throw lastError
     return body as T
   }
 
@@ -306,22 +328,32 @@ export async function xanoRequest<T>(path: string, init: RequestInit = {}, optio
   headers.delete('Authorization')
   if (typeof init.body === "string" && init.body.length && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
 
-  // Collapse concurrent identical reads (e.g. two widgets asking for the same
-  // ledger resource during one render) into a single upstream request.
+  // Collapse identical reads (e.g. two widgets asking for the same ledger
+  // resource during one render) into a single upstream request. The short TTL
+  // also absorbs sequential remounts without letting data go stale after a write.
   const canDedupe = RETRIABLE_METHODS.has(method) && !init.body && !init.signal
-  const dedupeKey = canDedupe ? `${method} ${url} ${options.auth ? 'auth' : 'anon'}` : ''
+  const sessionKey = options.auth ? getXanoSession()?.user_id || 'auth' : 'anon'
+  const dedupeKey = canDedupe ? `${method} ${url} ${sessionKey}` : ''
   if (dedupeKey) {
-    const existing = inFlightReads.get(dedupeKey)
-    if (existing) return existing as Promise<T>
+    const cached = readCache.get(dedupeKey)
+    if (cached && Date.now() - cached.at < READ_CACHE_MS) return cached.promise as Promise<T>
   }
+  if (!RETRIABLE_METHODS.has(method)) readCache.clear()
 
   const request = executeRequest<T>(url, method, headers, init)
+  if (!RETRIABLE_METHODS.has(method)) {
+    void request.then(() => readCache.clear(), () => readCache.clear())
+  }
   if (dedupeKey) {
-    inFlightReads.set(dedupeKey, request)
-    const clear = () => {
-      if (inFlightReads.get(dedupeKey) === request) inFlightReads.delete(dedupeKey)
+    readCache.set(dedupeKey, { at: Date.now(), promise: request })
+    void request.catch(() => {
+      if (readCache.get(dedupeKey)?.promise === request) readCache.delete(dedupeKey)
+    })
+    if (readCache.size > 50) {
+      for (const [key, entry] of readCache) {
+        if (Date.now() - entry.at >= READ_CACHE_MS) readCache.delete(key)
+      }
     }
-    void request.then(clear, clear)
   }
   return request
 }

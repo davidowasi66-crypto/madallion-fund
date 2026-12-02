@@ -270,6 +270,54 @@ export async function migrateInvestmentTier(
   }
 }
 
+/** POST /api:ledger-api/investments/{investment_id}/early-exit */
+export type EarlyExitResult = {
+  success?: boolean
+  status?: string
+  message?: string
+  investment_id?: string
+  penalty?: number
+  penalty_bps?: number
+  net_payout?: number
+  currency?: string
+}
+
+export async function requestEarlyExit(
+  investmentId: string | number,
+  reason = 'member_request',
+  penaltyBps = 500,
+): Promise<EarlyExitResult | null> {
+  try {
+    const body = unwrap(
+      await xanoRequest(
+        investmentPath(investmentId, '/early-exit'),
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason, penalty_bps: penaltyBps, forfeit_unpaid_interest: true }),
+        },
+        { auth: true },
+      ),
+    )
+    if (!Object.keys(body).length) {
+      return { success: true, status: 'recorded', investment_id: String(investmentId) }
+    }
+    const success = optionalBoolean(body.success)
+    return {
+      success,
+      status: optionalString(body.status) ?? (success === false ? 'failed' : 'recorded'),
+      message: optionalString(body.message),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      penalty: optionalNumber(body.penalty) ?? optionalNumber(body.early_exit_fee),
+      penalty_bps: optionalNumber(body.penalty_bps) ?? optionalNumber(body.early_exit_fee_bps),
+      net_payout: optionalNumber(body.net_payout),
+      currency: optionalString(body.currency),
+    }
+  } catch (cause) {
+    if (isPendingRoute(cause)) return null
+    throw cause
+  }
+}
+
 /** POST /api:ledger-api/investments/{investment_id}/maturity-resolution */
 export async function resolveMaturity(
   investmentId: string | number,

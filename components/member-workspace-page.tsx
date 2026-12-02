@@ -33,6 +33,7 @@ import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { WithdrawalRequestCard } from '@/components/withdrawal-request-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
+import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { PaymentProof } from '@/components/payment-proof'
@@ -743,6 +744,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                             }
                           />
                           <MaturityActions investment={investment} />
+                          <EarlyExitCard investment={investment} />
                           <AutoRolloverToggle
                             investment={investment}
                             onChange={(enabled) =>

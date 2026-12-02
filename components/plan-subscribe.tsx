@@ -11,6 +11,7 @@ import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPending
 import { getXanoSession } from '@/lib/xano-auth'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
+import { cadenceDescription, cadenceLabel, earlyExitTerms } from '@/lib/payout-cadence'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 
@@ -237,12 +238,21 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             )}
 
             <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Settlement</p>
+              <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">{cadenceLabel(plan)}</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">{cadenceDescription(plan)}</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Early exit: {earlyExitTerms(plan)}</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Principal returns automatically at maturity. No claim step.</p>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Reinvestment preference</p>
                   <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest earnings</p>
                   <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
-                    At maturity, renew this plan with your chosen balance. This is a standing preference, not a one-time action.
+                    At maturity, principal returns automatically. Turn this on only if you want to renew the plan with your chosen balance.
+                    This is a standing preference, not a one-time action.
                   </p>
                 </div>
                 <button

@@ -3,6 +3,7 @@ import { isPendingRoute } from '@/lib/pending-route'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPublicPlans } from '@/lib/api'
 import { mockCreatePlan, mockDeletePlan, mockGetPlans, mockUpdatePlan, SANDBOX_MOCK } from '@/lib/mock-mode'
+import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 
 export type PlanSoftLimit = {
   key: string
@@ -38,6 +39,12 @@ export type Plan = {
   total_aum?: number
   total_aum_cents?: number
   payout_cadence?: 'daily' | 'at_maturity' | string
+  payout_mode?: PayoutMode
+  settlement_interval_days?: number
+  first_settlement_day?: number
+  settlement_day_of_month?: number
+  early_exit_allowed?: boolean
+  early_exit_penalty_bps?: number
   lock_period_days?: number
   capacity?: number
   capacity_used?: number
@@ -142,6 +149,15 @@ export const normalizePlan = (row: any): Plan | null => {
     return cents(metaCents)
   }
   const reward = Number(row.referral_reward ?? metadata.referral_reward)
+  const numberField = (value: unknown): number | undefined => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  const boolField = (value: unknown): boolean | undefined => {
+    if (value === true || value === 'true' || value === 1 || value === '1') return true
+    if (value === false || value === 'false' || value === 0 || value === '0') return false
+    return undefined
+  }
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
@@ -174,6 +190,12 @@ export const normalizePlan = (row: any): Plan | null => {
     total_aum: row.total_aum == null ? undefined : Number(row.total_aum),
     total_aum_cents: row.total_aum_cents == null ? undefined : Number(row.total_aum_cents),
     payout_cadence: row.payout_cadence ?? row.payout_frequency ?? row.payout_schedule ?? undefined,
+    payout_mode: normalizePayoutMode(row.payout_mode ?? row.settlement_mode ?? metadata.payout_mode ?? row.payout_cadence ?? metadata.payout_cadence),
+    settlement_interval_days: numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
+    first_settlement_day: numberField(row.first_settlement_day ?? metadata.first_settlement_day),
+    settlement_day_of_month: numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
+    early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed),
+    early_exit_penalty_bps: numberField(row.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
     lock_period_days: row.lock_period_days == null && row.lock_days == null ? undefined : Number(row.lock_period_days ?? row.lock_days),
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),

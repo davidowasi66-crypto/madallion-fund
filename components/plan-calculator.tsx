@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { cadenceDescription, cadenceLabel, earlyExitTerms, firstSettlementDay, ordinal, planPayoutMode, settlementDayOfMonth } from '@/lib/payout-cadence'
 import { MIN_PLAN_NGN } from '@/lib/program-limits'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
@@ -52,7 +53,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     optionRefs.current[selected]?.focus()
   }, [selected])
 
-  const reinvestTerms = reinvest ? terms : 1
+  const reinvestTerms = planPayoutMode(plan) === 'upfront' ? 1 : reinvest ? terms : 1
   const effectiveDays = days * reinvestTerms
   const termInterest = amountIsValid ? amount * (daily / 100) * effectiveDays : 0
   const totalValue = amountIsValid ? amount + termInterest : 0
@@ -66,37 +67,33 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
   }, [effectiveDays])
   const principalReturned = plan?.principal_returned !== false
-  const cadence = String(plan?.payout_cadence ?? '').toLowerCase()
-  const upfrontPayout = cadence.includes('upfront')
-  const dailyPayout = cadence === 'daily'
-  const payoutScheduleKnown = cadence.length > 0
+  const payoutMode = planPayoutMode(plan)
+  const upfrontPayout = payoutMode === 'upfront'
   const payoutTotal = upfrontPayout ? termInterest : principalReturned ? totalValue : termInterest
   const totalLabel = upfrontPayout
     ? 'Interest credited to your wallet upfront'
     : principalReturned
       ? 'Illustrative total at maturity'
       : 'Illustrative income'
+  const firstDay = firstSettlementDay(plan)
   const firstCreditLabel = upfrontPayout
     ? 'Interest payout'
-    : !payoutScheduleKnown
-      ? 'Payout schedule'
-      : dailyPayout
-        ? 'First credit'
-        : 'At maturity'
-  const openDate = useMemo(() => new Date(), [])
-  const firstCredit = useMemo(() => {
-    const date = new Date(openDate)
-    date.setDate(date.getDate() + 1)
-    return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-  }, [openDate])
-  const openedLabel = openDate.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+    : payoutMode === 'weekly' || payoutMode === 'biweekly'
+      ? 'First settlement'
+      : payoutMode === 'monthly'
+        ? 'First monthly settlement'
+        : 'Settlement'
   const firstCreditValue = upfrontPayout
     ? 'At investment start'
-    : !payoutScheduleKnown
-      ? 'Per plan terms'
-      : dailyPayout
-        ? firstCredit
+    : payoutMode === 'weekly' || payoutMode === 'biweekly'
+      ? firstDay ? `Day ${firstDay}` : 'Per plan terms'
+      : payoutMode === 'monthly'
+        ? `${ordinal(settlementDayOfMonth(plan))} of each month`
         : maturity
+  const openedLabel = useMemo(() => new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }), [])
+  const cadenceLabelText = cadenceLabel(plan)
+  const cadenceDescriptionText = cadenceDescription(plan)
+  const earlyExitText = earlyExitTerms(plan)
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
@@ -273,8 +270,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 <span>Reinvest at maturity</span>
               </label>
               <p className="plan-muted mt-1 text-[11px] leading-4">
-                Repeat the term back to back. Interest stays simple: it is earned on the principal for the full period,
-                so nothing compounds.
+                Principal returns automatically at maturity. Turn this on only if you want to repeat the term.
+                Interest stays simple and is earned on the principal for the full period.
               </p>
               {reinvest && (
                 <label className="plan-muted mt-2 flex items-center justify-between gap-3 text-xs">
@@ -343,6 +340,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             <p><span className="plan-muted block">{firstCreditLabel}</span>{firstCreditValue}</p>
             <p><span className="plan-muted block">Principal</span>{plan ? (principalReturned ? `Back ${maturity}` : 'Per plan terms') : '—'}</p>
           </div>
+          <p className="plan-muted text-[10px] leading-4">
+            {cadenceLabelText} · {cadenceDescriptionText} Early exit: {earlyExitText}
+          </p>
 
           <a
             href={plan && amountIsValid ? planDepositHref(plan, amount) : '/dashboard/wallet?mode=deposit'}
@@ -351,9 +351,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
           </a>
           <p className="plan-muted text-[10px] leading-4">
-            Estimate only. For Bronze upfront payout, the interest estimate is paid to your wallet at investment start;
-            the full principal stays locked until maturity. Interest is simple: the daily rate applies to the principal
-            for the whole period, with no compounding. Actual crediting and maturity payout follow your ledger terms.{' '}
+            Estimate only. Interest accrues daily and is settled on the plan cadence. Early exit, where available,
+            carries a 5% principal penalty and forfeits unpaid interest. Principal returns automatically at maturity.
+            Actual crediting follows your ledger terms.{' '}
             {sourceNote ?? 'Figures follow the current plan catalogue.'}
           </p>
         </div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { xanoAdminFunctionRequest } from '@/lib/xano-auth'
+import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 
 export type AdminPlan = {
   id: number
@@ -11,6 +12,12 @@ export type AdminPlan = {
   min_amount?: number
   max_amount?: number
   payout_cadence?: string
+  payout_mode?: PayoutMode
+  settlement_interval_days?: number
+  first_settlement_day?: number
+  settlement_day_of_month?: number
+  early_exit_allowed?: boolean
+  early_exit_penalty_bps?: number
   lock_period_days?: number
   currency?: string
   featured?: boolean
@@ -39,6 +46,15 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     if (Number.isFinite(parsed) && parsed >= 0) return parsed
     return cents(metaCents)
   }
+  const numberField = (value: unknown): number | undefined => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  const boolField = (value: unknown): boolean | undefined => {
+    if (value === true || value === 'true' || value === 1 || value === '1') return true
+    if (value === false || value === 'false' || value === 0 || value === '0') return false
+    return undefined
+  }
   return {
     ...plan,
     metadata,
@@ -50,6 +66,12 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
       return Number.isFinite(reward) && reward >= 0 ? reward : undefined
     })(),
     payout_cadence: plan.payout_cadence ?? (plan as any).payout_frequency ?? (plan as any).payout_schedule ?? (typeof metadata.payout_cadence === 'string' ? metadata.payout_cadence : undefined),
+    payout_mode: normalizePayoutMode(plan.payout_mode ?? (plan as any).settlement_mode ?? metadata.payout_mode ?? plan.payout_cadence ?? metadata.payout_cadence),
+    settlement_interval_days: numberField(plan.settlement_interval_days ?? metadata.settlement_interval_days),
+    first_settlement_day: numberField(plan.first_settlement_day ?? metadata.first_settlement_day),
+    settlement_day_of_month: numberField(plan.settlement_day_of_month ?? metadata.settlement_day_of_month),
+    early_exit_allowed: boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed),
+    early_exit_penalty_bps: numberField(plan.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
     lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
     currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : 'NGN'),
   }

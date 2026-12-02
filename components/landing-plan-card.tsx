@@ -4,6 +4,7 @@ import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { cadenceDescription, cadenceLabel, earlyExitTerms } from '@/lib/payout-cadence'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
@@ -44,6 +45,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
         <span className="plan-muted pb-3 text-[10px] font-bold uppercase tracking-[.18em]">daily</span>
       </div>
       <p className="plan-muted relative mt-1 text-xs">Illustrative rate over a {days}-day term</p>
+      <p className="plan-muted relative mt-1 text-[11px] leading-5">{cadenceLabel(plan)} · {cadenceDescription(plan)}</p>
 
       <dl className="plan-rule relative mt-7 grid grid-cols-2 gap-3 border-t pt-5 text-xs">
         {[
@@ -64,6 +66,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
           Positions that grow past {money(maximum)} are reviewed for the next active tier automatically.
         </p>
       )}
+      <p className="plan-muted relative mt-2 text-[10px] leading-4">Early exit: {earlyExitTerms(plan)}</p>
 
       <div className="plan-inset relative mt-4 rounded-2xl border p-4">
         <p className="plan-muted text-[9px] font-bold uppercase tracking-[.16em]">Illustrative at minimum</p>

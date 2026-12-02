@@ -46,12 +46,12 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c] lg:text-[#b9f47f]">Maturity watch</p>
           <h2 id="maturity-watch-title" className="mt-1 text-lg font-semibold text-[#0b4537] lg:text-white">
-            {matured.length ? 'A plan is ready for your decision' : `${days} days until your next maturity`}
+            {matured.length ? 'Principal is returning automatically' : `${days} days until your next maturity`}
           </h2>
           <p className="mt-1 text-xs leading-5 text-[#708079] lg:text-[#a8c7b8]">
             {matured.length
-              ? `${matured.length} matured ${matured.length === 1 ? 'investment needs' : 'investments need'} a payout or reinvestment instruction.`
-              : `${focus ? planName(focus.investment) : 'Your investment'} matures ${focus ? formatTimestamp(focus.maturity) : 'soon'}. Reinvest or set a reminder now so the decision is not rushed.`}
+              ? `${matured.length} matured ${matured.length === 1 ? 'investment is' : 'investments are'} returning to your wallet automatically. No claim step is needed.`
+              : `${focus ? planName(focus.investment) : 'Your investment'} matures ${focus ? formatTimestamp(focus.maturity) : 'soon'}. Principal returns automatically; reinvest only if you want to continue.`}
           </p>
         </div>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eef7eb] text-[#2f7a4a] lg:bg-[#183e31] lg:text-[#b9f47f]" aria-hidden="true">
@@ -76,7 +76,7 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
 
       <div className="mt-4 flex flex-wrap gap-2">
         <Link href="/plans" className="soft-3d-button inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold">
-          <RotateCw size={13} aria-hidden="true" /> Reinvest in a plan
+          <RotateCw size={13} aria-hidden="true" /> Reinvest (optional)
         </Link>
         <Link href="/dashboard/notifications" className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfe8e2] px-3 py-2 text-xs font-semibold text-[#0b4537] lg:border-white/15 lg:text-white">
           <Bell size={13} aria-hidden="true" /> Maturity reminders
@@ -88,7 +88,8 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
         )}
       </div>
       <p className="mt-3 text-[11px] leading-5 text-[#829088]">
-        Reminder delivery follows your notification preferences. Rollover choices stay editable until the maturity instruction is confirmed.
+        Principal returns automatically at maturity. No claim step and no expiry. Reinvestment is optional.
+        Reminder delivery follows your notification preferences.
       </p>
     </section>
   )

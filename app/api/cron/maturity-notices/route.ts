@@ -5,7 +5,7 @@ import { getXanoServiceToken, rowsFrom, timestamp, xanoServerRequest } from '@/l
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const DEFAULT_MILESTONES = [14, 7, 3, 1, 0]
+const DEFAULT_MILESTONES = [3]
 
 function parseMilestones(value: string | undefined): number[] {
   const raw = (value ?? '').trim()
@@ -111,8 +111,8 @@ async function sendNotices(now: number) {
           method: 'POST',
           body: JSON.stringify({
             user_id: userId,
-            title: 'Maturity payout scheduled',
-            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. Estimated payout: ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT. We are preparing it for review.`,
+            title: `Maturity in ${days} ${days === 1 ? 'day' : 'days'}`,
+            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT will return to your wallet automatically. No action is needed.`,
             type: 'maturity',
             icon: 'calendar',
             action_url: '/dashboard/investments',
@@ -122,6 +122,7 @@ async function sendNotices(now: number) {
               maturity_at: maturity,
               estimated_payout: amount,
               milestone_days: days,
+              auto_return: true,
               source: 'schedule',
               notice_key: noticeKey,
             },

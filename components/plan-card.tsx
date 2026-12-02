@@ -3,6 +3,7 @@ import { LockKeyhole } from 'lucide-react'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { cadenceDescription, cadenceLabel, earlyExitTerms, planPayoutMode } from '@/lib/payout-cadence'
 
 const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
 
@@ -12,7 +13,7 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
   const unavailable = soldOut || paused
   const limits = plan.soft_limits ?? []
   const theme = planTheme(plan)
-  const payoutDescription = String(plan.payout_cadence ?? 'Plan terms not provided')
+  const payoutDescription = cadenceDescription(plan)
 
   return (
     <article className={`plan-card group motion-safe-lift relative overflow-hidden rounded-3xl border p-6 sm:p-7 ${soldOut ? 'opacity-55' : ''} ${className}`} style={planThemeStyle(theme)}>
@@ -30,9 +31,11 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
           <div className="flex justify-between gap-4"><dt className="plan-muted">Duration</dt><dd className="font-semibold">{plan.duration_days} days</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Investment range</dt><dd className="text-right font-semibold">{plan.min_amount ? money(Number(plan.min_amount)) : 'Minimum not specified'}{plan.max_amount ? ` – ${money(Number(plan.max_amount))}` : ' · no maximum specified'}</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Principal lock</dt><dd className="font-semibold">Until maturity ({plan.lock_period_days ?? plan.duration_days} days)</dd></div>
-          <div className="flex justify-between gap-4"><dt className="plan-muted">Payout schedule</dt><dd className="max-w-[65%] text-right font-semibold">{payoutDescription}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Settlement</dt><dd className="max-w-[65%] text-right font-semibold">{cadenceLabel(plan)}<span className="mt-0.5 block text-[10px] font-normal leading-4 plan-muted">{payoutDescription}</span></dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Early exit</dt><dd className="max-w-[65%] text-right font-semibold">{earlyExitTerms(plan)}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Maturity</dt><dd className="font-semibold">{plan.principal_returned === false ? 'Yield only' : 'Principal auto-returns'}</dd></div>
         </dl>
-        {String(plan.name).toLowerCase() === 'bronze' && /upfront/i.test(payoutDescription) && <p className="plan-muted mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3 text-xs leading-5">The estimated interest is credited to your wallet upfront and can be spent immediately. Your full principal stays locked in the investment and is returned at maturity.</p>}
+        {planPayoutMode(plan) === 'upfront' && <p className="plan-muted mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3 text-xs leading-5">Interest is paid at deposit. Your full principal stays locked until maturity, and early exit is not available on this plan.</p>}
         {plan.max_amount ? <p className="plan-muted mt-3 text-[10px] leading-4">Positions that grow past {money(Number(plan.max_amount))} are reviewed for the next active tier automatically.</p> : null}
         {limits.length > 0 && <section className="plan-rule mt-6 border-t pt-5" aria-label={`${plan.name} usage limits`}><p className="plan-muted text-[10px] font-bold uppercase tracking-[.16em]">Included limits</p><ul className="mt-3 flex flex-col gap-3">{limits.map((limit) => { const usage = typeof limit.used === 'number' ? Math.max(0, limit.used) : null; const percent = usage === null || limit.limit <= 0 ? null : Math.min(100, Math.round((usage / limit.limit) * 100)); return <li key={limit.key}><div className="flex items-center justify-between gap-3 text-xs"><span className="plan-muted">{limit.label}</span><span className="font-semibold">{usage === null ? `${limit.limit.toLocaleString('en-NG')} ${limit.unit ?? ''}` : `${usage.toLocaleString('en-NG')} / ${limit.limit.toLocaleString('en-NG')}`}</span></div>{percent !== null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label={`${limit.label} usage`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[var(--plan-accent)] transition-[width]" style={{ width: `${percent}%` }} /></div>}</li> })}</ul><p className="plan-muted mt-3 text-[11px] leading-5">Approaching a limit? <Link href="/plans#catalogue" className="plan-accent font-semibold underline underline-offset-2">Compare investment plans</Link> before adding more services.</p></section>}
         {unavailable ? <button type="button" disabled className="plan-inset plan-muted mt-8 flex min-h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold">{soldOut ? 'Currently closed' : 'Temporarily paused'}</button> : <PlanSubscribe plan={plan} variant="plan" />}
