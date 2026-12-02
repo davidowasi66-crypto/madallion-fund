@@ -1,4 +1,5 @@
 import { handleSchedule } from '@vercel/schedules'
+import { claimNotice, releaseNotice } from '@/lib/cron-dedupe'
 import { xanoServerRequest } from '@/lib/xano-server'
 
 export const dynamic = 'force-dynamic'
@@ -15,12 +16,37 @@ async function runAccrual(ledgerId: number) {
 
 export const POST = handleSchedule(async (metadata) => {
   const ledgerId = Number(process.env.ACCRUAL_LEDGER_ID ?? 1) || 1
-  const result = await runAccrual(ledgerId)
-  console.log(JSON.stringify({
-    schedule: metadata.name,
-    execution_id: metadata.executionId,
-    scheduled_at: metadata.scheduledAt.toISOString(),
-    ledger_id: ledgerId,
-    result,
-  }))
+
+  // Idempotency guard: derive a deterministic key from the scheduled slot so that
+  // retries/replays of the same execution never post a duplicate accrual run.
+  // Keyed on scheduledAt (not executionId) because Vercel may retry the same slot.
+  const slot = metadata.scheduledAt.toISOString().slice(0, 13) // YYYY-MM-DDTHH
+  const accrualKey = `accrual-run:${ledgerId}:${slot}`
+  const claim = await claimNotice(accrualKey, 60 * 60 * 24) // 24h TTL
+  if (claim === 'duplicate') {
+    console.log(JSON.stringify({
+      schedule: metadata.name,
+      execution_id: metadata.executionId,
+      scheduled_at: metadata.scheduledAt.toISOString(),
+      ledger_id: ledgerId,
+      status: 'skipped_duplicate',
+    }))
+    return
+  }
+
+  try {
+    const result = await runAccrual(ledgerId)
+    console.log(JSON.stringify({
+      schedule: metadata.name,
+      execution_id: metadata.executionId,
+      scheduled_at: metadata.scheduledAt.toISOString(),
+      ledger_id: ledgerId,
+      dedupe: claim === 'claimed' ? 'kv' : 'unavailable',
+      result,
+    }))
+  } catch (cause) {
+    // Release the claim so a scheduler retry can attempt the run again.
+    if (claim === 'claimed') await releaseNotice(accrualKey)
+    throw cause
+  }
 })
