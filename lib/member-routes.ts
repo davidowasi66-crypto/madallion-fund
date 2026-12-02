@@ -62,9 +62,21 @@ function unwrapObject(response: unknown): Record<string, any> {
   return (r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : r) as Record<string, any>
 }
 
+/** Xano returns "409: message"; the status prefix is noise in the member UI. */
+export function backendMessage(cause: unknown): string {
+  return (cause instanceof Error ? cause.message : String(cause ?? ''))
+    .replace(/^\s*\d{3}\s*:\s*/, '')
+    .trim()
+}
+
+/** Xano enforces one active position per plan tier; this detects its rejection. */
+export function isActiveTierConflict(cause: unknown): boolean {
+  return /already have an active (position|investment|deposit)|active position in (that|this) tier/i.test(backendMessage(cause))
+}
+
 /** Member-facing friendly error — never surface backend/provider names or raw stack. */
 export function memberSafeError(cause: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  const raw = cause instanceof Error ? cause.message : String(cause ?? '')
+  const raw = backendMessage(cause)
   if (!raw) return fallback
   if (/(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(raw)) {
     return 'Your session expired. Please sign in again.'

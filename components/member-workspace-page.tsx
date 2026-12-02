@@ -22,6 +22,7 @@ import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
+import { investmentProjectedValue } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
@@ -35,6 +36,7 @@ import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalProofPanel } from '@/components/withdrawal-proof-panel'
+import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
 
 type Section = 'investments' | 'wallet' | 'activity'
 type Row = Record<string, any>
@@ -81,6 +83,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
+  const [walletTransactions, setWalletTransactions] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit')
@@ -90,6 +93,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [payoutReady, setPayoutReady] = useState(false)
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
+  const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
@@ -134,12 +138,17 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               .then((investments) => { if (mounted) setWalletInvestments(investments) })
               .catch(() => undefined)
             void (async () => {
-              const referral = await getReferralCredits().catch(() => null)
+              const [referral, ledger] = await Promise.all([
+                getReferralCredits().catch(() => null),
+                getMemberTransactions().catch(() => null),
+              ])
               if (!mounted) return
               setReferralCredits(referral)
+              setWalletTransactions(
+                rowsFrom(ledger, 'transactions', 'items', 'data.transactions', 'data.items', 'data'),
+              )
               if (referral && Number(referral.available) > 0) {
-                const ledger = await getMemberTransactions().catch(() => null)
-                if (mounted) setReferralPosted(referralTransactionRecorded(ledger))
+                setReferralPosted(referralTransactionRecorded(ledger))
               }
             })()
           }
@@ -188,29 +197,84 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     [rows, section, referralAccountIncluded, referralPosted, referralAvailable],
   )
 
-  const accruedEarnings = useMemo(() => {
-    const fromInvestments = walletInvestments.reduce(
-      (sum, investment) => sum + toNumeric(investment.net_accrued_total ?? investment.accrued_total),
-      0,
-    )
-    if (fromInvestments > 0) return fromInvestments
-    return rows.reduce((sum, row) => {
-      const text = [row.name, row.account_name, row.type].filter(Boolean).join(' ').toLowerCase()
-      return /accru|interest|earning|yield/.test(text)
-        ? sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
-        : sum
-    }, 0)
-  }, [walletInvestments, rows])
+  const activeInvestments = useMemo(
+    () =>
+      walletInvestments.filter((investment) => {
+        const status = String(investment.status ?? 'active').toLowerCase()
+        return !/settled|completed|closed|paid|matured|refunded|cancelled/.test(status)
+      }),
+    [walletInvestments],
+  )
 
-  const settlementBalance = useMemo(() => {
-    const pendingAccounts = rows.reduce((sum, row) => {
-      const text = [row.status, row.name, row.account_name, row.type].filter(Boolean).join(' ').toLowerCase()
-      return /pending|settle|clearing|processing/.test(text)
-        ? sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
-        : sum
+  /** Unsettled interest: only active positions; settled positions already sit in Available. */
+  const investmentAccrued = useMemo(
+    () =>
+      activeInvestments.reduce(
+        (sum, investment) => sum + toNumeric(investment.net_accrued_total ?? investment.accrued_total),
+        0,
+      ),
+    [activeInvestments],
+  )
+
+  const accruedEarnings = investmentAccrued
+
+  const accountEarnings = useMemo(
+    () =>
+      rows.reduce((sum, row) => {
+        const text = [row.name, row.account_name, row.type].filter(Boolean).join(' ').toLowerCase()
+        return /accru|interest|earning|yield/.test(text)
+          ? sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
+          : sum
+      }, 0),
+    [rows],
+  )
+
+  const settledEarnings = useMemo(
+    () =>
+      walletTransactions.reduce((sum, transaction) => {
+        const text = [
+          transaction.description,
+          transaction.narration,
+          transaction.reference,
+          transaction.type,
+          transaction.kind,
+          transaction.category,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        if (!/interest|earning|yield|accrual/.test(text) || /principal|capital|deposit|referral|commission/i.test(text)) return sum
+        const amount = toNumeric(transaction.amount ?? transaction.value ?? transaction.total_amount)
+        return amount > 0 ? sum + amount : sum
+      }, 0),
+    [walletTransactions],
+  )
+
+  /** Lifetime interest: explicit ledger field when present, otherwise settled payouts plus active accrual. */
+  const totalEarned = useMemo(() => {
+    const explicit = walletInvestments.reduce((sum, investment) => {
+      const value = toNumeric(
+        (investment as any).total_earned ??
+          (investment as any).lifetime_earned ??
+          (investment as any).earned_total,
+      )
+      return sum + (value > 0 ? value : 0)
     }, 0)
-    return pendingAccounts + Math.max(0, toNumeric(referralCredits?.pending_hold))
-  }, [rows, referralCredits])
+    if (explicit > 0) return explicit
+    return Math.max(investmentAccrued + settledEarnings, accountEarnings)
+  }, [walletInvestments, investmentAccrued, settledEarnings, accountEarnings])
+
+  const projectedValue = useMemo(
+    () => activeInvestments.reduce((sum, investment) => sum + investmentProjectedValue(investment), 0),
+    [activeInvestments],
+  )
+
+  const projectedPrincipal = useMemo(
+    () => activeInvestments.reduce((sum, investment) => sum + toNumeric(investment.principal), 0),
+    [activeInvestments],
+  )
+
+  const projectedEarnings = Math.max(0, projectedValue - projectedPrincipal)
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
 
@@ -269,6 +333,19 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
         window.location.assign(redirect)
         return
+      }
+      if (mode === 'withdraw') {
+        const body = result?.withdrawal ?? result?.data?.withdrawal ?? result?.data ?? result ?? {}
+        const id = body?.withdrawal_id ?? body?.withdrawalId ?? body?.id ?? result?.withdrawal_id ?? result?.id
+        const reference = body?.reference ?? body?.payout_reference ?? result?.reference
+        const status = body?.status ?? result?.status
+        setWithdrawalShare({
+          id: id != null ? String(id) : undefined,
+          amount: amountNum,
+          status: status != null ? String(status) : undefined,
+          reference: reference != null ? String(reference) : undefined,
+          createdAt: body?.created_at ?? result?.created_at,
+        })
       }
       setActionMessage(mode === 'deposit'
         ? 'Deposit initialized. Follow the payment instructions returned by your payment provider.'
@@ -352,23 +429,44 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                 <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
-                  <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available balance</p>
+                  <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available</p>
                   <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
-                  <p className="mt-2 text-xs text-[#8eaea0]">USDT ledger · deposit or withdraw anytime</p>
+                  <p className="mt-2 text-xs text-[#8eaea0]">Settled USDT · ready to withdraw or reinvest</p>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Accrued earnings</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Accrued</p>
                     <p className="mt-2 text-lg font-semibold text-[#b9f47f]">{toMoney(accruedEarnings)}</p>
-                    <p className="mt-1 text-[10px] text-[#8eaea0]">From investments</p>
+                    <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">Earned, not yet settled · moves to Available when paid</p>
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Settlement</p>
-                    <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(settlementBalance)}</p>
-                    <p className="mt-1 text-[10px] text-[#8eaea0]">Pending / clearing</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Total earned</p>
+                    <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(totalEarned)}</p>
+                    <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">Lifetime investment interest · settled + accruing</p>
                   </div>
                 </div>
+
+                {activeInvestments.length > 0 && (
+                  <div className="mt-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Projected at maturity</p>
+                        <p className="mt-1 text-lg font-semibold text-[#f0dfb0]">{toMoney(projectedValue)}</p>
+                      </div>
+                      <Link
+                        href="/dashboard/investments"
+                        className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#b9f47f] underline underline-offset-2"
+                      >
+                        Maturity tracker <ArrowRight size={12} />
+                      </Link>
+                    </div>
+                    <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">
+                      Includes about {toMoney(projectedEarnings)} in projected earnings across {activeInvestments.length}{' '}
+                      active {activeInvestments.length === 1 ? 'position' : 'positions'}. This is an illustration, not the maturity tracker.
+                    </p>
+                  </div>
+                )}
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <button
@@ -676,6 +774,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       </div>
 
       <MemberTabBar />
+      <WithdrawalShareDialog
+        withdrawal={withdrawalShare}
+        memberName={memberName}
+        onClose={() => setWithdrawalShare(null)}
+      />
     </main>
   )
 }

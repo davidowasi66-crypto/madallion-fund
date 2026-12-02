@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
-import { memberSafeError } from '@/lib/member-routes'
+import { isActiveTierConflict, memberSafeError } from '@/lib/member-routes'
 import { getAutoRollover, migrateInvestmentTier, setAutoRollover } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
@@ -245,7 +245,16 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
               Change plan
             </Link>
           </div>
-          {activationError && <p role="alert" className="mt-3 text-sm text-rose-700">{activationError}</p>}
+          {activationError && (
+            <div role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+              <p>{activationError}</p>
+              {isActiveTierConflict(activationError) && (
+                <Link href="/dashboard/investments" className="mt-2 inline-block text-xs font-semibold underline">
+                  View your active position
+                </Link>
+              )}
+            </div>
+          )}
           {activationMessage && (
             <p role="status" className="mt-3 text-sm text-[#2f7a4a]">
               {activationMessage}{' '}

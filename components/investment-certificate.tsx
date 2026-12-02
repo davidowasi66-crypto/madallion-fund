@@ -6,7 +6,7 @@ import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2 } from 'luci
 import type { Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { ShareLinkManager } from '@/components/share-link-manager'
-import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, toDate, xml } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
 
 function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: string): string {
   const serial = String(investmentId ?? '').replace(/\D/g, '').slice(-6).padStart(6, '0')
@@ -171,6 +171,73 @@ export function certificateSvg({
   </svg>`
 }
 
+export type InvestmentCertificateView = {
+  canGenerate: boolean
+  plan: string
+  holder: string
+  principal: string
+  expected: string
+  certificateId: string
+  issued: string
+  maturity: string
+  currency: string
+  rate: string
+  term: string
+  displayUrl: string
+  plansUrl: string
+  caption: string
+  svg: string
+}
+
+export function buildInvestmentCertificateView({
+  investment,
+  certificate,
+  memberName = '',
+  origin,
+  qrDataUrl = '',
+}: {
+  investment: Investment
+  certificate?: Record<string, any> | null
+  memberName?: string
+  origin: string
+  qrDataUrl?: string
+}): InvestmentCertificateView {
+  const plansUrl = `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
+  const displayUrl = `${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}/plans`
+  const principalValue = Number(certificate?.principal ?? investment.principal ?? 0)
+  const canGenerate = Number.isFinite(principalValue) && principalValue > 0
+  const currency = 'USDT'
+  const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
+  const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
+  const certificateId = certificate?.certificate_id != null
+    ? String(certificate.certificate_id)
+    : stableCertificateId(investment.id, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)
+  const principal = certificate?.display_principal ?? money(principalValue)
+  const expectedValue = expectedReturn(investment, certificate)
+  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
+  const { label: rate, term } = certificateRate(investment, certificate)
+  const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
+  const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
+  const maturity = dateLabel(
+    certificate?.maturity_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
+    'Per plan terms',
+  )
+  const svg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl })
+  return { canGenerate, plan, holder, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, plansUrl, caption, svg }
+}
+
+/** Builds and shares the investment certificate image outside the dashboard card. */
+export async function shareInvestmentCertificate(investment: Investment, memberName = ''): Promise<'shared' | 'downloaded'> {
+  const certificate = investment.id != null ? await getInvestmentCertificate(investment.id).catch(() => null) : null
+  const origin = typeof window === 'undefined' ? 'https://madallion-fund.vercel.app' : window.location.origin
+  const qrDataUrl = await makeQrDataUrl(`${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`)
+  const view = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl })
+  if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
+  const blob = await renderPng(view.svg, 1080, 1350)
+  const file = new File([blob], `madallion-certificate-${view.certificateId}.png`, { type: 'image/png' })
+  return shareImage(file, 'My Madallion investment certificate', view.caption)
+}
+
 export function InvestmentCertificate({ investment, memberName = '' }: { investment: Investment; memberName?: string }) {
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -188,7 +255,6 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   }, [])
 
   const plansUrl = `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
-  const displayUrl = `${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}/plans`
 
   useEffect(() => {
     let active = true
@@ -198,39 +264,20 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     return () => { active = false }
   }, [plansUrl])
 
-  const principalValue = Number(certificate?.principal ?? investment.principal ?? 0)
-  const canGenerate = Number.isFinite(principalValue) && principalValue > 0
-  const currency = 'USDT'
-  const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
-  const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
+  const view = useMemo(
+    () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl }),
+    [investment, certificate, memberName, origin, qrDataUrl],
+  )
   const publicShareUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
   const verified = certificate?.is_verified === true || certificate?.is_verified === 'true'
-  const certificateId = certificate?.certificate_id != null
-    ? String(certificate.certificate_id)
-    : stableCertificateId(investmentId, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)
-  const principal = certificate?.display_principal ?? money(principalValue)
-  const expectedValue = expectedReturn(investment, certificate)
-  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
-  const { label: rate, term } = certificateRate(investment, certificate)
-  const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
-  const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
-  const maturity = dateLabel(
-    certificate?.maturity_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
-    'Per plan terms',
-  )
-
-  const svg = useMemo(
-    () => certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl }),
-    [holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl],
-  )
-  const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
+  const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`, [view.svg])
 
   async function createFile() {
-    if (!canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
+    if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
     const qr = qrDataUrl || await makeQrDataUrl(plansUrl)
-    const exportSvg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl: qr })
-    const blob = await renderPng(exportSvg, 1080, 1350)
-    return new File([blob], `madallion-certificate-${certificateId}.png`, { type: 'image/png' })
+    const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr })
+    const blob = await renderPng(exportView.svg, 1080, 1350)
+    return new File([blob], `madallion-certificate-${exportView.certificateId}.png`, { type: 'image/png' })
   }
 
   async function download() {
@@ -251,7 +298,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     setMessage('')
     try {
       const file = await createFile()
-      const text = `My Madallion investment certificate · ${plan} · ${rate} · ${term} · Explore plans: ${plansUrl}`
+      const text = `My Madallion investment certificate · ${view.plan} · ${view.rate} · ${view.term} · Explore plans: ${plansUrl}`
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
         await navigator.share({ files: [file], title: 'My Madallion investment certificate', text })
         setMessage('Certificate shared.')
@@ -269,7 +316,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
 
   async function copyCaption() {
     try {
-      await navigator.clipboard.writeText(caption)
+      await navigator.clipboard.writeText(view.caption)
       setCopied(true)
       setMessage('Caption copied. Paste it with your certificate image.')
       window.setTimeout(() => setCopied(false), 2200)
@@ -301,7 +348,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
           aria-label="Open Madallion plans in a new tab"
           className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]"
         >
-          <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${holder}`} className="block w-full rounded-xl" />
+          <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${view.holder}`} className="block w-full rounded-xl" />
           <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
             Open plans page ↗
           </span>
@@ -310,9 +357,9 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[
-          ['Invested', principal],
-          ['Daily rate', rate],
-          ['Term', term],
+          ['Invested', view.principal],
+          ['Daily rate', view.rate],
+          ['Term', view.term],
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-[#dfe8e2] bg-[#f4f8f3] px-3 py-2 lg:border-white/10 lg:bg-white/[.045]">
             <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#829088] lg:text-[#94A69D]">{label}</p>
@@ -322,13 +369,13 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={!canGenerate || busy} onClick={() => void share()} className="soft-3d-button inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+        <button type="button" disabled={!view.canGenerate || busy} onClick={() => void share()} className="soft-3d-button inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40">
           <Share2 size={14} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share image'}
         </button>
-        <button type="button" disabled={!canGenerate || busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] disabled:cursor-not-allowed disabled:opacity-40 lg:border-white/15 lg:text-white">
+        <button type="button" disabled={!view.canGenerate || busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] disabled:cursor-not-allowed disabled:opacity-40 lg:border-white/15 lg:text-white">
           <Download size={14} aria-hidden="true" /> Download
         </button>
-        <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
+        <a href={`https://wa.me/?text=${encodeURIComponent(view.caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
           <MessageCircle size={14} aria-hidden="true" /> WhatsApp
         </a>
         <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
@@ -349,7 +396,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
         <span className="text-[11px] text-[#708079] lg:text-[#8eaea0]">{verified ? 'Signed public link verified.' : publicShareUrl ? 'Signed public link available.' : 'Image sharing works without a public link.'}</span>
       </div>
 
-      {!canGenerate && <p className="mt-3 text-xs text-amber-700 lg:text-amber-200">The certificate appears once the investment has a principal amount.</p>}
+      {!view.canGenerate && <p className="mt-3 text-xs text-amber-700 lg:text-amber-200">The certificate appears once the investment has a principal amount.</p>}
       {investmentId != null && <ShareLinkManager investmentId={investmentId} existingUrl={publicShareUrl} />}
       {message && <p role="status" className="mt-3 text-xs text-[#60716b] lg:text-[#a8c7b8]">{message}</p>}
     </section>

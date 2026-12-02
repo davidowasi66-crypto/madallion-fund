@@ -12,7 +12,7 @@ function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-function proofSvg({
+export function proofSvg({
   typeLabel,
   headline,
   holder,

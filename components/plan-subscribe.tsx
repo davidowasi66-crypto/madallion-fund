@@ -9,6 +9,7 @@ import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, 
 import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
+import { isActiveTierConflict, memberSafeError } from '@/lib/member-routes'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
@@ -44,6 +45,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [tierConflict, setTierConflict] = useState(false)
   const [shareInvestment, setShareInvestment] = useState<Investment | null>(null)
 
   useEffect(() => {
@@ -132,6 +134,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     }
     setSubmitting(true)
     setError('')
+    setTierConflict(false)
     setMessage('')
     try {
       const principalMinor = Math.round(Number(amount) * 100)
@@ -151,11 +154,13 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
       if (referralPayoutFrom(result)) await mutate(isReferralSwrKey)
       setMessage('Investment created. Your certificate is ready to share.')
+      setTierConflict(false)
       setShareInvestment(createdInvestment(result, plan, Number(amount)))
       setOpen(false)
       setAmount('')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to create the investment.')
+      setError(memberSafeError(cause, 'Unable to create the investment.'))
+      setTierConflict(isActiveTierConflict(cause))
     } finally {
       setSubmitting(false)
     }
@@ -167,6 +172,8 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         type="button"
         onClick={() => {
           setAmount(minimum ? String(minimum) : '')
+          setError('')
+          setTierConflict(false)
           setOpen(true)
         }}
         className={`mt-8 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566] focus-visible:ring-offset-2 ${ctaClass}`}
@@ -176,7 +183,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center">
-          <form onSubmit={continueToDeposit} className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
+          <form onSubmit={continueToDeposit} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Fund this plan</p>
@@ -279,7 +286,16 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                 <Link href="/dashboard/investments" className="font-semibold underline">View portfolio</Link>
               </p>
             )}
-            {error && <p role="alert" className="mt-3 text-xs text-rose-300">{error}</p>}
+            {error && (
+              <div role="alert" className="mt-3 rounded-xl border border-rose-300/30 bg-rose-300/10 p-3 text-xs text-rose-200">
+                <p>{error}</p>
+                {tierConflict && (
+                  <Link href="/dashboard/investments" className="mt-2 inline-block font-semibold underline">
+                    View your active position
+                  </Link>
+                )}
+              </div>
+            )}
           </form>
         </div>
       )}
