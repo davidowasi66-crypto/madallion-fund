@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpFromLine, Banknote } from 'lucide-react'
 import { AdminShell, SectionCard } from '@/components/admin-shell'
+import { ApprovalDecisionForm } from '@/components/approval-decision'
 import { OtcRecordForm } from '@/components/otc-record-form'
 import { getAdminPending, type AdminPendingResponse } from '@/lib/xano-admin'
 
@@ -60,7 +61,8 @@ export default function AdminWithdrawalsPage() {
                 <th className="pb-3 pr-4">Partner</th>
                 <th className="pb-3 pr-4">Status</th>
                 <th className="pb-3 pr-4">Proof</th>
-                <th className="pb-3">Date</th>
+                <th className="pb-3 pr-4">Date</th>
+                <th className="pb-3">Decision</th>
               </tr>
             </thead>
             <tbody>
@@ -86,11 +88,18 @@ export default function AdminWithdrawalsPage() {
                       ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-NG')
                       : '—'}
                   </td>
+                  <td className="py-3 pl-2 align-top">
+                    {String(row.status ?? '').toLowerCase() === 'pending' ? (
+                      <ApprovalDecisionForm kind="withdrawals" item={row} onRecorded={async () => setRefreshKey((value) => value + 1)} />
+                    ) : (
+                      <span className="text-xs text-slate-500">Decided</span>
+                    )}
+                  </td>
                 </tr>
               ))}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={9} className="py-8 text-center text-slate-500">
                     <ArrowUpFromLine size={20} className="mx-auto mb-2 text-slate-600" />
                     No withdrawals in the pending queue.
                   </td>
