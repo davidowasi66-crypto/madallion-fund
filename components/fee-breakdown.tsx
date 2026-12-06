@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { ReceiptText } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getFeePolicy, getInvestmentFeeSummary } from '@/lib/investment-controls-api'
+import { FEE_SCHEDULE, FEE_SCHEDULE_ROWS, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
@@ -56,11 +57,34 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
         <ReceiptText size={18} className="shrink-0 text-[#65a85c]" aria-hidden="true" />
       </div>
 
+      <dl className="mt-3 divide-y divide-[#eef2ee] text-xs">
+        {FEE_SCHEDULE_ROWS.map((rule) => (
+          <div key={rule.channel} className="flex items-center justify-between gap-3 py-2">
+            <dt className="text-[#60716b]">{rule.label}</dt>
+            <dd className="text-right font-semibold text-[#0b4537]">
+              {formatFeePct(rule.feeBps)}
+              <span className="ml-2 text-[11px] font-normal text-[#829088]">
+                {rule.minimumAmount > 0 ? `min ${formatUsdt(rule.minimumAmount)}` : '—'}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[11px] leading-4 text-[#829088]">
+        {FEE_SCHEDULE.scheduled_settlement.label} is {formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} with a{' '}
+        {formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)} minimum. Your first withdrawal is{' '}
+        {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} from {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)};
+        later on-demand withdrawals carry {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} from{' '}
+        {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}. Maturity principal returns at{' '}
+        {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)}.
+      </p>
+
       {policyLoading ? (
-        <p className="mt-3 text-xs text-[#708079]">Loading the published fee schedule…</p>
+        <p className="mt-3 text-[11px] text-[#829088]">Checking the ledger for any published overrides…</p>
       ) : policy ? (
-        <>
-          <dl className="mt-3 divide-y divide-[#eef2ee] text-xs">
+        <div className="mt-3 border-t border-[#eef2ee] pt-3">
+          <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">Other published ledger fees</p>
+          <dl className="mt-2 divide-y divide-[#eef2ee] text-xs">
             {FEE_ROWS.map(([key, label]) => (
               <div key={key} className="flex items-center justify-between gap-3 py-2">
                 <dt className="text-[#60716b]">{label}</dt>
@@ -79,11 +103,10 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
             </p>
           )}
           {policy.effective_from && <p className="mt-2 text-[11px] text-[#829088]">{effectiveLabel(policy.effective_from)}</p>}
-        </>
+        </div>
       ) : (
-        <p className="mt-3 rounded-xl bg-[#f4f8f3] px-3 py-2 text-xs leading-5 text-[#60716b]">
-          The published fee schedule is not connected yet. Ask operations to enable the fee policy route before
-          relying on these figures.
+        <p className="mt-3 text-[11px] leading-4 text-[#829088]">
+          Ledger overrides are not connected. The published schedule above still applies.
         </p>
       )}
 

@@ -19,6 +19,14 @@ export const TRIAL_MAX_AMOUNT = 49
 export const TRIAL_MAX_DAYS = 30
 export const MONTHLY_SETTLEMENT_DAY = 30
 export const MAX_SETTLEMENT_TERM_SHARE = 0.25
+export const ROLLOVER_OFFER_DAYS_BEFORE = 3
+export const ROLLOVER_OFFER_BONUS_BPS = 2
+export const GROWTH_MODE_RATE_BONUS_BPS = 5
+export const GROWTH_MODE_COMPOUND_PCT = 100
+export const LOCK_BOOST_RATE_BONUS_BPS = 4
+export const LOCK_BOOST_EXTENSION_OPTIONS = [7, 14, 30] as const
+export const AUTO_ROLLOVER_DEFAULT_TERMS = 1
+export const AUTO_ROLLOVER_CANCEL_DAYS_BEFORE = 3
 
 export const ordinal = (value: number): string => {
   const mod100 = value % 100
@@ -159,4 +167,31 @@ export function earlyExitNet(principal: number, plan?: CadenceSource | null): nu
 export function earlyExitTerms(plan: CadenceSource | null | undefined): string {
   if (!earlyExitAllowed(plan)) return isTrialPlan(plan) ? 'Not available on Trial.' : 'No early withdrawal on this plan.'
   return `${(earlyExitPenaltyBps(plan) / 100).toFixed(2)}% principal penalty. Unpaid interest is forfeited.`
+}
+
+export function rolloverOfferOpen(maturity: number | null | undefined, now = Date.now()): boolean {
+  if (maturity == null || !Number.isFinite(maturity)) return false
+  const remaining = maturity - now
+  return remaining > 0 && remaining <= ROLLOVER_OFFER_DAYS_BEFORE * 86_400_000
+}
+
+export function rolloverOfferRateBps(baseBps: number): number {
+  return Math.max(0, Number(baseBps) || 0) + ROLLOVER_OFFER_BONUS_BPS
+}
+
+export function growthModeRateBps(baseBps: number): number {
+  return Math.max(0, Number(baseBps) || 0) + GROWTH_MODE_RATE_BONUS_BPS
+}
+
+export function rolloverOfferTerms(planName?: string): string {
+  const plan = planName?.trim() || 'the same tier'
+  return `Roll into ${plan} at +${(ROLLOVER_OFFER_BONUS_BPS / 100).toFixed(2)}%/day for one term. Your principal stays in place.`
+}
+
+export function lockBoostRateBps(baseBps: number): number {
+  return Math.max(0, Number(baseBps) || 0) + LOCK_BOOST_RATE_BONUS_BPS
+}
+
+export function lockBoostTerms(extensionDays: number): string {
+  return `Extend this term by ${extensionDays} ${extensionDays === 1 ? 'day' : 'days'} at +${(LOCK_BOOST_RATE_BONUS_BPS / 100).toFixed(2)}%/day on the extension. Your current term stays unchanged.`
 }

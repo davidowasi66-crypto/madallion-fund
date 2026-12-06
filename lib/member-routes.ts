@@ -10,6 +10,9 @@ export type ReferralCredits = {
   currency: string
   qualified?: number | boolean | string
   referrals?: number
+  monthly_cap?: number
+  carry_forward?: number
+  second_level?: number
 }
 
 /** GET /api:ledger-api/referral/me */
@@ -23,6 +26,9 @@ export type ReferralMe = {
   cap?: number
   credits?: number
   referrals?: number
+  monthly_cap?: number
+  carry_forward?: number
+  second_level?: number
 }
 
 /** GET /api:ledger-api/investments/{investment_id}/certificate */
@@ -116,6 +122,9 @@ function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
     currency: 'NGN',
     qualified: me.qualified,
     referrals: me.referrals,
+    monthly_cap: me.monthly_cap != null ? numField(me.monthly_cap) : undefined,
+    carry_forward: me.carry_forward != null ? numField(me.carry_forward) : undefined,
+    second_level: me.second_level != null ? numField(me.second_level) : undefined,
   }
 }
 
@@ -148,6 +157,9 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
       currency: String(body.currency ?? 'NGN'),
       qualified: body.qualified,
       referrals: body.referrals != null ? numField(body.referrals) : undefined,
+      monthly_cap: body.monthly_cap != null ? numField(body.monthly_cap) : undefined,
+      carry_forward: body.carry_forward != null ? numField(body.carry_forward) : undefined,
+      second_level: body.second_level != null ? numField(body.second_level) : undefined,
     }
     if (credit.available > 0) {
       markLocalReferralCreditsSynced('xano-referral-credits')
@@ -198,6 +210,9 @@ export async function getReferralMe(): Promise<ReferralMe | null> {
         body.referrals != null || body.referrals_count != null
           ? numField(body.referrals ?? body.referrals_count)
           : undefined,
+      monthly_cap: body.monthly_cap != null ? numField(body.monthly_cap) : undefined,
+      carry_forward: body.carry_forward != null ? numField(body.carry_forward) : undefined,
+      second_level: body.second_level != null ? numField(body.second_level) : undefined,
     }
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)

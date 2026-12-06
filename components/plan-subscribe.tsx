@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { ArrowRight } from 'lucide-react'
 import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, type Plan } from '@/lib/investment-api'
-import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
+import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
-import { cadenceDescription, cadenceLabel, earlyExitTerms } from '@/lib/payout-cadence'
+import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE, AUTO_ROLLOVER_DEFAULT_TERMS, cadenceDescription, cadenceLabel, earlyExitTerms, GROWTH_MODE_RATE_BONUS_BPS } from '@/lib/payout-cadence'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 
@@ -42,7 +42,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
   const [rollover, setRollover] = useState(true)
-  const [mode, setMode] = useState<'both' | 'principal_only'>('both')
+  const [mode, setMode] = useState<'both' | 'principal_only' | 'growth'>('both')
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -96,22 +96,34 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     const value = Number(amount)
     if (!Number.isFinite(value) || value <= 0) return 'Enter a valid principal amount.'
     if (minimum && value < minimum) return `The minimum for this plan is ${money(minimum)}.`
-    if (maximum && value > maximum) return `The maximum for this plan is ${money(maximum)}.`
+    if (maximum && value > maximum) {
+      return tierCapBoundary(plan, value, planCatalogue?.plans ?? [])?.message ?? `The maximum for this plan is ${money(maximum)}.`
+    }
     return ''
   }
 
   const intendedAmount = Number(amount)
+  const capBoundary =
+    Number.isFinite(intendedAmount) && intendedAmount > 0
+      ? tierCapBoundary(plan, intendedAmount, planCatalogue?.plans ?? [])
+      : null
   const suggestedPlan =
     Number.isFinite(intendedAmount) && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && planCatalogue?.plans?.length
       ? findPlansForAmount(planCatalogue.plans, intendedAmount, Number(plan.id))[0] ?? null
       : null
 
-  function chooseSuggestedPlan(next: Plan) {
-    const value = Math.round(Number(amount))
-    if (!Number.isFinite(value) || value <= 0) return
-    rememberPendingPlan(next, value)
+  function choosePlanAmount(next: Plan, value: number) {
+    const nextMinimum = planMinimum(next)
+    const nextMaximum = planMaximum(next)
+    const safe = Math.max(nextMinimum, nextMaximum > 0 ? Math.min(value, nextMaximum) : value)
+    if (!Number.isFinite(safe) || safe <= 0) return
+    rememberPendingPlan(next, safe)
     setOpen(false)
-    router.push(authenticated ? planDepositHref(next, value) : registerForPlanHref(next, value))
+    router.push(authenticated ? planDepositHref(next, safe) : registerForPlanHref(next, safe))
+  }
+
+  function chooseSuggestedPlan(next: Plan) {
+    choosePlanAmount(next, Number(amount))
   }
 
   function continueToDeposit(event: React.FormEvent) {
@@ -145,6 +157,8 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         currency: 'NGN',
         rollover_enabled: rollover,
         rollover_mode: mode,
+        rollover_terms: AUTO_ROLLOVER_DEFAULT_TERMS,
+        cancel_before_days: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
       })
       if (!result) {
         setError('Xano did not accept this investment.')
@@ -217,6 +231,30 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               {minimum ? `Minimum ${money(minimum)}` : 'Minimum shown at deposit'}{maximum ? ` · Maximum ${money(maximum)}` : ''}
             </p>
 
+            {capBoundary && (
+              <div className="mt-3 rounded-xl border border-[#E7D3A1]/40 bg-[#E7D3A1]/10 p-3" role="alert">
+                <p className="text-xs leading-5 text-[#F3E4BE]">{capBoundary.message}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAmount(String(capBoundary.cap))}
+                    className="inline-flex min-h-9 items-center rounded-lg border border-[#E7D3A1]/40 px-3 text-[11px] font-semibold text-[#F3E4BE]"
+                  >
+                    Deposit {money(capBoundary.cap)}
+                  </button>
+                  {capBoundary.nextPlan && (
+                    <button
+                      type="button"
+                      onClick={() => choosePlanAmount(capBoundary.nextPlan!, Math.max(0, capBoundary.amount - capBoundary.cap))}
+                      className="inline-flex min-h-9 items-center rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
+                    >
+                      Open {capBoundary.nextPlan.name}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {suggestedPlan && (
               <div className="mt-3 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">A better-fit tier</p>
@@ -249,10 +287,10 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Reinvestment preference</p>
-                  <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest earnings</p>
+                  <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest & growth</p>
                   <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
                     At maturity, principal returns automatically. Turn this on only if you want to renew the plan with your chosen balance.
-                    This is a standing preference, not a one-time action.
+                    Growth mode compounds 100% daily at +{(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day with no settlements for the fixed term. This is a standing preference, not a one-time action.
                   </p>
                 </div>
                 <button
@@ -271,12 +309,22 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               </div>
               <label className="mt-3 block">
                 <span className="text-xs text-[#94A69D]">What gets reinvested</span>
-                <select value={mode} onChange={(e) => setMode(e.target.value as 'both' | 'principal_only')} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
+                <select value={mode} onChange={(e) => {
+                  const next = e.target.value as 'both' | 'principal_only' | 'growth'
+                  setMode(next)
+                  if (next === 'growth') setRollover(true)
+                }} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
                   <option value="both">Principal + earnings</option>
                   <option value="principal_only">Principal only (earnings to wallet)</option>
+                  <option value="growth">Growth · 100% compounds, no settlements (+{(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day)</option>
                 </select>
               </label>
-              <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">Frequency: at maturity · Destination: same plan. You can change this later from the investment.</p>
+              <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">
+                {mode === 'growth'
+                  ? 'Frequency: daily compounding · no settlements · Destination: same plan · fixed term.'
+                  : 'Frequency: at maturity · Destination: same plan.'}{' '}
+                You can change this later from the investment.
+              </p>
             </div>
 
             <button disabled={submitting || Boolean(amountError())} className="plan-cta mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-60">

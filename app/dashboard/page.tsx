@@ -28,7 +28,6 @@ import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
 import {
   getLedgerProfile,
   getMemberAccounts,
-  getMemberLedgers,
   getMemberTransactions,
   getMemberAccountStatement,
 } from '@/lib/xano-ledger'
@@ -58,7 +57,6 @@ export default function DashboardPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [ready, setReady] = useState(false)
   const [profile, setProfile] = useState<Row | null>(null)
-  const [ledgers, setLedgers] = useState<Row[]>([])
   const [accounts, setAccounts] = useState<Row[]>([])
   const [transactions, setTransactions] = useState<Row[]>([])
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
@@ -67,6 +65,8 @@ export default function DashboardPage() {
   const [statementLoading, setStatementLoading] = useState(false)
   const [statementError, setStatementError] = useState('')
   const [error, setError] = useState('')
+  const [rateLimited, setRateLimited] = useState(false)
+  const [autoRetries, setAutoRetries] = useState(0)
   const [hideBalance, setHideBalance] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
 
@@ -104,27 +104,11 @@ export default function DashboardPage() {
         return
       }
 
-      const settled = await Promise.allSettled([
-        getMemberLedgers(),
-        getMemberAccounts(),
-        getMemberTransactions(),
-      ])
+      const settled = await Promise.allSettled([getMemberAccounts(), getMemberTransactions()])
       if (!mounted) return
 
-      const [ledgerResult, accountResult, transactionResult] = settled
+      const [accountResult, transactionResult] = settled
       let softNotice = ''
-
-      if (ledgerResult.status === 'fulfilled') {
-        setLedgers(rowsFrom(ledgerResult.value, 'ledgers', 'items', 'data'))
-      } else {
-        const msg = ledgerResult.reason instanceof Error ? ledgerResult.reason.message : 'Ledgers unavailable'
-        if (expiredSession(msg)) {
-          clearXanoSession()
-          router.replace('/login?next=/dashboard')
-          return
-        }
-        softNotice = msg
-      }
 
       if (accountResult.status === 'fulfilled') {
         const accountRows = rowsFrom(accountResult.value, 'accounts', 'items', 'data')
@@ -137,12 +121,8 @@ export default function DashboardPage() {
           router.replace('/login?next=/dashboard')
           return
         }
-        softNotice = softNotice || msg
+        softNotice = msg
       }
-
-      void getReferralCredits()
-        .then((credits) => { if (mounted) setReferralCredits(credits) })
-        .catch(() => undefined)
 
       if (transactionResult.status === 'fulfilled') {
         setTransactions(rowsFrom(transactionResult.value, 'transactions', 'items', 'data'))
@@ -156,20 +136,29 @@ export default function DashboardPage() {
         softNotice = softNotice || msg
       }
 
-      const allFailed =
-        ledgerResult.status === 'rejected' &&
-        accountResult.status === 'rejected' &&
-        transactionResult.status === 'rejected'
+      const allFailed = accountResult.status === 'rejected' && transactionResult.status === 'rejected'
+      const limited = allFailed && /(?:^|\D)429(?:\D|$)|rate limit/i.test(softNotice)
+      setRateLimited(limited)
       if (allFailed && softNotice) {
         setError(
-          /(?:^|\D)429(?:\D|$)|rate limit/i.test(softNotice)
-            ? 'The ledger is busy right now. Wait a moment, then retry.'
+          limited
+            ? 'The ledger is busy right now. Retrying automatically…'
             : 'Account details could not be loaded. Please try again shortly.',
         )
       } else {
         setError('')
+        setAutoRetries(0)
       }
       setReady(true)
+
+      // Referral credits are secondary; let the account snapshot paint first so
+      // it does not compete with the initial ledger burst.
+      window.setTimeout(() => {
+        if (!mounted) return
+        void getReferralCredits()
+          .then((credits) => { if (mounted) setReferralCredits(credits) })
+          .catch(() => undefined)
+      }, 1500)
     }
 
     void load()
@@ -177,6 +166,16 @@ export default function DashboardPage() {
       mounted = false
     }
   }, [router, loadAttempt])
+
+  useEffect(() => {
+    if (!rateLimited || autoRetries >= 2) return
+    const timer = window.setTimeout(() => {
+      setAutoRetries((count) => count + 1)
+      setReady(false)
+      setLoadAttempt((attempt) => attempt + 1)
+    }, 9000)
+    return () => window.clearTimeout(timer)
+  }, [rateLimited, autoRetries])
 
   async function loadStatement(accountId: string) {
     setStatementAccount(accountId)
@@ -202,7 +201,7 @@ export default function DashboardPage() {
 
   const role = String(profile?.role ?? '').toLowerCase()
   const isAdmin = role === 'admin' || role === 'superadmin'
-  const currency = String(profile?.currency ?? profile?.base_currency ?? ledgers[0]?.currency ?? 'NGN')
+  const currency = String(profile?.currency ?? profile?.base_currency ?? accounts[0]?.currency ?? 'NGN')
   const referralAvailable = Math.max(0, toNumeric(referralCredits?.available))
   const referralAccountIncluded = accounts.some((account) =>
     /referral|commission|bonus|reward/i.test(
@@ -401,12 +400,14 @@ export default function DashboardPage() {
                 type="button"
                 onClick={() => {
                   setError('')
+                  setRateLimited(false)
+                  setAutoRetries(0)
                   setReady(false)
                   setLoadAttempt((attempt) => attempt + 1)
                 }}
                 className="rounded-lg px-2 py-1 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
               >
-                Retry
+                Retry now
               </button>
             </div>
           )}

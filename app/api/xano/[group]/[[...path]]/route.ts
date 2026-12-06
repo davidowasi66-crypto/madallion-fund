@@ -17,6 +17,27 @@ function xanoBase(group: string) {
 const SESSION_COOKIE = 'madallion_xano_session'
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])
 
+const READ_CACHE_TTL_MS = 4_000
+const READ_CACHE_MAX = 200
+type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
+const readCache = new Map<string, CachedRead>()
+
+function cacheKey(group: string, target: string, token?: string) {
+  return `${group}:${target}:${token ?? 'anon'}`
+}
+
+function pruneReadCache() {
+  const now = Date.now()
+  for (const [key, entry] of readCache) {
+    if (now - entry.at >= READ_CACHE_TTL_MS) readCache.delete(key)
+  }
+  while (readCache.size > READ_CACHE_MAX) {
+    const oldest = readCache.keys().next().value
+    if (oldest == null) break
+    readCache.delete(oldest)
+  }
+}
+
 function findToken(value: unknown): string | undefined {
   if (!value || typeof value !== 'object') return undefined
   for (const [key, nested] of Object.entries(value)) {
@@ -51,6 +72,20 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
     const sessionToken = request.cookies.get(SESSION_COOKIE)?.value
     if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`)
 
+    const isRead = request.method === 'GET' || request.method === 'HEAD'
+    const key = isRead ? cacheKey(group, target, sessionToken) : ''
+    if (isRead) {
+      const cached = readCache.get(key)
+      if (cached && Date.now() - cached.at < READ_CACHE_TTL_MS) {
+        const cachedHeaders = new Headers(cached.headers)
+        cachedHeaders.set('x-madallion-cache', 'hit')
+        return new NextResponse(cached.body, { status: cached.status, headers: cachedHeaders })
+      }
+    } else {
+      // Any write invalidates reads so the next render sees the new ledger state.
+      readCache.clear()
+    }
+
     const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 25000)
@@ -80,6 +115,21 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
         return result
       }
       return NextResponse.json({ message: 'Authentication service did not return a session.' }, { status: 502 })
+    }
+
+    if (isRead) {
+      const buffer = await response.arrayBuffer()
+      responseHeaders.set('x-madallion-cache', 'miss')
+      if (response.ok) {
+        readCache.set(key, {
+          at: Date.now(),
+          status: response.status,
+          headers: [...responseHeaders.entries()],
+          body: buffer,
+        })
+        pruneReadCache()
+      }
+      return new NextResponse(buffer, { status: response.status, headers: responseHeaders })
     }
 
     return new NextResponse(response.body, { status: response.status, headers: responseHeaders })

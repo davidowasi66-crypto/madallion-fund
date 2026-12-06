@@ -3,13 +3,15 @@
 import Link from 'next/link'
 import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
-import { RotateCw } from 'lucide-react'
+import { CalendarPlus, Lock, PlusCircle, RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
-import { getAutoRollover, migrateInvestmentTier, setAutoRollover } from '@/lib/investment-controls-api'
+import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE, AUTO_ROLLOVER_DEFAULT_TERMS, GROWTH_MODE_RATE_BONUS_BPS, LOCK_BOOST_EXTENSION_OPTIONS, LOCK_BOOST_RATE_BONUS_BPS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
+import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
@@ -99,6 +101,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   const [activating, setActivating] = useState(false)
   const [activationError, setActivationError] = useState('')
   const [activationMessage, setActivationMessage] = useState('')
+  const [autoRetry, setAutoRetry] = useState(0)
   const [shareInvestment, setShareInvestment] = useState<Investment | null>(null)
   useEffect(() => {
     const current = getXanoSession()
@@ -129,6 +132,19 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   const rateLimited = /(?:^|\D)429(?:\D|$)/.test(error instanceof Error ? error.message : '')
   const canActivate = pendingPlan != null && walletBalance >= pendingPlan.principal
 
+  useEffect(() => {
+    if (!rateLimited || autoRetry >= 2) return
+    const timer = window.setTimeout(() => {
+      setAutoRetry((count) => count + 1)
+      void mutate()
+    }, 9000)
+    return () => window.clearTimeout(timer)
+  }, [rateLimited, autoRetry, mutate])
+
+  useEffect(() => {
+    if (!rateLimited) setAutoRetry(0)
+  }, [rateLimited])
+
   async function activatePlan() {
     if (!pendingPlan || activating) return
     setActivating(true)
@@ -142,6 +158,8 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         currency: pendingPlan.currency,
         rollover_enabled: true,
         rollover_mode: 'both',
+        rollover_terms: AUTO_ROLLOVER_DEFAULT_TERMS,
+        cancel_before_days: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
       })
       if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
@@ -202,14 +220,17 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         <p className="mt-5 text-sm text-[#708079]">Sign in to view your investment progress.</p>
       ) : error ? (
         <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800">
-          <p className="max-w-md">{rateLimited ? 'The ledger is receiving too many requests. Wait a moment, then retry.' : 'Investment progress is temporarily unavailable. Your progress has not been changed.'}</p>
+          <p className="max-w-md">{rateLimited ? (autoRetry < 2 ? 'The ledger is busy. Retrying automatically…' : 'The ledger is receiving too many requests. Wait a moment, then retry.') : 'Investment progress is temporarily unavailable. Your progress has not been changed.'}</p>
           <button
             type="button"
-            onClick={() => void mutate()}
+            onClick={() => {
+              setAutoRetry(0)
+              void mutate()
+            }}
             disabled={isValidating}
             className="rounded-xl border border-rose-200 bg-white px-4 py-2 font-semibold text-rose-800 transition hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60"
           >
-            {isValidating ? 'Retrying…' : 'Retry'}
+            {isValidating ? 'Retrying…' : 'Retry now'}
           </button>
         </div>
       ) : active.length ? (
@@ -424,7 +445,7 @@ export function MaturityProgressBar({
   )
 }
 
-type ReinvestMode = 'both' | 'principal_only'
+type ReinvestMode = 'both' | 'principal_only' | 'growth'
 
 function investmentPlan(investment: Investment): Plan {
   return investment.plan ?? { name: investment.plan_name ?? 'this investment', duration_days: 30 }
@@ -433,15 +454,19 @@ function investmentPlan(investment: Investment): Plan {
 function reinvestProjection(investment: Investment, mode: ReinvestMode) {
   const plan = investmentPlan(investment)
   const principal = Number(investment.principal ?? 0)
-  const dailyPercent =
-    investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const baseBps =
+    investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
+  const effectiveBps = mode === 'growth' ? growthModeRateBps(baseBps) : baseBps
+  const dailyPercent = effectiveBps / 100
   const termDays = Math.max(1, Number(plan.duration_days ?? 30) || 30)
   if (!(principal > 0) || !(dailyPercent > 0) || !Number.isFinite(dailyPercent)) return null
   const dailyRate = dailyPercent / 100
   const value =
-    mode === 'principal_only'
-      ? principal * (1 + dailyRate * 365)
-      : principal * Math.pow(1 + dailyRate * termDays, 365 / termDays)
+    mode === 'growth'
+      ? principal * Math.pow(1 + dailyRate, 365)
+      : mode === 'principal_only'
+        ? principal * (1 + dailyRate * 365)
+        : principal * Math.pow(1 + dailyRate * termDays, 365 / termDays)
   return { value, dailyPercent, termDays, principal }
 }
 
@@ -462,7 +487,9 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
 
   useEffect(() => {
     if (typeof remote?.rollover_enabled === 'boolean') setEnabled(remote.rollover_enabled)
-    if (remote?.rollover_mode === 'both' || remote?.rollover_mode === 'principal_only') setMode(remote.rollover_mode)
+    if (remote?.rollover_mode === 'both' || remote?.rollover_mode === 'principal_only' || remote?.rollover_mode === 'growth') {
+      setMode(remote.rollover_mode)
+    }
   }, [remote?.rollover_enabled, remote?.rollover_mode])
 
   async function persist(nextEnabled: boolean, nextMode: ReinvestMode) {
@@ -471,7 +498,10 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
     setError('')
     setMessage('')
     try {
-      const saved = await setAutoRollover(investmentId, nextEnabled, nextMode)
+      const saved = await setAutoRollover(investmentId, nextEnabled, nextMode, {
+        terms: AUTO_ROLLOVER_DEFAULT_TERMS,
+        cancelBeforeDays: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
+      })
       if (!saved) {
         setError('Xano did not save the auto-reinvest preference.')
         return
@@ -482,7 +512,9 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
       }
       const savedValue = saved.rollover_enabled ?? nextEnabled
       const savedMode =
-        saved.rollover_mode === 'both' || saved.rollover_mode === 'principal_only' ? saved.rollover_mode : nextMode
+        saved.rollover_mode === 'both' || saved.rollover_mode === 'principal_only' || saved.rollover_mode === 'growth'
+          ? saved.rollover_mode
+          : nextMode
       setEnabled(savedValue)
       setMode(savedMode)
       onChange?.(savedValue)
@@ -492,9 +524,11 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
       )
       setMessage(
         savedValue
-          ? savedMode === 'principal_only'
-            ? `Auto-reinvest is on for ${planLabel}. Principal will renew at maturity; earnings return to your wallet.`
-            : `Auto-reinvest is on for ${planLabel}. Future payouts will be reinvested into this plan at maturity.`
+          ? savedMode === 'growth'
+            ? `Growth mode is on for ${planLabel}. 100% compounds daily at +${(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day with no settlements until maturity.`
+            : savedMode === 'principal_only'
+              ? `Auto-reinvest is on for ${planLabel}. Principal will renew at maturity; earnings return to your wallet.`
+              : `Auto-reinvest is on for ${planLabel}. Future payouts will be reinvested into this plan at maturity.`
           : `Auto-reinvest is off for ${planLabel}. Principal and earnings return to your wallet at maturity.`,
       )
     } catch (cause) {
@@ -513,7 +547,7 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
     toggle: () => persist(!(enabled ?? false), mode),
     changeMode: (nextMode: ReinvestMode) => {
       setMode(nextMode)
-      return persist(enabled ?? false, nextMode)
+      return persist(nextMode === 'growth' ? true : enabled ?? false, nextMode)
     },
   }
 }
@@ -530,7 +564,13 @@ export function AutoReinvestQuickToggle({ investment }: { investment: Investment
           {reinvest.enabled == null
             ? 'Preference pending'
             : on
-              ? `On · ${reinvest.mode === 'principal_only' ? 'principal renews' : 'principal + earnings'}`
+              ? `On · ${
+                  reinvest.mode === 'growth'
+                    ? 'growth mode'
+                    : reinvest.mode === 'principal_only'
+                      ? 'principal renews'
+                      : 'principal + earnings'
+                }`
               : 'Off · paid to wallet'}
         </p>
       </div>
@@ -582,13 +622,23 @@ export function AutoRolloverToggle({
           </span>
           <div>
             <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Investment preference</p>
-            <h3 id={`auto-reinvest-${investment.id}`} className="mt-1 text-sm font-semibold">Auto-reinvest earnings</h3>
+            <h3 id={`auto-reinvest-${investment.id}`} className="mt-1 text-sm font-semibold">Auto-reinvest & growth</h3>
             <p className="plan-muted mt-1 max-w-md text-xs leading-5">
-              Automatically renew this plan at maturity so your principal and earnings keep working. This stays on for future maturity cycles until you turn it off.
+              Opt in to renew this plan at maturity at the same rate. One term by default; cancel any time before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds 100% daily at +{(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day with no settlements for the fixed term.
             </p>
             <p className="plan-muted mt-2 text-[11px] leading-5">
               Currently <span className="plan-accent font-semibold">{reinvest.enabled == null ? 'pending' : on ? 'On' : 'Off'}</span>
-              {reinvest.enabled == null ? ' — waiting for the ledger.' : on ? ` · ${reinvest.mode === 'principal_only' ? 'principal renews; earnings go to your wallet' : 'principal + earnings renew into this plan'}.` : ' · nothing is reinvested; funds return to your wallet.'}
+              {reinvest.enabled == null
+                ? ' — waiting for the ledger.'
+                : on
+                  ? ` · ${
+                      reinvest.mode === 'growth'
+                        ? 'growth mode compounds 100% with no settlements'
+                        : reinvest.mode === 'principal_only'
+                          ? 'principal renews; earnings go to your wallet'
+                          : 'principal + earnings renew into this plan'
+                    }.`
+                  : ' · nothing is reinvested; funds return to your wallet.'}
             </p>
           </div>
         </div>
@@ -608,7 +658,7 @@ export function AutoRolloverToggle({
             </span>
             {reinvest.busy ? 'Saving…' : on ? 'On' : 'Off'}
           </button>
-          <p className="plan-muted text-right text-[10px]">Future payouts · not one-time</p>
+          <p className="plan-muted text-right text-[10px]">One term default · cancel before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}</p>
         </div>
       </div>
 
@@ -624,30 +674,45 @@ export function AutoRolloverToggle({
             >
               <option value="both">Principal + earnings</option>
               <option value="principal_only">Principal only · earnings to wallet</option>
+              <option value="growth">Growth · 100% compounds, no settlements</option>
             </select>
           </label>
           <div className="plan-muted mt-3 flex items-center justify-between gap-2 text-[10px]">
             <span>Frequency</span>
-            <span className="font-semibold">At maturity</span>
+            <span className="font-semibold">{reinvest.mode === 'growth' ? 'Daily compounding' : 'At maturity'}</span>
           </div>
           <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
             <span>Destination</span>
-            <span className="font-semibold">Same plan</span>
+            <span className="font-semibold">{reinvest.mode === 'growth' ? 'Same plan · fixed term' : 'Same plan'}</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Term</span>
+            <span className="font-semibold">{AUTO_ROLLOVER_DEFAULT_TERMS} term</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Cancel</span>
+            <span className="font-semibold">Before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}</span>
           </div>
         </div>
 
         <div className="plan-inset rounded-xl border px-3 py-3">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">
-            {reinvest.mode === 'principal_only' ? 'Estimated total after 12 months' : 'Estimated value after 12 months if reinvested'}
+            {reinvest.mode === 'growth'
+              ? 'Estimated value after 12 months in growth mode'
+              : reinvest.mode === 'principal_only'
+                ? 'Estimated total after 12 months'
+                : 'Estimated value after 12 months if reinvested'}
           </p>
           <p className="plan-accent mt-1 text-xl font-semibold tabular-nums">
             {projection ? money(Math.round(projection.value)) : 'Rate pending'}
           </p>
           <p className="plan-muted mt-1 text-[10px] leading-4">
             {projection
-              ? reinvest.mode === 'principal_only'
-                ? `Assumes ${projection.dailyPercent.toFixed(2)}% daily on ${money(projection.principal)} for 365 days; earnings go to your wallet.`
-                : `Assumes ${projection.dailyPercent.toFixed(2)}% daily, compounded at each ${projection.termDays}-day maturity for 365 days.`
+              ? reinvest.mode === 'growth'
+                ? `Assumes ${projection.dailyPercent.toFixed(2)}% daily compounding on ${money(projection.principal)} for 365 days; no settlements.`
+                : reinvest.mode === 'principal_only'
+                  ? `Assumes ${projection.dailyPercent.toFixed(2)}% daily on ${money(projection.principal)} for 365 days; earnings go to your wallet.`
+                  : `Assumes ${projection.dailyPercent.toFixed(2)}% daily, compounded at each ${projection.termDays}-day maturity for 365 days.`
               : 'The live plan rate is needed before we can estimate a value.'}
           </p>
         </div>
@@ -658,8 +723,298 @@ export function AutoRolloverToggle({
         {reinvest.error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{reinvest.error}</p>}
       </div>
       <p className="plan-muted relative mt-1 text-[10px] leading-4">
-        Illustrative only, before fees and tax. Rates can change, and investments carry risk. The ledger applies the saved preference when the plan matures.
+        Illustrative only, before fees and tax. Rates can change, and investments carry risk. Auto-rollover is a one-term opt-in by default and can be cancelled before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds daily with no settlements until the fixed term ends. The ledger applies the saved preference when the plan matures.
       </p>
+    </section>
+  )
+}
+
+export function InvestmentTopUpCard({
+  investment,
+  onUpdated,
+}: {
+  investment: Investment
+  onUpdated?: (principal: number) => void
+}) {
+  const plan = investmentPlan(investment)
+  const theme = planTheme(plan)
+  const cap = planMaximum(plan)
+  const principal = Math.max(0, Number(investment.principal ?? 0))
+  const room = cap > 0 ? Math.max(0, cap - principal) : null
+  const dailyPercent =
+    investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const status = String(investment.status ?? 'active').toLowerCase()
+  const maturityValue =
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date
+  const matured = maturityValue != null && toMs(maturityValue, 0) <= Date.now()
+  const live = !matured && status !== 'cancelled' && status !== 'closed' && status !== 'refunded' && status !== 'matured'
+  const [amount, setAmount] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const parsed = Number(amount)
+  const amountError =
+    amount === ''
+      ? ''
+      : !Number.isFinite(parsed) || parsed <= 0
+        ? 'Enter a valid amount.'
+        : parsed < MIN_DEPOSIT_NGN
+          ? `Minimum top-up is ${money(MIN_DEPOSIT_NGN)}.`
+          : room != null && parsed > room
+            ? `This position has ${money(room)} of room left under the ${money(cap)} tier cap.`
+            : ''
+  const canSubmit = !busy && parsed >= MIN_DEPOSIT_NGN && (room == null || parsed <= room)
+
+  if (!live || investment.id == null) return null
+
+  if (room === 0) {
+    return (
+      <section className="plan-card relative rounded-[1.6rem] border p-4 sm:p-5" style={planThemeStyle(theme)}>
+        <div className="relative flex items-start gap-3">
+          <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
+            <PlusCircle size={17} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Position funding</p>
+            <h3 className="mt-1 text-sm font-semibold">At the tier cap</h3>
+            <p className="plan-muted mt-1 text-xs leading-5">
+              This position is at the {plan.name} cap of {money(cap)}. Choose a higher tier to add more principal.
+            </p>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  async function submit() {
+    if (!canSubmit || investment.id == null) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await topUpInvestment(investment.id, Math.round(parsed * 100), String(investment.currency ?? 'NGN'))
+      if (!result) {
+        setError('Top-ups are not enabled on this ledger yet.')
+        return
+      }
+      if (result.success === false) {
+        setError(result.message ?? 'The ledger did not accept this top-up.')
+        return
+      }
+      const nextPrincipal = principal + parsed
+      setMessage(result.message ?? `Top-up accepted. New principal ${money(nextPrincipal)}.`)
+      setAmount('')
+      onUpdated?.(nextPrincipal)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to top up this position.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="plan-card relative rounded-[1.6rem] border p-4 sm:p-5" style={planThemeStyle(theme)} aria-labelledby={`top-up-${investment.id}`}>
+      <div className="relative flex items-start gap-3">
+        <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
+          <PlusCircle size={17} aria-hidden="true" />
+        </span>
+        <div>
+          <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Position funding</p>
+          <h3 id={`top-up-${investment.id}`} className="mt-1 text-sm font-semibold">Top up this position</h3>
+          <p className="plan-muted mt-1 max-w-md text-xs leading-5">
+            Add principal to the active position at the same {dailyPercent.toFixed(2)}%/day rate. No second deposit or new plan needed.
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <label className="block">
+            <span className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Amount to add</span>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                min={MIN_DEPOSIT_NGN}
+                max={room ?? undefined}
+                step="1"
+                value={amount}
+                disabled={busy}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder={`${MIN_DEPOSIT_NGN}`}
+                className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[.055] px-2.5 py-2 text-xs font-semibold text-[#F3F6F2] outline-none focus:border-[#C7A566]"
+              />
+              <button
+                type="button"
+                disabled={busy || room == null}
+                onClick={() => setAmount(room != null ? String(room) : '')}
+                className="plan-inset plan-muted rounded-lg border px-2.5 py-2 text-[10px] font-semibold disabled:opacity-50"
+              >
+                Max
+              </button>
+            </div>
+          </label>
+          <div className="plan-muted mt-3 flex items-center justify-between gap-2 text-[10px]">
+            <span>Current principal</span>
+            <span className="font-semibold">{money(principal)}</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Tier cap</span>
+            <span className="font-semibold">{cap > 0 ? money(cap) : 'No cap'}</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Room left</span>
+            <span className="font-semibold">{room == null ? 'No cap' : money(room)}</span>
+          </div>
+        </div>
+
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">After top-up</p>
+          <p className="plan-accent mt-1 text-xl font-semibold tabular-nums">{money(principal + (Number.isFinite(parsed) ? parsed : 0))}</p>
+          <p className="plan-muted mt-1 text-[10px] leading-4">
+            Same rate: {dailyPercent.toFixed(2)}%/day. Adds about {money((Number.isFinite(parsed) ? parsed : 0) * (dailyPercent / 100))} in daily interest.
+          </p>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => void submit()}
+            className="plan-cta mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy ? 'Adding…' : 'Add to position'}
+          </button>
+        </div>
+      </div>
+
+      <div className="relative mt-3 min-h-5" aria-live="polite">
+        {amountError && <p role="alert" className="text-[11px] leading-5 text-rose-300">{amountError}</p>}
+        {message && <p role="status" className="plan-accent text-[11px] leading-5">{message}</p>}
+        {error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{error}</p>}
+      </div>
+    </section>
+  )
+}
+
+export function LockBoostCard({
+  investment,
+  onExtended,
+}: {
+  investment: Investment
+  onExtended?: (nextMaturityAt: string) => void
+}) {
+  const plan = investmentPlan(investment)
+  const theme = planTheme(plan)
+  const status = String(investment.status ?? 'active').toLowerCase()
+  const maturityValue =
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date
+  const maturityMs = maturityValue ? toMs(maturityValue, 0) : 0
+  const live =
+    maturityMs > Date.now() &&
+    status !== 'cancelled' &&
+    status !== 'closed' &&
+    status !== 'refunded' &&
+    status !== 'matured' &&
+    !isTrialPlan(plan)
+  const [days, setDays] = useState<number>(LOCK_BOOST_EXTENSION_OPTIONS[LOCK_BOOST_EXTENSION_OPTIONS.length - 1])
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  if (!live || investment.id == null) return null
+
+  const baseBps =
+    investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
+  const baseDailyPercent = baseBps / 100
+  const boostedDailyPercent = lockBoostRateBps(baseBps) / 100
+  const nextMaturity = maturityMs + days * 86_400_000
+  const extensionInterest = Number(investment.principal ?? 0) * (boostedDailyPercent / 100) * days
+
+  async function submit() {
+    if (investment.id == null || busy) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await boostInvestmentLock(investment.id, days)
+      if (!result) {
+        setError('Lock boost is not enabled on this ledger yet.')
+        return
+      }
+      if (result.success === false) {
+        setError(result.message ?? 'The ledger did not accept the lock boost.')
+        return
+      }
+      const next = result.new_maturity_at ?? new Date(nextMaturity).toISOString()
+      setMessage(result.message ?? `Term extended by ${days} days. New maturity ${date(nextMaturity)}.`)
+      onExtended?.(next)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to extend this term.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="plan-card relative rounded-[1.6rem] border p-4 sm:p-5" style={planThemeStyle(theme)} aria-labelledby={`lock-boost-${investment.id}`}>
+      <div className="relative flex items-start gap-3">
+        <span className="plan-inset flex size-10 shrink-0 items-center justify-center rounded-xl border plan-accent">
+          <Lock size={17} aria-hidden="true" />
+        </span>
+        <div>
+          <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Commitment boost</p>
+          <h3 id={`lock-boost-${investment.id}`} className="mt-1 text-sm font-semibold">Lock boost</h3>
+          <p className="plan-muted mt-1 max-w-md text-xs leading-5">
+            Voluntarily extend this term mid-flight. The extension earns +{(LOCK_BOOST_RATE_BONUS_BPS / 100).toFixed(2)}%/day; your current term stays unchanged.
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <label className="block">
+            <span className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Extension</span>
+            <select
+              value={days}
+              disabled={busy}
+              onChange={(event) => setDays(Number(event.target.value))}
+              className="mt-1.5 w-full rounded-lg border border-white/10 bg-white/[.055] px-2.5 py-2 text-xs font-semibold text-[#F3F6F2] outline-none focus:border-[#C7A566]"
+            >
+              {LOCK_BOOST_EXTENSION_OPTIONS.map((option) => (
+                <option key={option} value={option}>{option} days</option>
+              ))}
+            </select>
+          </label>
+          <div className="plan-muted mt-3 flex items-center justify-between gap-2 text-[10px]">
+            <span>Current rate</span>
+            <span className="font-semibold">{baseDailyPercent.toFixed(2)}%/day</span>
+          </div>
+          <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
+            <span>Extension rate</span>
+            <span className="plan-accent font-semibold">{boostedDailyPercent.toFixed(2)}%/day</span>
+          </div>
+        </div>
+
+        <div className="plan-inset rounded-xl border px-3 py-3">
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">New maturity</p>
+          <p className="plan-accent mt-1 text-sm font-semibold">{date(nextMaturity)}</p>
+          <p className="plan-muted mt-2 text-[10px] leading-4">
+            Estimated extra interest: {money(extensionInterest)} over {days} days.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void submit()}
+            className="plan-cta mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:cursor-wait disabled:opacity-60"
+          >
+            <CalendarPlus size={13} aria-hidden="true" />
+            {busy ? 'Extending…' : `Extend by ${days} days`}
+          </button>
+        </div>
+      </div>
+
+      <div className="relative mt-3 min-h-5" aria-live="polite">
+        {message && <p role="status" className="plan-accent text-[11px] leading-5">{message}</p>}
+        {error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{error}</p>}
+      </div>
     </section>
   )
 }

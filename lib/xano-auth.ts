@@ -180,12 +180,12 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
  * that needs to smooth request bursts and recover from throttling.
  */
 const MAX_CONCURRENT_REQUESTS = 1
-const MIN_REQUEST_GAP_MS = 750
+const MIN_REQUEST_GAP_MS = 900
 const MAX_RETRIES = 5
 const MAX_RETRY_DELAY_MS = 20_000
 const RETRY_DEADLINE_MS = 45_000
 const THROTTLE_COOLDOWN_MS = 8_000
-const READ_CACHE_MS = 5_000
+const READ_CACHE_MS = 15_000
 const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 let activeRequests = 0

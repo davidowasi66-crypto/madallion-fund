@@ -4,7 +4,8 @@ import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, earlyExitTerms } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel, earlyExitTerms, planPayoutMode } from '@/lib/payout-cadence'
+import { FEE_SCHEDULE, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
@@ -46,6 +47,9 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
       </div>
       <p className="plan-muted relative mt-1 text-xs">Illustrative rate over a {days}-day term</p>
       <p className="plan-muted relative mt-1 text-[11px] leading-5">{cadenceLabel(plan)} · {cadenceDescription(plan)}</p>
+      <p className="plan-muted relative mt-1 text-[11px] leading-5">
+        Payout fee: {planPayoutMode(plan) === 'upfront' ? `${formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)} at deposit` : `${formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} (min ${formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)})`}. First withdrawal {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)}); later on-demand {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}).
+      </p>
 
       <dl className="plan-rule relative mt-7 grid grid-cols-2 gap-3 border-t pt-5 text-xs">
         {[

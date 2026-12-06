@@ -6,7 +6,7 @@ import useSWR from 'swr'
 import { ArrowUpFromLine, Banknote, Clock3, ShieldCheck } from 'lucide-react'
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { getPayoutDestination, getMyWallet, requestWithdrawal } from '@/lib/investment-api'
-import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { calculateWithdrawal, formatFeePct, formatUsdt, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { memberSafeError } from '@/lib/member-routes'
 import { toNumeric } from '@/lib/xano-client'
 
@@ -18,7 +18,10 @@ function expiredSession(message: string) {
 }
 
 /** Member withdrawal-request card: balance → amount → submit → pending-queue confirmation. */
-export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: number } = {}) {
+export function WithdrawalRequestCard({
+  walletBalance,
+  firstWithdrawal = true,
+}: { walletBalance?: number; firstWithdrawal?: boolean } = {}) {
   const router = useRouter()
   const [sessionReady, setSessionReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
@@ -51,7 +54,10 @@ export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: numbe
 
   const balance = liveBalance ?? walletBalance ?? 0
   const parsedAmount = useMemo(() => Number(amount), [amount])
-  const tooLow = amount !== '' && parsedAmount < MIN_WITHDRAWAL_NGN
+  const minimum = withdrawalMinimum(firstWithdrawal)
+  const feeBps = withdrawalFeeBps(firstWithdrawal)
+  const quote = amount !== '' && parsedAmount > 0 ? calculateWithdrawal(parsedAmount, firstWithdrawal) : null
+  const tooLow = amount !== '' && parsedAmount < minimum
   const tooHigh = amount !== '' && parsedAmount > balance
   const canSubmit = !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0
 
@@ -59,19 +65,27 @@ export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: numbe
     if (!canSubmit) return
     setError('')
     setBusy(true)
+    const submittedQuote = calculateWithdrawal(parsedAmount, firstWithdrawal)
     try {
       // Ledger amounts are minor units (cents), matching the workspace withdrawal flow.
-      const result = await requestWithdrawal({ amount: Math.round(parsedAmount * 100), currency: 'NGN' })
+      const result = await requestWithdrawal({
+        amount: Math.round(parsedAmount * 100),
+        currency: 'NGN',
+        withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
+        is_first_withdrawal: firstWithdrawal,
+        fee_bps: feeBps,
+      })
       const record = (result ?? {}) as Record<string, any>
       if (record.success === false) {
         setError(record.message ?? 'Your withdrawal request was not accepted. Please try again.')
         return
       }
+      const net = Number(record.net_amount ?? record.net_payout ?? submittedQuote.net)
       setDone({
         reference: record.reference ?? record.id ?? undefined,
         message:
           record.message ??
-          'Withdrawal requested. Our payout team reviews requests and completes transfers within 24 hours.',
+          `${firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} requested. ${formatUsdt(Number.isFinite(net) ? net : submittedQuote.net)} will arrive after the ${formatFeePct(feeBps)} fee. Our payout team reviews requests within 24 hours.`,
       })
       setAmount('')
     } catch (cause) {
@@ -98,8 +112,9 @@ export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: numbe
         <div>
           <h3 className="text-sm font-semibold text-[#0b4537]">Request a withdrawal</h3>
           <p className="text-xs text-[#708079]">
-            Available {money(balance)} · Minimum ₦{MIN_WITHDRAWAL_NGN.toLocaleString()}
+            Available {money(balance)} · {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(feeBps)} fee
           </p>
+          <p className="text-[11px] text-[#829088]">Minimum {formatUsdt(minimum)}</p>
         </div>
       </div>
 
@@ -144,9 +159,21 @@ export function WithdrawalRequestCard({ walletBalance }: { walletBalance?: numbe
           {(tooLow || tooHigh) && (
             <p className="mt-1 text-xs text-red-600">
               {tooLow
-                ? `Minimum withdrawal is ₦${MIN_WITHDRAWAL_NGN.toLocaleString()}.`
+                ? `Minimum withdrawal is ${formatUsdt(minimum)}.`
                 : 'Amount exceeds your available balance.'}
             </p>
+          )}
+          {quote && !tooLow && !tooHigh && (
+            <div className="mt-2 rounded-xl bg-[#f4f8f3] px-3 py-2 text-[11px] text-[#41544c]">
+              <div className="flex items-center justify-between gap-3">
+                <span>{formatFeePct(feeBps)} fee</span>
+                <span className="font-semibold">{formatUsdt(quote.fee)}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <span>You receive</span>
+                <span className="font-semibold text-[#0b4537]">{formatUsdt(quote.net)}</span>
+              </div>
+            </div>
           )}
           {error && (
             <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">

@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { Bell, CalendarClock, CheckCircle2, Clock3 } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
+import { FEE_SCHEDULE, formatFeePct } from '@/lib/fee-schedule'
+import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE } from '@/lib/payout-cadence'
 
 const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
 
@@ -41,7 +43,10 @@ export function MaturityActions({ investment }: { investment: Investment }) {
             ? 'The ledger has returned the principal to your wallet.'
             : matured
               ? 'The ledger is processing the automatic return. No action is needed.'
-              : 'No claim step and no expiry. The principal and settled earnings return to your wallet automatically. We will notify you 3 days before maturity.'}
+              : `No claim step and no expiry. The principal and settled earnings return to your wallet automatically. We will notify you at T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}; auto-rollover can be cancelled any time before then.`}
+        </p>
+        <p className="mt-2 text-[11px] leading-4 text-[#829088]">
+          Maturity principal return: {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)} fee. No minimum.
         </p>
       </div>
 

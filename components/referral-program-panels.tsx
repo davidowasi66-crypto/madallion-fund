@@ -4,8 +4,16 @@ import useSWR from 'swr'
 import Link from 'next/link'
 import { Clock3, Wallet } from 'lucide-react'
 import { getReferralCredits } from '@/lib/member-routes'
-import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
-import { REFERRAL_REWARD_RANGE_NGN, referralRewardRangeLabel } from '@/lib/referral-rewards'
+import {
+  REFERRAL_CLAWBACK_DAYS,
+  REFERRAL_DAILY_CREDITED_LIMIT,
+  REFERRAL_REWARD_RANGE_NGN,
+  REFERRAL_TRIAL_FLAT_USDT,
+  SECOND_LEVEL_BPS,
+  TRIAL_DEVICE_FINGERPRINT_LIMIT,
+  referralRewardRangeLabel,
+} from '@/lib/referral-rewards'
+import { FEE_SCHEDULE } from '@/lib/fee-schedule'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
@@ -20,8 +28,9 @@ export function ReferralPaymentCard({
   rewardRange?: { min: number; max: number }
 }) {
   const hasCount = qualified != null && Number.isFinite(Number(qualified))
-  const ready = available >= MIN_WITHDRAWAL_NGN
-  const remaining = Math.max(0, MIN_WITHDRAWAL_NGN - available)
+  const minimum = FEE_SCHEDULE.first_withdrawal.minimumAmount
+  const ready = available >= minimum
+  const remaining = Math.max(0, minimum - available)
 
   return (
     <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-payment-title">
@@ -47,10 +56,17 @@ export function ReferralPaymentCard({
       </div>
 
       <p className="mt-3 text-xs leading-5 text-[#A8C7B8]">
-        When someone you invite funds their wallet and makes an investment, your reward follows the plan they chose
-        ({referralRewardRangeLabel(rewardRange)}). It is credited to your wallet as{' '}
-        <span className="font-semibold text-[#F3F6F2]">Referral payment</span> in your transaction history and can be
-        withdrawn with your wallet balance.
+        When someone you invite activates an investment, your reward follows the plan they chose
+        ({referralRewardRangeLabel(rewardRange)}). Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat. Rewards pay once per
+        referred user per tier and are clawed back if the position exits within {REFERRAL_CLAWBACK_DAYS} days.
+      </p>
+      <p className="mt-2 text-[11px] leading-5 text-[#94A69D]">
+        Silver+ referrals also pay a {SECOND_LEVEL_BPS / 100}% second-level commission, taken from the first-level
+        reward — not added on top.
+      </p>
+      <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
+        Trial is limited to {TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint. More than {REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day
+        triggers manual review.
       </p>
 
       {ready ? (
@@ -62,8 +78,7 @@ export function ReferralPaymentCard({
         </Link>
       ) : (
         <div className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
-          Withdrawals open at {money(MIN_WITHDRAWAL_NGN)}. Earn {money(remaining)} more in referral payments to reach
-          the minimum.
+          Withdrawals open at {money(minimum)} for your first withdrawal and {money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)} after that. Earn {money(remaining)} more in referral payments to reach the first minimum.
         </div>
       )}
     </section>
@@ -110,7 +125,13 @@ export function ReferralCreditsHistory() {
               <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Lifetime referral payments</p>
                 <p className="mt-1 text-lg font-semibold text-[#F3F6F2]">{money(data.lifetime)}</p>
-                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#94A69D]">Cap {money(data.cap)}</p>}
+                {data.cap > 0 && <p className="mt-1 text-[11px] text-[#94A69D]">Cap {money(data.cap)} · excess is recorded as a shortfall</p>}
+                {data.monthly_cap != null && data.monthly_cap > 0 && (
+                  <p className="mt-1 text-[11px] text-[#94A69D]">
+                    Monthly cap {money(data.monthly_cap)}
+                    {data.carry_forward != null && data.carry_forward > 0 ? ` · ${money(data.carry_forward)} carried once` : ''}
+                  </p>
+                )}
               </div>
               <div className="rounded-2xl border border-white/10 soft-3d-soft p-4">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Referrals</p>
@@ -125,7 +146,7 @@ export function ReferralCreditsHistory() {
                   {data.pending_hold > 0 ? 'Some credit is still on hold' : 'No credit on hold'}
                 </p>
                 <p className="mt-1 text-[11px] text-[#94A69D]">
-                  Referral payments are credited to your wallet after the invited member funds their wallet and invests. Withdrawals open at 5,000 USDT.
+                  Referral payments are credited to your wallet after the invited member activates an investment. Withdrawals open at {money(FEE_SCHEDULE.first_withdrawal.minimumAmount)} for your first withdrawal and {money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)} after that.
                 </p>
               </div>
             </div>

@@ -7,8 +7,15 @@ import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
 import { getXanoSession, xanoMe } from '@/lib/xano-auth'
 import { getReferralCredits, getReferralMe } from '@/lib/member-routes'
 import { getReferralLeaderboard, getPlans, PLANS_KEY } from '@/lib/investment-api'
-import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
-import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
+import {
+  REFERRAL_CLAWBACK_DAYS,
+  REFERRAL_POLICY_RULES,
+  REFERRAL_TRIAL_FLAT_USDT,
+  referralRewardRange,
+  referralRewardRangeLabel,
+  referralRewardTiers,
+} from '@/lib/referral-rewards'
+import { FEE_SCHEDULE } from '@/lib/fee-schedule'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
@@ -151,8 +158,8 @@ export default function AffiliatePage() {
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
           <p className="mt-2 max-w-sm text-sm leading-6 text-[#a8c7b8]">
-            Earn {referralRewardRangeLabel(rewardRange)} when someone you invite funds their wallet and makes an investment. The
-            plan they choose sets your reward, and it lands in your wallet ready to withdraw.
+            Earn {referralRewardRangeLabel(rewardRange)} when someone you invite activates an investment. The plan they
+            choose sets your reward, and it lands in your wallet ready to withdraw. Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat.
           </p>
         </div>
       </div>
@@ -194,10 +201,10 @@ export default function AffiliatePage() {
           <ol className="mt-4 space-y-3">
             {[
               'Someone opens an account using your invite link or code.',
-              'They fund their wallet and make an investment.',
-              `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral.`,
-              'The ledger credits the referral payment to your wallet.',
-              `Withdraw it with your balance once you reach the ${money(MIN_WITHDRAWAL_NGN)} minimum.`,
+              'They activate an investment after funding their wallet.',
+              `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral. Trial pays ${REFERRAL_TRIAL_FLAT_USDT} USDT flat.`,
+              `The ledger credits the referral payment to your wallet. Rewards pay once per referred user per tier, with a ${REFERRAL_CLAWBACK_DAYS}-day clawback if the position exits early.`,
+              `Withdraw it with your balance. First withdrawal opens at ${money(FEE_SCHEDULE.first_withdrawal.minimumAmount)}; later on-demand withdrawals at ${money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}.`,
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-[#F3F6F2]">
@@ -305,10 +312,9 @@ export default function AffiliatePage() {
           <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
           <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
             {[
-              `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`,
-              'Qualifies after your invitee funds their wallet and makes an investment.',
-              'Paid into your wallet and recorded as Referral payment in your transaction history.',
-              `Withdraw with your wallet balance once you reach ${MIN_WITHDRAWAL_NGN.toLocaleString('en-US')} USDT.`,
+              `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee activates.`,
+              ...REFERRAL_POLICY_RULES,
+              `First withdrawal opens at ${money(FEE_SCHEDULE.first_withdrawal.minimumAmount)}; later on-demand withdrawals open at ${money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}.`,
             ].map((item) => (
               <li key={item} className="flex gap-2.5">
                 <Check size={14} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />

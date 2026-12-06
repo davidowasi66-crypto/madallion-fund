@@ -23,11 +23,12 @@ import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { investmentProjectedValue } from '@/lib/plan-tiers'
-import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
+import { calculateWithdrawal, formatFeePct, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
-import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
+import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { WithdrawalRequestCard } from '@/components/withdrawal-request-card'
@@ -279,6 +280,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const projectedEarnings = Math.max(0, projectedValue - projectedPrincipal)
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
+  const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
+  const withdrawalMin = withdrawalMinimum(firstWithdrawal)
+  const withdrawalQuote = mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal) : null
 
   function switchMode(next: 'deposit' | 'withdraw') {
     setMode(next)
@@ -292,8 +296,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       : amountNum > 100_000
         ? 'Maximum deposit is 100,000 USDT.'
         : ''
-    : amountNum > 0 && amountNum < MIN_WITHDRAWAL_NGN
-      ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`
+    : amountNum > 0 && amountNum < withdrawalMin
+      ? `Minimum withdrawal is ${toMoney(withdrawalMin)}.`
       : amountNum > walletBalance
         ? 'Amount exceeds your available balance.'
         : ''
@@ -313,8 +317,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError('The maximum deposit is 100,000 USDT.')
       return
     }
-    if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_NGN) {
-      setError(`The minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`)
+    if (mode === 'withdraw' && amountNum < withdrawalMin) {
+      setError(`The minimum withdrawal is ${toMoney(withdrawalMin)}.`)
       return
     }
     if (mode === 'withdraw' && amountNum > walletBalance) {
@@ -330,7 +334,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       const minorUnits = Math.round(amountNum * 100)
       const result: any = mode === 'deposit'
         ? await initializeDeposit({ amount: minorUnits, currency: 'NGN' })
-        : await requestWithdrawal({ amount: minorUnits, currency: 'NGN' })
+        : await requestWithdrawal({
+            amount: minorUnits,
+            currency: 'NGN',
+            withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
+            is_first_withdrawal: firstWithdrawal,
+            fee_bps: withdrawalFeeBps(firstWithdrawal),
+          })
       const redirect = result?.checkout_url ?? result?.payment_url ?? result?.authorization_url ?? result?.data?.checkout_url ?? result?.data?.payment_url
       if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
         window.location.assign(redirect)
@@ -531,7 +541,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <input
                       type="number"
                       inputMode="decimal"
-                      min={mode === 'deposit' ? MIN_DEPOSIT_NGN : MIN_WITHDRAWAL_NGN}
+                      min={mode === 'deposit' ? MIN_DEPOSIT_NGN : withdrawalMin}
                       max={mode === 'deposit' ? 100_000 : walletBalance}
                       step="1"
                       placeholder="0.00"
@@ -548,6 +558,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </div>
                   {amountError && <p id="amount-error" role="alert" className="mt-2 text-xs font-medium text-rose-300">{amountError}</p>}
                   <p className="mt-3 text-xs text-[#8eaea0]">Available: {toMoney(walletBalance)}</p>
+                  {mode === 'withdraw' && amountNum > 0 && (
+                    <p className="mt-1 text-xs text-[#8eaea0]">
+                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(withdrawalFeeBps(firstWithdrawal))} fee · You receive {toMoney(withdrawalQuote?.net ?? 0)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -588,7 +603,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
               {mode === 'withdraw' && (
                 <>
-                  <WithdrawalRequestCard walletBalance={walletBalance} />
+                  <WithdrawalRequestCard walletBalance={walletBalance} firstWithdrawal={firstWithdrawal} />
                   <PayoutDestinationCard onReady={handlePayoutReady} />
                   <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
                     <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
@@ -648,9 +663,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   Referral payouts are added to your wallet and recorded as{' '}
                   <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
-                  {referralAvailable >= MIN_WITHDRAWAL_NGN
+                  {referralAvailable >= withdrawalMin
                     ? ' You can withdraw them with your wallet balance.'
-                    : ` Withdrawals open at ${toMoney(MIN_WITHDRAWAL_NGN)}.`}
+                    : ` Withdrawals open at ${toMoney(withdrawalMin)}.`}
                 </p>
 
                 <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -745,6 +760,34 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           />
                           <MaturityActions investment={investment} />
                           <EarlyExitCard investment={investment} />
+                          <InvestmentTopUpCard
+                            investment={investment}
+                            onUpdated={(principal) =>
+                              setRows((current) =>
+                                current.map((row) =>
+                                  row.id != null && row.id === investment.id ? { ...row, principal } : row,
+                                ),
+                              )
+                            }
+                          />
+                          <LockBoostCard
+                            investment={investment}
+                            onExtended={(nextMaturityAt) =>
+                              setRows((current) =>
+                                current.map((row) =>
+                                  row.id != null && row.id === investment.id
+                                    ? {
+                                        ...row,
+                                        maturity_at: nextMaturityAt,
+                                        ends_at: nextMaturityAt,
+                                        matures_at: nextMaturityAt,
+                                        maturity_date: nextMaturityAt,
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
                           <AutoRolloverToggle
                             investment={investment}
                             onChange={(enabled) =>

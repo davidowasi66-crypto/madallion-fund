@@ -11,6 +11,8 @@ export type ReferralCredit = {
   hold_until: string
   created_at: string
   ledger_entry_id?: string
+  level?: 1 | 2
+  clawback_until?: string
 }
 
 export type ReferralSummary = {
@@ -23,6 +25,9 @@ export type ReferralSummary = {
   credit_currency: string
   hold_days: number
   credits: ReferralCredit[]
+  monthly_credit_cap?: number
+  carry_forward_credit?: number
+  second_level_credit?: number
 }
 
 export type NotificationCategory = 'investment' | 'payment' | 'referral' | 'security' | 'product'
@@ -123,7 +128,43 @@ export type InvestmentFeePolicy = {
   early_exit_penalty_pct?: number
   min_withdrawal_fee?: number
   max_withdrawal_fee?: number
+  maturity_principal_fee_bps?: number
+  scheduled_settlement_fee_bps?: number
+  scheduled_settlement_min_amount?: number
+  first_withdrawal_fee_bps?: number
+  first_withdrawal_min_amount?: number
+  on_demand_withdrawal_fee_bps?: number
+  on_demand_withdrawal_min_amount?: number
   effective_from?: string
+}
+
+export type FeeScheduleChannel =
+  | 'maturity_principal'
+  | 'scheduled_settlement'
+  | 'first_withdrawal'
+  | 'on_demand_withdrawal'
+
+export type FeeScheduleEntry = {
+  channel: FeeScheduleChannel
+  fee_bps: number
+  minimum_amount: number
+}
+
+export type FeeSchedule = Record<FeeScheduleChannel, FeeScheduleEntry>
+
+export type ReferralPolicy = {
+  trial_flat_reward: number
+  tier_rewards: Record<string, number>
+  clawback_days: number
+  second_level_bps: number
+  second_level_min_tier: string
+  self_referral_max_linked_accounts: number
+  trial_device_fingerprint_limit: number
+  daily_credited_referral_limit: number
+  cluster_signals: string[]
+  trial_lock_days: number
+  commission_cap_behavior: 'pay_cap_record_shortfall'
+  monthly_cap_behavior: 'pro_rata_carry_once_expire'
 }
 
 export type CohortAssignment = {
@@ -179,13 +220,51 @@ export const PRODUCT_FEATURE_API_CONTRACT = {
     source: 'GET /api:ledger-api/plans',
     fields: ['featured', 'availability_status', 'soft_limits'] as const,
   },
-  autoRolloverPreference: { method: 'GET|PATCH', path: '/api:ledger-api/investments/{investment_id}/rollover' },
+  autoRolloverPreference: {
+    method: 'GET|PATCH',
+    path: '/api:ledger-api/investments/{investment_id}/rollover',
+    fields: ['rollover_enabled', 'rollover_mode', 'rollover_terms', 'cancel_before_days'] as const,
+  },
+  topUp: {
+    method: 'POST',
+    path: '/api:ledger-api/investments/{investment_id}/top-up',
+    fields: ['amount', 'currency'] as const,
+  },
+  lockBoost: {
+    method: 'POST',
+    path: '/api:ledger-api/investments/{investment_id}/lock-boost',
+    fields: ['extension_days', 'bonus_bps'] as const,
+  },
+  rolloverOffer: {
+    method: 'POST',
+    path: '/api:ledger-api/investments/{investment_id}/rollover/offer',
+    fields: ['bonus_bps', 'term_days'] as const,
+  },
+  growthMode: {
+    method: 'PATCH',
+    path: '/api:ledger-api/investments/{investment_id}/rollover',
+    fields: ['rollover_enabled', 'rollover_mode=growth'] as const,
+  },
   maturityResolution: { method: 'POST', path: '/api:ledger-api/investments/{investment_id}/maturity-resolution' },
   earlyExit: { method: 'POST', path: '/api:ledger-api/investments/{investment_id}/early-exit' },
   investmentTierMigration: { method: 'POST', path: '/api:ledger-api/investments/{investment_id}/migrate' },
   withdrawalCertificate: { method: 'GET|POST', path: '/api:ledger-api/withdrawals/{id}/certificate' },
   withdrawalProof: { method: 'GET|POST', path: '/api:ledger-api/withdrawal/proof' },
   feePolicy: { method: 'GET', path: '/api:ledger-api/fee-policy' },
+  feeSchedule: {
+    method: 'GET',
+    path: '/api:ledger-api/fee-policy',
+    fields: [
+      'maturity_principal_fee_bps',
+      'scheduled_settlement_fee_bps',
+      'scheduled_settlement_min_amount',
+      'first_withdrawal_fee_bps',
+      'first_withdrawal_min_amount',
+      'on_demand_withdrawal_fee_bps',
+      'on_demand_withdrawal_min_amount',
+    ] as const,
+  },
+  referralPolicy: { method: 'GET', path: '/api:ledger-api/referral/policy' },
   investmentFeeSummary: { method: 'GET', path: '/api:ledger-api/investments/{investment_id}/fees' },
   signupReferralAttribution: {
     source: 'POST /api:auth/signup',
@@ -204,9 +283,22 @@ export const PRODUCT_FEATURE_BACKEND_STATUS = {
   publicInvestmentShares: 'live',
   cohorts: 'not-in-current-api',
   rollover: 'live',
+  rolloverOffer: 'contract-defined',
+  growthMode: 'contract-defined',
+  topUp: 'contract-defined',
+  lockBoost: 'contract-defined',
   maturityResolution: 'live',
   earlyExit: 'contract-defined',
   feePolicy: 'live',
+  feeSchedule: 'contract-defined',
+  referralPolicy: 'contract-defined',
+  referralClawback: 'contract-defined',
+  referralSecondLevel: 'contract-defined',
+  referralCaps: 'contract-defined',
+  trialDeviceLimit: 'contract-defined',
+  referralVelocityReview: 'contract-defined',
+  linkedAccountClustering: 'contract-defined',
+  trialPrincipalLock: 'contract-defined',
   feePosting: 'live',
   planLimits: 'read-only-when-present-in-plan-response',
   planTierCaps: 'metadata-backed',

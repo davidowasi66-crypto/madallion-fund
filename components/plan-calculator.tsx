@@ -7,6 +7,7 @@ import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, earlyExitTerms, firstSettlementDay, ordinal, planPayoutMode, settlementDayOfMonth } from '@/lib/payout-cadence'
 import { MIN_PLAN_NGN } from '@/lib/program-limits'
+import { FEE_SCHEDULE, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
@@ -350,6 +351,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           >
             {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
           </a>
+          <p className="plan-muted text-[10px] leading-4">
+            Fees: scheduled settlement {formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} (min {formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)}); maturity principal {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)}. First withdrawal {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)}); later on-demand {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}).
+          </p>
           <p className="plan-muted text-[10px] leading-4">
             Estimate only. Interest accrues daily and is settled on the plan cadence. Early exit, where available,
             carries a 5% principal penalty and forfeits unpaid interest. Principal returns automatically at maturity.

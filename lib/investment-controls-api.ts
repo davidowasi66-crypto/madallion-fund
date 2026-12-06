@@ -1,5 +1,6 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
+import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE, AUTO_ROLLOVER_DEFAULT_TERMS, ROLLOVER_OFFER_BONUS_BPS, LOCK_BOOST_RATE_BONUS_BPS } from '@/lib/payout-cadence'
 
 /** GET /api:ledger-api/fee-policy — published fee schedule for the member's currency. */
 export type InvestmentFeePolicy = {
@@ -13,6 +14,13 @@ export type InvestmentFeePolicy = {
   early_exit_penalty_pct?: number
   min_withdrawal_fee?: number
   max_withdrawal_fee?: number
+  maturity_principal_fee_bps?: number
+  scheduled_settlement_fee_bps?: number
+  scheduled_settlement_min_amount?: number
+  first_withdrawal_fee_bps?: number
+  first_withdrawal_min_amount?: number
+  on_demand_withdrawal_fee_bps?: number
+  on_demand_withdrawal_min_amount?: number
   effective_from?: string
 }
 
@@ -44,13 +52,46 @@ export type InvestmentSchedule = {
   rollover_mode?: string
 }
 
-export type RolloverMode = 'both' | 'principal_only'
+export type RolloverMode = 'both' | 'principal_only' | 'growth'
 
 export type RolloverPreference = {
   success?: boolean
   investment_id?: string
   rollover_enabled?: boolean
   rollover_mode?: RolloverMode
+  rollover_terms?: number
+  cancel_before_days?: number
+  next_rollover_at?: string
+}
+
+export type RolloverOfferResult = {
+  success?: boolean
+  status?: string
+  message?: string
+  investment_id?: string
+  bonus_bps?: number
+  term_days?: number
+  next_maturity_at?: string
+}
+
+export type InvestmentTopUpResult = {
+  success?: boolean
+  status?: string
+  message?: string
+  investment_id?: string
+  principal?: number
+  new_principal?: number
+  cap?: number
+}
+
+export type LockBoostResult = {
+  success?: boolean
+  status?: string
+  message?: string
+  investment_id?: string
+  extension_days?: number
+  bonus_bps?: number
+  new_maturity_at?: string
 }
 
 export type MaturityResolutionAction = 'payout_all' | 'rollover_all' | 'rollover_principal'
@@ -119,6 +160,13 @@ export async function getFeePolicy(): Promise<InvestmentFeePolicy | null> {
       early_exit_penalty_pct: optionalNumber(body.early_exit_penalty_pct),
       min_withdrawal_fee: optionalNumber(body.min_withdrawal_fee),
       max_withdrawal_fee: optionalNumber(body.max_withdrawal_fee),
+      maturity_principal_fee_bps: optionalNumber(body.maturity_principal_fee_bps),
+      scheduled_settlement_fee_bps: optionalNumber(body.scheduled_settlement_fee_bps),
+      scheduled_settlement_min_amount: optionalNumber(body.scheduled_settlement_min_amount),
+      first_withdrawal_fee_bps: optionalNumber(body.first_withdrawal_fee_bps),
+      first_withdrawal_min_amount: optionalNumber(body.first_withdrawal_min_amount),
+      on_demand_withdrawal_fee_bps: optionalNumber(body.on_demand_withdrawal_fee_bps),
+      on_demand_withdrawal_min_amount: optionalNumber(body.on_demand_withdrawal_min_amount),
       effective_from: optionalString(body.effective_date) ?? optionalString(body.effective_from),
     }
   } catch (cause) {
@@ -195,6 +243,9 @@ export async function getAutoRollover(
       investment_id: optionalString(body.investment_id) ?? String(investmentId),
       rollover_enabled: optionalBoolean(body.rollover_enabled),
       rollover_mode: optionalString(body.rollover_mode) as RolloverMode | undefined,
+      rollover_terms: optionalNumber(body.rollover_terms),
+      cancel_before_days: optionalNumber(body.cancel_before_days),
+      next_rollover_at: optionalString(body.next_rollover_at),
     }
   } catch (cause) {
     if (isPendingRoute(cause)) return null
@@ -207,6 +258,7 @@ export async function setAutoRollover(
   investmentId: string | number,
   enabled: boolean,
   mode?: RolloverMode,
+  options?: { terms?: number; cancelBeforeDays?: number },
 ): Promise<RolloverPreference | null> {
   try {
     const body = unwrap(
@@ -214,7 +266,12 @@ export async function setAutoRollover(
         investmentPath(investmentId, '/rollover'),
         {
           method: 'PATCH',
-          body: JSON.stringify({ rollover_enabled: enabled, ...(mode ? { rollover_mode: mode } : {}) }),
+          body: JSON.stringify({
+            rollover_enabled: enabled,
+            ...(mode ? { rollover_mode: mode } : {}),
+            ...(options?.terms != null ? { rollover_terms: options.terms } : {}),
+            ...(options?.cancelBeforeDays != null ? { cancel_before_days: options.cancelBeforeDays } : {}),
+          }),
         },
         { auth: true },
       ),
@@ -222,13 +279,148 @@ export async function setAutoRollover(
     // A successful PATCH may answer with an empty body; that still means the
     // preference was saved, so never report it back as an unconnected route.
     if (!Object.keys(body).length) {
-      return { success: true, investment_id: String(investmentId), rollover_enabled: enabled, rollover_mode: mode }
+      return {
+        success: true,
+        investment_id: String(investmentId),
+        rollover_enabled: enabled,
+        rollover_mode: mode,
+        rollover_terms: options?.terms,
+        cancel_before_days: options?.cancelBeforeDays,
+      }
     }
     return {
       success: optionalBoolean(body.success),
       investment_id: optionalString(body.investment_id),
       rollover_enabled: optionalBoolean(body.rollover_enabled) ?? enabled,
       rollover_mode: optionalString(body.rollover_mode) as RolloverMode | undefined,
+      rollover_terms: optionalNumber(body.rollover_terms) ?? options?.terms,
+      cancel_before_days: optionalNumber(body.cancel_before_days) ?? options?.cancelBeforeDays,
+      next_rollover_at: optionalString(body.next_rollover_at),
+    }
+  } catch (cause) {
+    if (isPendingRoute(cause)) return null
+    throw cause
+  }
+}
+
+/** POST /api:ledger-api/investments/{investment_id}/rollover/offer — accept the T-3 retention offer. */
+export async function acceptRolloverOffer(
+  investmentId: string | number,
+  options?: { bonusBps?: number; termDays?: number },
+): Promise<RolloverOfferResult | null> {
+  const bonusBps = options?.bonusBps ?? ROLLOVER_OFFER_BONUS_BPS
+  try {
+    const body = unwrap(
+      await xanoRequest(
+        investmentPath(investmentId, '/rollover/offer'),
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            accept: true,
+            bonus_bps: bonusBps,
+            ...(options?.termDays ? { term_days: options.termDays } : {}),
+          }),
+        },
+        { auth: true },
+      ),
+    )
+    if (!Object.keys(body).length) {
+      return { success: true, status: 'recorded', investment_id: String(investmentId), bonus_bps: bonusBps }
+    }
+    return {
+      success: optionalBoolean(body.success),
+      status: optionalString(body.status) ?? 'recorded',
+      message: optionalString(body.message),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      bonus_bps: optionalNumber(body.bonus_bps) ?? bonusBps,
+      term_days: optionalNumber(body.term_days),
+      next_maturity_at: optionalString(body.next_maturity_at),
+    }
+  } catch (cause) {
+    if (!isPendingRoute(cause)) throw cause
+    // Keep the retention offer usable on ledgers that only expose the standing
+    // rollover preference; the bonus is applied when the renewal is posted.
+    const saved = await setAutoRollover(investmentId, true, 'both', {
+      terms: AUTO_ROLLOVER_DEFAULT_TERMS,
+      cancelBeforeDays: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
+    }).catch(() => null)
+    if (!saved || saved.success === false) return null
+    return {
+      success: true,
+      status: 'rollover_enabled',
+      message: 'Auto-reinvest is on. The bonus rollover rate applies when the ledger posts the renewal.',
+      investment_id: String(investmentId),
+      bonus_bps: bonusBps,
+    }
+  }
+}
+
+/** POST /api:ledger-api/investments/{investment_id}/top-up — add principal to an active position. */
+export async function topUpInvestment(
+  investmentId: string | number,
+  amount: number,
+  currency = 'NGN',
+): Promise<InvestmentTopUpResult | null> {
+  try {
+    const body = unwrap(
+      await xanoRequest(
+        investmentPath(investmentId, '/top-up'),
+        { method: 'POST', body: JSON.stringify({ amount, currency }) },
+        { auth: true },
+      ),
+    )
+    if (!Object.keys(body).length) {
+      return { success: true, status: 'recorded', investment_id: String(investmentId) }
+    }
+    return {
+      success: optionalBoolean(body.success),
+      status: optionalString(body.status) ?? 'recorded',
+      message: optionalString(body.message),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      principal: optionalNumber(body.principal),
+      new_principal: optionalNumber(body.new_principal),
+      cap: optionalNumber(body.cap),
+    }
+  } catch (cause) {
+    if (isPendingRoute(cause)) return null
+    throw cause
+  }
+}
+
+/** POST /api:ledger-api/investments/{investment_id}/lock-boost — extend a term mid-flight. */
+export async function boostInvestmentLock(
+  investmentId: string | number,
+  extensionDays: number,
+  bonusBps = LOCK_BOOST_RATE_BONUS_BPS,
+): Promise<LockBoostResult | null> {
+  try {
+    const body = unwrap(
+      await xanoRequest(
+        investmentPath(investmentId, '/lock-boost'),
+        {
+          method: 'POST',
+          body: JSON.stringify({ extension_days: extensionDays, bonus_bps: bonusBps }),
+        },
+        { auth: true },
+      ),
+    )
+    if (!Object.keys(body).length) {
+      return {
+        success: true,
+        status: 'recorded',
+        investment_id: String(investmentId),
+        extension_days: extensionDays,
+        bonus_bps: bonusBps,
+      }
+    }
+    return {
+      success: optionalBoolean(body.success),
+      status: optionalString(body.status) ?? 'recorded',
+      message: optionalString(body.message),
+      investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      extension_days: optionalNumber(body.extension_days) ?? extensionDays,
+      bonus_bps: optionalNumber(body.bonus_bps) ?? bonusBps,
+      new_maturity_at: optionalString(body.new_maturity_at),
     }
   } catch (cause) {
     if (isPendingRoute(cause)) return null

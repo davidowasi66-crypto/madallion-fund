@@ -4,7 +4,13 @@ import Link from 'next/link'
 import useSWR from 'swr'
 import { CheckCircle2, Clock3, Users, Wallet } from 'lucide-react'
 import { getReferralDownline, type ReferralDownlineRow } from '@/lib/referral-downline'
-import { referralRewardTiers, REFERRAL_QUALIFICATION_RULES } from '@/lib/referral-rewards'
+import {
+  REFERRAL_QUALIFICATION_RULES,
+  REFERRAL_TRIAL_FLAT_USDT,
+  SECOND_LEVEL_BPS,
+  SECOND_LEVEL_MIN_TIER,
+  referralRewardTiers,
+} from '@/lib/referral-rewards'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
@@ -59,6 +65,10 @@ export function ReferralDownlinePanel() {
             </div>
           ))}
         </dl>
+        <p className="mt-2 text-[11px] leading-5 text-[#A8C7B8]">
+          Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat. Second-level commission is {SECOND_LEVEL_BPS / 100}% for{' '}
+          {SECOND_LEVEL_MIN_TIER}+ plans and is paid out of the first-level reward, not on top.
+        </p>
         <ul className="mt-3 space-y-2 text-[11px] leading-5 text-[#A8C7B8]">
           {REFERRAL_QUALIFICATION_RULES.map((rule) => (
             <li key={rule} className="flex gap-2"><span className="text-[#C7A566]">•</span><span>{rule}</span></li>

@@ -58,7 +58,7 @@ const plan = (input: {
 }
 
 export const DEFAULT_PLANS: Plan[] = [
-  plan({ id: -1, name: 'Trial', min: 10, max: 49, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest paid at deposit; principal locked until maturity', payoutMode: 'upfront', earlyExitAllowed: false, description: 'Trial access, capped at 49 USDT and 30 days.', referralReward: 0 }),
+  plan({ id: -1, name: 'Trial', min: 10, max: 49, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest paid at deposit; principal locked until maturity', payoutMode: 'upfront', earlyExitAllowed: false, description: 'Trial access, capped at 49 USDT and 30 days.', referralReward: 1 }),
   plan({ id: -2, name: 'Starter', min: 50, max: 150, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Weekly settlement, first on day 7', payoutMode: 'weekly', settlementIntervalDays: 7, firstSettlementDay: 7, description: 'Build your base.', referralReward: 10 }),
   plan({ id: -3, name: 'Bronze', min: 150, max: 500, dailyRate: 0.39, days: 32, simpleInterest: 12.48, payout: 'Weekly settlement, first on day 7', payoutMode: 'weekly', settlementIntervalDays: 7, firstSettlementDay: 7, description: 'A 32-day investment term.', referralReward: 20 }),
   plan({ id: -4, name: 'Silver', min: 500, max: 1_000, dailyRate: 0.34, days: 90, simpleInterest: 30.6, payout: 'Biweekly settlement, first on day 14', payoutMode: 'biweekly', settlementIntervalDays: 14, firstSettlementDay: 14, description: 'A 90-day investment term.', referralReward: 35 }),

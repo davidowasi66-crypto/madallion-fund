@@ -78,7 +78,7 @@ export type Investment = {
   matures_at?: number | string
   withdrawal_window_ends_at?: number | string
   rollover_enabled?: boolean
-  rollover_mode?: 'both' | 'principal_only'
+  rollover_mode?: 'both' | 'principal_only' | 'growth'
   auto_compound_enabled?: boolean
   auto_compound?: boolean
   next_rollover_at?: number | string
@@ -275,7 +275,9 @@ export const createInvestment = async (payload: {
   principal: number
   currency?: string
   rollover_enabled?: boolean
-  rollover_mode?: 'both' | 'principal_only'
+  rollover_mode?: 'both' | 'principal_only' | 'growth'
+  rollover_terms?: number
+  cancel_before_days?: number
   metadata?: Record<string, unknown>
 }) => {
   try {
@@ -289,7 +291,15 @@ export const createInvestment = async (payload: {
 export const getMyWallet = async () => list(await xanoRequest('/api:ledger-api/accounts', {}, { auth: true }), ['accounts', 'items', 'data'])
 export const getMyCashflow = async () => list(await xanoRequest('/api:ledger-api/transactions', {}, { auth: true }), ['transactions', 'items', 'data'])
 export const initializeDeposit = (payload: { amount: number; currency?: string }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
-export const requestWithdrawal = (payload: { amount: number; currency?: string; account_id?: number }) => xanoPaymentRequest('/withdrawal/request', { method: 'POST', body: JSON.stringify(payload) }, true)
+export type WithdrawalRequest = {
+  amount: number
+  currency?: string
+  account_id?: number
+  withdrawal_type?: 'first' | 'on_demand'
+  is_first_withdrawal?: boolean
+  fee_bps?: number
+}
+export const requestWithdrawal = (payload: WithdrawalRequest) => xanoPaymentRequest('/withdrawal/request', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type PayoutDestinationInput = {
   bank_name: string
   bank_code?: string
