@@ -158,7 +158,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         currency: pendingPlan.currency,
         rollover_enabled: true,
         rollover_mode: 'both',
-        rollover_terms: AUTO_ROLLOVER_DEFAULT_TERMS,
+        rollover_terms: 'one_term',
         cancel_before_days: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
       })
       if (!result) throw new Error('Xano did not accept this investment.')
@@ -456,7 +456,7 @@ function reinvestProjection(investment: Investment, mode: ReinvestMode) {
   const principal = Number(investment.principal ?? 0)
   const baseBps =
     investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
-  const effectiveBps = mode === 'growth' ? growthModeRateBps(baseBps) : baseBps
+  const effectiveBps = mode === 'growth' ? growthModeRateBps(baseBps, plan.growth_bonus_bps) : baseBps
   const dailyPercent = effectiveBps / 100
   const termDays = Math.max(1, Number(plan.duration_days ?? 30) || 30)
   if (!(principal > 0) || !(dailyPercent > 0) || !Number.isFinite(dailyPercent)) return null
@@ -473,6 +473,8 @@ function reinvestProjection(investment: Investment, mode: ReinvestMode) {
 function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) => void) {
   const investmentId = investment.id
   const planLabel = investment.plan_name ?? investment.plan?.name ?? 'this investment'
+  const growthBonusBps = investment.plan?.growth_bonus_bps ?? GROWTH_MODE_RATE_BONUS_BPS
+  const cancelDays = investment.plan?.cancel_before_days ?? AUTO_ROLLOVER_CANCEL_DAYS_BEFORE
   const initial = typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null
   const [enabled, setEnabled] = useState<boolean | null>(initial)
   const [mode, setMode] = useState<ReinvestMode>(investment.rollover_mode ?? 'both')
@@ -500,7 +502,7 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
     try {
       const saved = await setAutoRollover(investmentId, nextEnabled, nextMode, {
         terms: AUTO_ROLLOVER_DEFAULT_TERMS,
-        cancelBeforeDays: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
+        cancelBeforeDays: cancelDays,
       })
       if (!saved) {
         setError('Xano did not save the auto-reinvest preference.')
@@ -525,7 +527,7 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
       setMessage(
         savedValue
           ? savedMode === 'growth'
-            ? `Growth mode is on for ${planLabel}. 100% compounds daily at +${(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day with no settlements until maturity.`
+            ? `Growth mode is on for ${planLabel}. 100% compounds daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements until maturity.`
             : savedMode === 'principal_only'
               ? `Auto-reinvest is on for ${planLabel}. Principal will renew at maturity; earnings return to your wallet.`
               : `Auto-reinvest is on for ${planLabel}. Future payouts will be reinvested into this plan at maturity.`
@@ -606,6 +608,7 @@ export function AutoRolloverToggle({
   const plan = investmentPlan(investment)
   const projection = reinvestProjection(investment, reinvest.mode)
   const on = reinvest.enabled === true
+  const growthBonusBps = plan.growth_bonus_bps ?? GROWTH_MODE_RATE_BONUS_BPS
 
   if (investment.id == null) return null
 
@@ -624,7 +627,7 @@ export function AutoRolloverToggle({
             <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Investment preference</p>
             <h3 id={`auto-reinvest-${investment.id}`} className="mt-1 text-sm font-semibold">Auto-reinvest & growth</h3>
             <p className="plan-muted mt-1 max-w-md text-xs leading-5">
-              Opt in to renew this plan at maturity at the same rate. One term by default; cancel any time before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds 100% daily at +{(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day with no settlements for the fixed term.
+              Opt in to renew this plan at maturity at the same rate. One term by default; cancel any time before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds 100% daily at +{(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term.
             </p>
             <p className="plan-muted mt-2 text-[11px] leading-5">
               Currently <span className="plan-accent font-semibold">{reinvest.enabled == null ? 'pending' : on ? 'On' : 'Off'}</span>
@@ -792,7 +795,7 @@ export function InvestmentTopUpCard({
     setError('')
     setMessage('')
     try {
-      const result = await topUpInvestment(investment.id, Math.round(parsed * 100), String(investment.currency ?? 'NGN'))
+      const result = await topUpInvestment(investment.id, Math.round(parsed * 100))
       if (!result) {
         setError('Top-ups are not enabled on this ledger yet.')
         return
@@ -923,8 +926,9 @@ export function LockBoostCard({
 
   const baseBps =
     investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
+  const lockBonusBps = plan.lock_boost_bps ?? LOCK_BOOST_RATE_BONUS_BPS
   const baseDailyPercent = baseBps / 100
-  const boostedDailyPercent = lockBoostRateBps(baseBps) / 100
+  const boostedDailyPercent = lockBoostRateBps(baseBps, lockBonusBps) / 100
   const nextMaturity = maturityMs + days * 86_400_000
   const extensionInterest = Number(investment.principal ?? 0) * (boostedDailyPercent / 100) * days
 
@@ -963,7 +967,7 @@ export function LockBoostCard({
           <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Commitment boost</p>
           <h3 id={`lock-boost-${investment.id}`} className="mt-1 text-sm font-semibold">Lock boost</h3>
           <p className="plan-muted mt-1 max-w-md text-xs leading-5">
-            Voluntarily extend this term mid-flight. The extension earns +{(LOCK_BOOST_RATE_BONUS_BPS / 100).toFixed(2)}%/day; your current term stays unchanged.
+            Voluntarily extend this term mid-flight. The extension earns +{(lockBonusBps / 100).toFixed(2)}%/day; your current term stays unchanged.
           </p>
         </div>
       </div>

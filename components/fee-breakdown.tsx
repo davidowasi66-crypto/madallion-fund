@@ -1,10 +1,11 @@
 'use client'
 
 import useSWR from 'swr'
+import { useMemo } from 'react'
 import { ReceiptText } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getFeePolicy, getInvestmentFeeSummary } from '@/lib/investment-controls-api'
-import { FEE_SCHEDULE, FEE_SCHEDULE_ROWS, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
+import { FEE_SCHEDULE, FEE_SCHEDULE_ROWS, formatFeePct, formatUsdt, type FeeChannel, type FeeRule } from '@/lib/fee-schedule'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
@@ -45,6 +46,37 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
       ].filter(([, value]) => value != null) as Array<[string, number]>)
     : []
 
+  const schedule = useMemo<FeeRule[]>(() => {
+    if (!policy) return [...FEE_SCHEDULE_ROWS]
+    const withOverride = (rule: FeeRule, feeBps?: number, minimumAmount?: number): FeeRule => ({
+      ...rule,
+      feeBps: feeBps != null && Number.isFinite(feeBps) ? feeBps : rule.feeBps,
+      minimumAmount:
+        minimumAmount != null && Number.isFinite(minimumAmount) ? minimumAmount : rule.minimumAmount,
+      minimumLabel:
+        minimumAmount != null && Number.isFinite(minimumAmount) && minimumAmount > 0
+          ? formatUsdt(minimumAmount)
+          : rule.minimumLabel,
+    })
+    return [
+      withOverride(FEE_SCHEDULE.maturity_principal, policy.maturity_principal_fee_bps),
+      withOverride(
+        FEE_SCHEDULE.scheduled_settlement,
+        policy.scheduled_settlement_fee_bps,
+        policy.scheduled_settlement_min_amount,
+      ),
+      withOverride(FEE_SCHEDULE.first_withdrawal, policy.first_withdrawal_fee_bps, policy.first_withdrawal_min_amount),
+      withOverride(
+        FEE_SCHEDULE.on_demand_withdrawal,
+        policy.on_demand_withdrawal_fee_bps,
+        policy.on_demand_withdrawal_min_amount,
+      ),
+    ]
+  }, [policy])
+
+  const ruleFor = (channel: FeeChannel): FeeRule =>
+    schedule.find((rule) => rule.channel === channel) ?? FEE_SCHEDULE[channel]
+
   return (
     <section className="rounded-2xl border border-[#dfe8e2] bg-white p-4" aria-labelledby={`fees-${investmentId ?? 'new'}`}>
       <div className="flex items-start justify-between gap-3">
@@ -58,7 +90,7 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
       </div>
 
       <dl className="mt-3 divide-y divide-[#eef2ee] text-xs">
-        {FEE_SCHEDULE_ROWS.map((rule) => (
+        {schedule.map((rule) => (
           <div key={rule.channel} className="flex items-center justify-between gap-3 py-2">
             <dt className="text-[#60716b]">{rule.label}</dt>
             <dd className="text-right font-semibold text-[#0b4537]">
@@ -71,12 +103,12 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
         ))}
       </dl>
       <p className="mt-2 text-[11px] leading-4 text-[#829088]">
-        {FEE_SCHEDULE.scheduled_settlement.label} is {formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} with a{' '}
-        {formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)} minimum. Your first withdrawal is{' '}
-        {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} from {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)};
-        later on-demand withdrawals carry {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} from{' '}
-        {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}. Maturity principal returns at{' '}
-        {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)}.
+        {ruleFor('scheduled_settlement').label} is {formatFeePct(ruleFor('scheduled_settlement').feeBps)} with a{' '}
+        {formatUsdt(ruleFor('scheduled_settlement').minimumAmount)} minimum. Your first withdrawal is{' '}
+        {formatFeePct(ruleFor('first_withdrawal').feeBps)} from {formatUsdt(ruleFor('first_withdrawal').minimumAmount)};
+        later on-demand withdrawals carry {formatFeePct(ruleFor('on_demand_withdrawal').feeBps)} from{' '}
+        {formatUsdt(ruleFor('on_demand_withdrawal').minimumAmount)}. Maturity principal returns at{' '}
+        {formatFeePct(ruleFor('maturity_principal').feeBps)}.
       </p>
 
       {policyLoading ? (

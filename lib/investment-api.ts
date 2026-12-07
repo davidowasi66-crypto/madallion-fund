@@ -22,6 +22,15 @@ export type Plan = {
   roi_percent?: number
   /** USDT reward paid to the referrer when an invitee funds this plan. */
   referral_reward?: number
+  lock_boost_bps?: number
+  growth_bonus_bps?: number
+  t3_bonus_bps?: number
+  cancel_before_days?: number
+  referral_fee_pct?: number
+  max_referrals?: number
+  min_referral_amount?: number
+  one_time?: boolean
+  is_trial?: boolean
   duration_days: number
   min_amount?: number
   max_amount?: number
@@ -165,6 +174,15 @@ export const normalizePlan = (row: any): Plan | null => {
     daily_rate_bps: row.daily_rate_bps == null ? undefined : Number(row.daily_rate_bps),
     daily_percent: row.daily_percent == null ? undefined : Number(row.daily_percent),
     referral_reward: Number.isFinite(reward) && reward >= 0 ? reward : undefined,
+    lock_boost_bps: numberField(row.lock_boost_bps ?? metadata.lock_boost_bps),
+    growth_bonus_bps: numberField(row.growth_bonus_bps ?? metadata.growth_bonus_bps),
+    t3_bonus_bps: numberField(row.t3_bonus_bps ?? metadata.t3_bonus_bps),
+    cancel_before_days: numberField(row.cancel_before_days ?? metadata.cancel_before_days),
+    referral_fee_pct: numberField(row.referral_fee_pct ?? metadata.referral_fee_pct),
+    max_referrals: numberField(row.max_referrals ?? metadata.max_referrals),
+    min_referral_amount: numberField(row.min_referral_amount ?? metadata.min_referral_amount),
+    one_time: boolField(row.one_time ?? metadata.one_time),
+    is_trial: boolField(row.is_trial ?? metadata.is_trial),
     roi_percent: row.roi_percent == null ? undefined : Number(row.roi_percent),
     duration_days: duration,
     min_amount: cap(row.min_amount ?? row.minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
@@ -276,7 +294,8 @@ export const createInvestment = async (payload: {
   currency?: string
   rollover_enabled?: boolean
   rollover_mode?: 'both' | 'principal_only' | 'growth'
-  rollover_terms?: number
+  growth?: boolean
+  rollover_terms?: 'one_term' | 'continuous' | string
   cancel_before_days?: number
   metadata?: Record<string, unknown>
 }) => {

@@ -22,6 +22,15 @@ export type AdminPlan = {
   currency?: string
   featured?: boolean
   referral_reward?: number
+  lock_boost_bps?: number
+  growth_bonus_bps?: number
+  t3_bonus_bps?: number
+  cancel_before_days?: number
+  referral_fee_pct?: number
+  max_referrals?: number
+  min_referral_amount?: number
+  one_time?: boolean
+  is_trial?: boolean
   active_investments: number
   total_aum_cents: number
   description?: string
@@ -73,6 +82,15 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     early_exit_allowed: boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed),
     early_exit_penalty_bps: numberField(plan.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
     lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
+    lock_boost_bps: numberField(plan.lock_boost_bps ?? metadata.lock_boost_bps),
+    growth_bonus_bps: numberField(plan.growth_bonus_bps ?? metadata.growth_bonus_bps),
+    t3_bonus_bps: numberField(plan.t3_bonus_bps ?? metadata.t3_bonus_bps),
+    cancel_before_days: numberField(plan.cancel_before_days ?? metadata.cancel_before_days),
+    referral_fee_pct: numberField(plan.referral_fee_pct ?? metadata.referral_fee_pct),
+    max_referrals: numberField(plan.max_referrals ?? metadata.max_referrals),
+    min_referral_amount: numberField(plan.min_referral_amount ?? metadata.min_referral_amount),
+    one_time: boolField(plan.one_time ?? metadata.one_time),
+    is_trial: boolField(plan.is_trial ?? metadata.is_trial),
     currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : 'NGN'),
   }
 }

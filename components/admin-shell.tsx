@@ -11,6 +11,7 @@ import {
   BookOpen,
   CalendarClock,
   ClipboardCheck,
+  Gift,
   Handshake,
   Landmark,
   LayoutDashboard,
@@ -42,7 +43,10 @@ const groups: { label: string; items: { href: string; label: string; icon: Lucid
     { href: '/admin/treasury', label: 'Treasury', icon: Landmark },
     { href: '/admin/plans', label: 'Plans', icon: Package },
   ] },
-  { label: 'People', items: [{ href: '/admin/users', label: 'Users', icon: UsersRound }] },
+  { label: 'People', items: [
+    { href: '/admin/users', label: 'Users', icon: UsersRound },
+    { href: '/admin/referrals', label: 'Referrals', icon: Gift },
+  ] },
   { label: 'Money', items: [
     { href: '/admin/liabilities', label: 'Liability & Settlement', icon: Scale },
     { href: '/admin/ledger', label: 'Ledger', icon: BookOpen },

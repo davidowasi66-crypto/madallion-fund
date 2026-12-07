@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Bell, CalendarClock, CheckCircle2, RotateCw } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { acceptRolloverOffer } from '@/lib/investment-controls-api'
-import { ROLLOVER_OFFER_BONUS_BPS, rolloverOfferOpen, rolloverOfferTerms } from '@/lib/payout-cadence'
+import { rolloverOfferOpen, rolloverOfferTerms } from '@/lib/payout-cadence'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -46,6 +46,7 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
   const maturedFirst = matured[0]
   const maturedHref = maturedFirst?.investment.id != null ? `#investment-${maturedFirst.investment.id}` : '#maturity-actions'
   const offerInvestment = focus && rolloverOfferOpen(focus.maturity, now) ? focus.investment : null
+  const offerBonusBps = offerInvestment?.plan?.t3_bonus_bps
 
   async function acceptOffer() {
     if (!offerInvestment?.id || offerBusy || offerMessage) return
@@ -53,12 +54,12 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
     setOfferError('')
     setOfferMessage('')
     try {
-      const result = await acceptRolloverOffer(offerInvestment.id, { bonusBps: ROLLOVER_OFFER_BONUS_BPS })
+      const result = await acceptRolloverOffer(offerInvestment.id)
       if (!result || result.success === false) {
         setOfferError(result?.message ?? 'The ledger did not accept the rollover offer. Please try again.')
         return
       }
-      setOfferMessage(result.message ?? `Rollover accepted. ${rolloverOfferTerms(planName(offerInvestment))}`)
+      setOfferMessage(result.message ?? `Rollover accepted. ${rolloverOfferTerms(planName(offerInvestment), offerBonusBps)}`)
     } catch (cause) {
       setOfferError(cause instanceof Error ? cause.message : 'Unable to accept the rollover offer.')
     } finally {
@@ -107,7 +108,7 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
           </p>
           <p className="mt-1 text-sm font-semibold text-[#0b4537] lg:text-white">Keep the principal in place</p>
           <p className="mt-1 text-xs leading-5 text-[#315b3d] lg:text-[#a8c7b8]">
-            {rolloverOfferTerms(planName(offerInvestment))}
+            {rolloverOfferTerms(planName(offerInvestment), offerBonusBps)}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button

@@ -175,23 +175,23 @@ export function rolloverOfferOpen(maturity: number | null | undefined, now = Dat
   return remaining > 0 && remaining <= ROLLOVER_OFFER_DAYS_BEFORE * 86_400_000
 }
 
-export function rolloverOfferRateBps(baseBps: number): number {
-  return Math.max(0, Number(baseBps) || 0) + ROLLOVER_OFFER_BONUS_BPS
+export function rolloverOfferRateBps(baseBps: number, bonusBps = ROLLOVER_OFFER_BONUS_BPS): number {
+  return Math.max(0, Number(baseBps) || 0) + bonusBps
 }
 
-export function growthModeRateBps(baseBps: number): number {
-  return Math.max(0, Number(baseBps) || 0) + GROWTH_MODE_RATE_BONUS_BPS
+export function growthModeRateBps(baseBps: number, bonusBps = GROWTH_MODE_RATE_BONUS_BPS): number {
+  return Math.max(0, Number(baseBps) || 0) + bonusBps
 }
 
-export function rolloverOfferTerms(planName?: string): string {
+export function rolloverOfferTerms(planName?: string, bonusBps = ROLLOVER_OFFER_BONUS_BPS): string {
   const plan = planName?.trim() || 'the same tier'
-  return `Roll into ${plan} at +${(ROLLOVER_OFFER_BONUS_BPS / 100).toFixed(2)}%/day for one term. Your principal stays in place.`
+  return `Roll into ${plan} at +${(bonusBps / 100).toFixed(2)}%/day for one term. Your principal stays in place.`
 }
 
-export function lockBoostRateBps(baseBps: number): number {
-  return Math.max(0, Number(baseBps) || 0) + LOCK_BOOST_RATE_BONUS_BPS
+export function lockBoostRateBps(baseBps: number, bonusBps = LOCK_BOOST_RATE_BONUS_BPS): number {
+  return Math.max(0, Number(baseBps) || 0) + bonusBps
 }
 
-export function lockBoostTerms(extensionDays: number): string {
-  return `Extend this term by ${extensionDays} ${extensionDays === 1 ? 'day' : 'days'} at +${(LOCK_BOOST_RATE_BONUS_BPS / 100).toFixed(2)}%/day on the extension. Your current term stays unchanged.`
+export function lockBoostTerms(extensionDays: number, bonusBps = LOCK_BOOST_RATE_BONUS_BPS): string {
+  return `Extend this term by ${extensionDays} ${extensionDays === 1 ? 'day' : 'days'} at +${(bonusBps / 100).toFixed(2)}%/day on the extension. Your current term stays unchanged.`
 }
