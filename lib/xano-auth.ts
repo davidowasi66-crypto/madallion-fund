@@ -18,6 +18,7 @@ const endpoints = {
 const STORAGE_KEYS = { authToken: "madallion_auth_token", authenticated: "madallion_authenticated", userId: "madallion_user_id" } as const
 
 const readCache = new Map<string, { at: number; promise: Promise<unknown> }>()
+const valueCache = new Map<string, { at: number; value: unknown }>()
 let throttleUntil = 0
 
 const API_GROUPS: Record<string, string> = {
@@ -124,6 +125,7 @@ export function getXanoSession() {
 export function saveXanoSession(data: { authenticated: true; user_id?: string }) {
   if (typeof window === "undefined") return
   readCache.clear()
+  valueCache.clear()
   throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   sessionStorage.removeItem(STORAGE_KEYS.authToken)
@@ -138,6 +140,7 @@ export function saveXanoSession(data: { authenticated: true; user_id?: string })
 export function clearXanoSession() {
   if (typeof window === "undefined") return
   readCache.clear()
+  valueCache.clear()
   throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   localStorage.removeItem(STORAGE_KEYS.authenticated)
@@ -180,12 +183,13 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
  * that needs to smooth request bursts and recover from throttling.
  */
 const MAX_CONCURRENT_REQUESTS = 1
-const MIN_REQUEST_GAP_MS = 900
-const MAX_RETRIES = 5
-const MAX_RETRY_DELAY_MS = 20_000
-const RETRY_DEADLINE_MS = 45_000
-const THROTTLE_COOLDOWN_MS = 8_000
+const MIN_REQUEST_GAP_MS = 1_200
+const MAX_RETRIES = 8
+const MAX_RETRY_DELAY_MS = 30_000
+const RETRY_DEADLINE_MS = 120_000
+const THROTTLE_COOLDOWN_MS = 12_000
 const READ_CACHE_MS = 15_000
+const STALE_CACHE_MS = 5 * 60_000
 const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 let activeRequests = 0
@@ -245,6 +249,7 @@ async function executeRequest<T>(
   method: string,
   headers: Headers,
   init: RequestInit,
+  stale?: () => T | undefined,
 ): Promise<T> {
   let lastError: Error | null = null
   const deadline = Date.now() + RETRY_DEADLINE_MS
@@ -301,6 +306,8 @@ async function executeRequest<T>(
         MAX_RETRY_DELAY_MS,
       )
       throttleUntil = Math.max(throttleUntil, Date.now() + cooldown)
+      const fallback = stale?.()
+      if (fallback !== undefined) return fallback
     }
 
     let body: any = null
@@ -338,16 +345,38 @@ export async function xanoRequest<T>(path: string, init: RequestInit = {}, optio
     const cached = readCache.get(dedupeKey)
     if (cached && Date.now() - cached.at < READ_CACHE_MS) return cached.promise as Promise<T>
   }
-  if (!RETRIABLE_METHODS.has(method)) readCache.clear()
-
-  const request = executeRequest<T>(url, method, headers, init)
   if (!RETRIABLE_METHODS.has(method)) {
-    void request.then(() => readCache.clear(), () => readCache.clear())
+    readCache.clear()
+    valueCache.clear()
   }
+
+  let servedStale = false
+  const request = executeRequest<T>(url, method, headers, init, () => {
+    if (!dedupeKey) return undefined
+    const stale = valueCache.get(dedupeKey)
+    if (!stale || Date.now() - stale.at >= STALE_CACHE_MS) return undefined
+    servedStale = true
+    return stale.value as T
+  })
+  const guarded = request.catch((error) => {
+    // A throttled read should fall back to the last good snapshot instead of
+    // replacing the dashboard with an error card.
+    if (dedupeKey && /(?:^|\D)429(?:\D|$)|rate limit/i.test(error instanceof Error ? error.message : String(error))) {
+      const stale = valueCache.get(dedupeKey)
+      if (stale && Date.now() - stale.at < STALE_CACHE_MS) return stale.value as T
+    }
+    throw error
+  })
   if (dedupeKey) {
-    readCache.set(dedupeKey, { at: Date.now(), promise: request })
-    void request.catch(() => {
-      if (readCache.get(dedupeKey)?.promise === request) readCache.delete(dedupeKey)
+    void request.then(
+      (value) => {
+        if (!servedStale) valueCache.set(dedupeKey, { at: Date.now(), value })
+      },
+      () => undefined,
+    )
+    readCache.set(dedupeKey, { at: Date.now(), promise: guarded })
+    void guarded.catch(() => {
+      if (readCache.get(dedupeKey)?.promise === guarded) readCache.delete(dedupeKey)
     })
     if (readCache.size > 50) {
       for (const [key, entry] of readCache) {
@@ -355,7 +384,7 @@ export async function xanoRequest<T>(path: string, init: RequestInit = {}, optio
       }
     }
   }
-  return request
+  return guarded
 }
 
 export async function xanoLogin(email: string, password: string) {

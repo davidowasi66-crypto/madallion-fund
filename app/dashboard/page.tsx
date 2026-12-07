@@ -168,12 +168,12 @@ export default function DashboardPage() {
   }, [router, loadAttempt])
 
   useEffect(() => {
-    if (!rateLimited || autoRetries >= 2) return
+    if (!rateLimited || autoRetries >= 4) return
     const timer = window.setTimeout(() => {
       setAutoRetries((count) => count + 1)
       setReady(false)
       setLoadAttempt((attempt) => attempt + 1)
-    }, 9000)
+    }, 15_000)
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetries])
 
@@ -395,7 +395,7 @@ export default function DashboardPage() {
           </div>
           {error && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <span>{error}</span>
+              <span>{rateLimited && autoRetries >= 4 ? 'The ledger is still rate limiting requests. Tap Retry now.' : error}</span>
               <button
                 type="button"
                 onClick={() => {
