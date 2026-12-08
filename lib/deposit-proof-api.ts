@@ -69,8 +69,8 @@ export function depositTxHashError(txHash: string): string {
 
 /**
  * POST /api:ledger-api/deposit/proof
- * The ledger stores a public receipt URL rather than the file itself, so the
- * member shares a link from their bank or cloud storage.
+ * The ledger stores a public proof URL rather than the file itself, so the
+ * member shares an explorer link or a public cloud-storage link.
  */
 export async function submitDepositProof(input: DepositProofInput): Promise<DepositProofResult | null> {
   try {
