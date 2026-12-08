@@ -5,7 +5,7 @@ import useSWR from 'swr'
 import { Activity, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { xanoRequest } from '@/lib/xano-auth'
 import { antiThrottleSwrConfig } from '@/lib/swr'
-import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { MIN_DEPOSIT_USDT, MIN_WITHDRAWAL_USDT } from '@/lib/program-limits'
 
 type ActivityKind = 'Deposit' | 'Withdrawal' | 'Payout'
 type ActivityItem = {
@@ -21,8 +21,8 @@ type ActivityTickerProps = { variant?: 'landing' | 'member' | 'header' | 'member
 
 const MAX_LIVE = 12
 const MIN_MARQUEE_ITEMS = 12
-const MIN_DEPOSIT = MIN_DEPOSIT_NGN
-const MIN_WITHDRAWAL = MIN_WITHDRAWAL_NGN
+const MIN_DEPOSIT = MIN_DEPOSIT_USDT
+const MIN_WITHDRAWAL = MIN_WITHDRAWAL_USDT
 
 function meetsDisplayFloor(item: ActivityItem) {
   return item.amount >= (item.type === 'Deposit' ? MIN_DEPOSIT : MIN_WITHDRAWAL)
@@ -78,8 +78,8 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
   const rawCurrency = String(row.currency ?? row.currency_code ?? row.amount_currency ?? '')
     .trim()
     .toUpperCase()
-  const currency = ['USDT', 'USD', '$'].includes(rawCurrency)
-    ? 'USDT'
+  const currency = ['USDT', 'USDC', 'USD', '$'].includes(rawCurrency)
+    ? rawCurrency === 'USDC' ? 'USDC' : 'USDT'
     : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
       ? 'NGN'
       : ''

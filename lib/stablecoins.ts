@@ -1,0 +1,76 @@
+export const STABLECOINS = ['USDT', 'USDC'] as const
+export type Stablecoin = (typeof STABLECOINS)[number]
+
+export const CRYPTO_NETWORKS = ['TRC20', 'ERC20', 'BEP20', 'SOLANA', 'POLYGON', 'BASE'] as const
+export type CryptoNetwork = (typeof CRYPTO_NETWORKS)[number]
+
+export const NETWORK_LABELS: Record<CryptoNetwork, string> = {
+  TRC20: 'Tron (TRC20)',
+  ERC20: 'Ethereum (ERC20)',
+  BEP20: 'BNB Smart Chain (BEP20)',
+  SOLANA: 'Solana',
+  POLYGON: 'Polygon',
+  BASE: 'Base',
+}
+
+/** USDC is not supported on Tron; keep this map conservative so a wrong network cannot be saved silently. */
+export const ASSET_NETWORKS: Record<Stablecoin, readonly CryptoNetwork[]> = {
+  USDT: ['TRC20', 'ERC20', 'BEP20', 'SOLANA', 'POLYGON', 'BASE'],
+  USDC: ['ERC20', 'BEP20', 'SOLANA', 'POLYGON', 'BASE'],
+}
+
+export const isStablecoin = (value: unknown): value is Stablecoin =>
+  typeof value === 'string' && (STABLECOINS as readonly string[]).includes(value.toUpperCase())
+
+export const isCryptoNetwork = (value: unknown): value is CryptoNetwork =>
+  typeof value === 'string' && (CRYPTO_NETWORKS as readonly string[]).includes(value.toUpperCase())
+
+export function networksForAsset(asset: Stablecoin): readonly CryptoNetwork[] {
+  return ASSET_NETWORKS[asset]
+}
+
+export function isNetworkAllowed(asset: Stablecoin, network: CryptoNetwork): boolean {
+  return ASSET_NETWORKS[asset].includes(network)
+}
+
+/** Returns a member-facing error, or null when the address shape matches the selected network. */
+export function validateCryptoAddress(network: CryptoNetwork, address: string): string | null {
+  const value = address.trim()
+  if (!value) return 'Enter the wallet address.'
+  if (network === 'TRC20') {
+    if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(value)) return 'Enter a valid Tron (TRC20) address.'
+    return null
+  }
+  if (network === 'SOLANA') {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) return 'Enter a valid Solana address.'
+    return null
+  }
+  if (!/^0x[a-fA-F0-9]{40}$/.test(value)) return `Enter a valid ${NETWORK_LABELS[network]} address.`
+  return null
+}
+
+export function maskCryptoAddress(address: string): string {
+  const value = address.trim()
+  if (value.length <= 12) return value
+  return `${value.slice(0, 6)}…${value.slice(-4)}`
+}
+
+export type PayoutDestinationInput = {
+  asset: Stablecoin
+  network: CryptoNetwork
+  address: string
+  memo?: string
+}
+
+const EXPLORERS: Record<CryptoNetwork, string> = {
+  TRC20: 'https://tronscan.org/#/transaction/',
+  ERC20: 'https://etherscan.io/tx/',
+  BEP20: 'https://bscscan.com/tx/',
+  SOLANA: 'https://solscan.io/tx/',
+  POLYGON: 'https://polygonscan.com/tx/',
+  BASE: 'https://basescan.org/tx/',
+}
+
+export function explorerTxUrl(network: CryptoNetwork, txHash: string): string {
+  return `${EXPLORERS[network]}${encodeURIComponent(txHash.trim())}`
+}

@@ -2,6 +2,7 @@ import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib
 import { isPendingRoute } from '@/lib/pending-route'
 import { getPublicPlans } from '@/lib/api'
 import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
+import type { CryptoNetwork, PayoutDestinationInput, Stablecoin } from '@/lib/stablecoins'
 
 export type PlanSoftLimit = {
   key: string
@@ -314,22 +315,18 @@ export const createInvestment = async (payload: {
 
 export const getMyWallet = async () => list(await xanoRequest('/api:ledger-api/accounts', {}, { auth: true }), ['accounts', 'items', 'data'])
 export const getMyCashflow = async () => list(await xanoRequest('/api:ledger-api/transactions', {}, { auth: true }), ['transactions', 'items', 'data'])
-export const initializeDeposit = (payload: { amount: number; currency?: string }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
+export const initializeDeposit = (payload: { amount: number; currency?: Stablecoin; network?: CryptoNetwork }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type WithdrawalRequest = {
   amount: number
-  currency?: string
+  currency?: Stablecoin
+  network?: CryptoNetwork
   account_id?: number
   withdrawal_type?: 'first' | 'on_demand'
   is_first_withdrawal?: boolean
   fee_bps?: number
 }
 export const requestWithdrawal = (payload: WithdrawalRequest) => xanoPaymentRequest('/withdrawal/request', { method: 'POST', body: JSON.stringify(payload) }, true)
-export type PayoutDestinationInput = {
-  bank_name: string
-  bank_code?: string
-  account_name: string
-  account_number: string
-}
+export type { PayoutDestinationInput }
 const payoutFallback = (cause: unknown) => {
   const message = cause instanceof Error ? cause.message : String(cause ?? '')
   return /(?:^|\D)(404|502)(?:\D|$)|not found|not configured/i.test(message)

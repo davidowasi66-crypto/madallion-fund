@@ -12,7 +12,6 @@ import {
   CircleDollarSign,
   Clock3,
   HelpCircle,
-  Landmark,
   Layers,
   LayoutGrid,
   LockKeyhole,
@@ -94,7 +93,7 @@ const steps = [
     number: '04',
     icon: TrendingUp,
     title: 'Track to maturity',
-    copy: 'Follow progress and payout dates, then withdraw to your verified bank account.',
+    copy: 'Follow progress and payout dates, then withdraw to your verified crypto wallet.',
     offset: 'sm:ml-12',
   },
 ]
@@ -122,7 +121,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'What do I need to start?',
-    'You need to be an eligible resident and have a valid bank account for payouts. The minimum for each plan is shown on its plan card.',
+    'You need an eligible account and a supported USDT or USDC wallet for payouts. The minimum for each plan is shown on its plan card.',
   ],
 ]
 
@@ -539,7 +538,7 @@ export default function Home() {
                 'Plan terms shown before you confirm',
                 'Ledger entries for deposits, accruals, and payouts',
                 'Maturity and auto-reinvest status in your dashboard',
-                'A saved bank destination for withdrawals',
+                'A saved USDT or USDC wallet destination for withdrawals',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-2.5">
                   <Check size={16} className="mt-0.5 shrink-0 text-[#8B6A2E]" aria-hidden="true" />
@@ -554,10 +553,10 @@ export default function Home() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
             {[
-              { icon: Landmark, title: 'Payout destination', copy: 'Add and verify the bank account where withdrawals should land.' },
+              { icon: Wallet, title: 'Payout destination', copy: 'Add and verify the USDT or USDC wallet where withdrawals should land.' },
               { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
               { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
-              { icon: ShieldCheck, title: 'Payout controls', copy: 'Manage the bank account where withdrawals land.' },
+              { icon: ShieldCheck, title: 'Payout controls', copy: 'Manage the crypto wallet where withdrawals land.' },
             ].map(({ icon: Icon, title, copy }, index) => (
               <article
                 key={title}

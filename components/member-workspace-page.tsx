@@ -24,8 +24,8 @@ import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { investmentProjectedValue } from '@/lib/plan-tiers'
-import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
-import { calculateWithdrawal, formatFeePct, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
+import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT, WITHDRAWAL_PRESETS } from '@/lib/program-limits'
+import { calculateWithdrawal, formatFeePct, formatStable, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
@@ -33,6 +33,8 @@ import { MemberTabBar } from '@/components/member-tab-bar'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
+import type { PayoutDestination } from '@/lib/payout-destination'
+import { isNetworkAllowed, NETWORK_LABELS, networksForAsset, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { WithdrawalRequestCard } from '@/components/withdrawal-request-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
@@ -98,12 +100,22 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [submitting, setSubmitting] = useState(false)
   const [actionMessage, setActionMessage] = useState('')
   const [payoutReady, setPayoutReady] = useState(false)
+  const [payoutDestination, setPayoutDestination] = useState<PayoutDestination | null>(null)
+  const [asset, setAsset] = useState<Stablecoin>('USDT')
+  const [network, setNetwork] = useState<CryptoNetwork | ''>('')
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
   const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
+  const handlePayoutDestination = useCallback((destination: PayoutDestination | null) => {
+    setPayoutDestination(destination)
+    if (destination) {
+      setAsset(destination.asset)
+      setNetwork(destination.network)
+    }
+  }, [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -294,17 +306,25 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setError('')
     setActionMessage('')
   }
+  const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
+  const networkError = !network
+    ? 'Choose the network for this asset.'
+    : !isNetworkAllowed(asset, network)
+      ? `${asset} is not supported on ${NETWORK_LABELS[network]}.`
+      : ''
   const amountError = mode === 'deposit'
-    ? amountNum > 0 && amountNum < MIN_DEPOSIT_NGN
-      ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`
-      : amountNum > 100_000
-        ? 'Maximum deposit is 100,000 USDT.'
+    ? amountNum > 0 && amountNum < MIN_DEPOSIT_USDT
+      ? `Minimum deposit is ${formatStable(MIN_DEPOSIT_USDT, displayAsset)}.`
+      : amountNum > MAX_DEPOSIT_USDT
+        ? `Maximum deposit is ${formatStable(MAX_DEPOSIT_USDT, displayAsset)}.`
         : ''
-    : amountNum > 0 && amountNum < withdrawalMin
-      ? `Minimum withdrawal is ${toMoney(withdrawalMin)}.`
-      : amountNum > walletBalance
-        ? 'Amount exceeds your available balance.'
-        : ''
+    : !schedule
+      ? 'The live fee policy is unavailable. Withdrawals are paused.'
+      : amountNum > 0 && amountNum < withdrawalMin
+        ? `Minimum withdrawal is ${formatStable(withdrawalMin, displayAsset)}.`
+        : amountNum > walletBalance
+          ? 'Amount exceeds your available balance.'
+          : ''
 
   async function submitWalletAction() {
     setError('')
@@ -313,12 +333,20 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError('Enter a valid amount greater than zero.')
       return
     }
-    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_NGN) {
-      setError(`The minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`)
+    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_USDT) {
+      setError(`The minimum deposit is ${formatStable(MIN_DEPOSIT_USDT, displayAsset)}.`)
       return
     }
-    if (mode === 'deposit' && amountNum > 100_000) {
-      setError('The maximum deposit is 100,000 USDT.')
+    if (mode === 'deposit' && amountNum > MAX_DEPOSIT_USDT) {
+      setError(`The maximum deposit is ${formatStable(MAX_DEPOSIT_USDT, displayAsset)}.`)
+      return
+    }
+    if (mode === 'deposit' && !network) {
+      setError('Choose the network for this asset before continuing.')
+      return
+    }
+    if (mode === 'deposit' && network && !isNetworkAllowed(asset, network)) {
+      setError(`${asset} is not supported on ${NETWORK_LABELS[network]}. Choose another network.`)
       return
     }
     if (mode === 'withdraw' && !schedule) {
@@ -334,17 +362,18 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       return
     }
     if (mode === 'withdraw' && !payoutReady) {
-      setError('Save a bank payout destination before requesting a withdrawal.')
+      setError('Save a crypto payout wallet before requesting a withdrawal.')
       return
     }
     setSubmitting(true)
     try {
       const minorUnits = Math.round(amountNum * 100)
       const result: any = mode === 'deposit'
-        ? await initializeDeposit({ amount: minorUnits, currency: 'USDT' })
+        ? await initializeDeposit({ amount: minorUnits, currency: asset, network: network || undefined })
         : await requestWithdrawal({
             amount: minorUnits,
-            currency: 'USDT',
+            currency: payoutDestination?.asset ?? asset,
+            network: payoutDestination?.network ?? (network || undefined),
             withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
             is_first_withdrawal: firstWithdrawal,
             fee_bps: schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0,
@@ -368,7 +397,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         })
       }
       setActionMessage(mode === 'deposit'
-        ? 'Deposit initialized. Follow the payment instructions returned by your payment provider.'
+        ? 'Deposit request created. The Crypto Chief checkout will appear here once the provider is connected.'
         : 'Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
     } catch (cause) {
@@ -451,7 +480,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
                   <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available</p>
                   <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
-                  <p className="mt-2 text-xs text-[#8eaea0]">Settled USDT · ready to withdraw or reinvest</p>
+                  <p className="mt-2 text-xs text-[#8eaea0]">Settled stablecoins · ready to withdraw or reinvest</p>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-3">
@@ -528,7 +557,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="mt-1 text-xs leading-5 text-[#60716b]">
                       {mode === 'deposit'
                         ? 'Move money into your Madallion ledger.'
-                        : 'Request a payout to your linked bank.'}
+                        : 'Request a payout to your saved crypto wallet.'}
                     </p>
                   </div>
                   <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
@@ -542,15 +571,53 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </p>
                 )}
 
+                {mode === 'deposit' && (
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <label className="flex flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-asset">
+                      Asset
+                      <select
+                        id="wallet-asset"
+                        value={asset}
+                        onChange={(event) => {
+                          const next = event.target.value as Stablecoin
+                          setAsset(next)
+                          if (network && !isNetworkAllowed(next, network)) setNetwork('')
+                        }}
+                        className="rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
+                      >
+                        {STABLECOINS.map((option) => <option key={option} value={option}>{option}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-network">
+                      Network
+                      <select
+                        id="wallet-network"
+                        value={network}
+                        onChange={(event) => setNetwork(event.target.value as CryptoNetwork | '')}
+                        className="rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
+                      >
+                        <option value="">Select network</option>
+                        {networksForAsset(asset).map((option) => <option key={option} value={option}>{NETWORK_LABELS[option]}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                )}
+                {mode === 'withdraw' && (
+                  <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
+                    {payoutDestination
+                      ? `Payout wallet: ${payoutDestination.asset} on ${NETWORK_LABELS[payoutDestination.network]} · ${payoutDestination.address_masked ?? 'saved'}`
+                      : 'Save a crypto payout wallet below before withdrawing.'}
+                  </p>
+                )}
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <p className="text-xs text-[#8eaea0]">Enter amount</p>
+                  <p className="text-xs text-[#8eaea0]">Enter amount ({displayAsset})</p>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold text-[#b9f47f]">USDT</span>
+                    <span className="text-2xl font-semibold text-[#b9f47f]">{displayAsset}</span>
                     <input
                       type="number"
                       inputMode="decimal"
-                      min={mode === 'deposit' ? MIN_DEPOSIT_NGN : withdrawalMin}
-                      max={mode === 'deposit' ? 100_000 : walletBalance}
+                      min={mode === 'deposit' ? MIN_DEPOSIT_USDT : withdrawalMin}
+                      max={mode === 'deposit' ? MAX_DEPOSIT_USDT : walletBalance}
                       step="1"
                       placeholder="0.00"
                       value={amount}
@@ -564,31 +631,32 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       aria-describedby={amountError ? 'amount-error' : undefined}
                     />
                   </div>
+                  {mode === 'deposit' && amountNum > 0 && networkError && <p className="mt-2 text-xs font-medium text-amber-200">{networkError}</p>}
                   {amountError && <p id="amount-error" role="alert" className="mt-2 text-xs font-medium text-rose-300">{amountError}</p>}
-                  <p className="mt-3 text-xs text-[#8eaea0]">Available: {toMoney(walletBalance)}</p>
+                  <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
                   {mode === 'withdraw' && amountNum > 0 && (
                     <p className="mt-1 text-xs text-[#8eaea0]">
-                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · You receive {toMoney(withdrawalQuote?.net ?? 0)}
+                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
                     </p>
                   )}
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {(mode === 'deposit' ? [5_000, 10_000, 25_000, 100_000] : [5_000, 10_000, 25_000, 50_000]).map((preset) => (
+                  {(mode === 'deposit' ? DEPOSIT_PRESETS : WITHDRAWAL_PRESETS.filter((preset) => preset <= walletBalance)).map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => setAmount(String(preset))}
                       className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#dcebe4]"
                     >
-                      {preset.toLocaleString('en-US')} USDT
+                      {formatStable(preset, displayAsset)}
                     </button>
                   ))}
                 </div>
 
                 <button
                   type="button"
-                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && !payoutReady)}
+                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && (!payoutReady || !schedule)) || (mode === 'deposit' && Boolean(networkError))}
                   className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                   onClick={submitWalletAction}
                 >
@@ -611,8 +679,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
               {mode === 'withdraw' && (
                 <>
+                  <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} />
                   <WithdrawalRequestCard walletBalance={walletBalance} firstWithdrawal={firstWithdrawal} />
-                  <PayoutDestinationCard onReady={handlePayoutReady} />
                   <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
                     <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
                       <li className="flex items-center gap-2">

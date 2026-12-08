@@ -5,14 +5,13 @@ import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { ArrowUpFromLine, Banknote, Clock3, ShieldCheck } from 'lucide-react'
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
-import { getPayoutDestination, getMyWallet, requestWithdrawal } from '@/lib/investment-api'
-import { calculateWithdrawal, formatFeePct, formatUsdt, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
+import { getMyWallet, requestWithdrawal } from '@/lib/investment-api'
+import { calculateWithdrawal, formatFeePct, formatStable, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { memberSafeError } from '@/lib/member-routes'
+import { loadPayoutDestination, PAYOUT_DESTINATION_SWR_KEY } from '@/lib/payout-destination'
+import { NETWORK_LABELS } from '@/lib/stablecoins'
 import { toNumeric } from '@/lib/xano-client'
-
-const money = (value: unknown) =>
-  `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
 
 function expiredSession(message: string) {
   return /(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(message)
@@ -50,10 +49,12 @@ export function WithdrawalRequestCard({
   })
 
   const { data: destination } = useSWR(
-    sessionReady && authenticated ? 'withdrawal-request-payout-destination' : null,
-    getPayoutDestination,
+    sessionReady && authenticated ? PAYOUT_DESTINATION_SWR_KEY : null,
+    loadPayoutDestination,
+    { revalidateOnFocus: false },
   )
 
+  const asset = destination?.asset ?? 'USDT'
   const balance = liveBalance ?? walletBalance ?? 0
   const parsedAmount = useMemo(() => Number(amount), [amount])
   const minimum = schedule ? withdrawalMinimum(firstWithdrawal, schedule) : null
@@ -61,10 +62,13 @@ export function WithdrawalRequestCard({
   const quote = schedule && amount !== '' && parsedAmount > 0 ? calculateWithdrawal(parsedAmount, firstWithdrawal, schedule) : null
   const tooLow = minimum != null && amount !== '' && parsedAmount < minimum
   const tooHigh = amount !== '' && parsedAmount > balance
-  const canSubmit = schedule != null && !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0
+  const canSubmit = Boolean(destination) && schedule != null && !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0
 
   async function submit() {
-    if (!canSubmit) return
+    if (!canSubmit || !destination) {
+      setError('Save a crypto payout wallet before requesting a withdrawal.')
+      return
+    }
     if (!schedule) {
       setError('The live fee policy is unavailable. Withdrawals are paused.')
       return
@@ -76,7 +80,8 @@ export function WithdrawalRequestCard({
       // Ledger amounts are minor units (cents), matching the workspace withdrawal flow.
       const result = await requestWithdrawal({
         amount: Math.round(parsedAmount * 100),
-        currency: 'USDT',
+        currency: destination.asset,
+        network: destination.network,
         withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
         is_first_withdrawal: firstWithdrawal,
         fee_bps: feeBps ?? 0,
@@ -91,7 +96,7 @@ export function WithdrawalRequestCard({
         reference: record.reference ?? record.id ?? undefined,
         message:
           record.message ??
-          `${firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} requested. ${formatUsdt(Number.isFinite(net) ? net : submittedQuote.net)} will arrive after the ${formatFeePct(feeBps ?? 0)} fee. Our payout team reviews requests within 24 hours.`,
+          `${firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} requested. ${formatStable(Number.isFinite(net) ? net : submittedQuote.net, destination.asset)} will arrive on ${NETWORK_LABELS[destination.network]} after the ${formatFeePct(feeBps ?? 0)} fee. Our payout team reviews requests within 24 hours.`,
       })
       setAmount('')
     } catch (cause) {
@@ -118,9 +123,9 @@ export function WithdrawalRequestCard({
         <div>
           <h3 className="text-sm font-semibold text-[#0b4537]">Request a withdrawal</h3>
           <p className="text-xs text-[#708079]">
-            Available {money(balance)} · {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {schedule ? `${formatFeePct(feeBps ?? 0)} fee` : 'fee unavailable'}
+            Available {formatStable(balance, asset)} · {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {schedule ? `${formatFeePct(feeBps ?? 0)} fee` : 'fee unavailable'}
           </p>
-          <p className="text-[11px] text-[#829088]">{schedule ? `Minimum ${formatUsdt(minimum ?? 0)}` : 'Minimum unavailable until the live fee policy loads'}</p>
+          <p className="text-[11px] text-[#829088]">{schedule ? `Minimum ${formatStable(minimum ?? 0, asset)}` : 'Minimum unavailable until the live fee policy loads'}</p>
         </div>
       </div>
 
@@ -142,7 +147,7 @@ export function WithdrawalRequestCard({
       ) : (
         <>
           <label className="mt-4 block text-xs font-semibold text-[#41544c]" htmlFor="wd-amount">
-            Amount (USDT)
+            Amount ({asset})
           </label>
           <div className="relative mt-1">
             <input
@@ -165,7 +170,7 @@ export function WithdrawalRequestCard({
           {(tooLow || tooHigh) && (
             <p className="mt-1 text-xs text-red-600">
               {tooLow
-                ? `Minimum withdrawal is ${formatUsdt(minimum ?? 0)}.`
+                ? `Minimum withdrawal is ${formatStable(minimum ?? 0, asset)}.`
                 : 'Amount exceeds your available balance.'}
             </p>
           )}
@@ -173,11 +178,11 @@ export function WithdrawalRequestCard({
             <div className="mt-2 rounded-xl bg-[#f4f8f3] px-3 py-2 text-[11px] text-[#41544c]">
               <div className="flex items-center justify-between gap-3">
                 <span>{formatFeePct(feeBps ?? 0)} fee</span>
-                <span className="font-semibold">{formatUsdt(quote.fee)}</span>
+                <span className="font-semibold">{formatStable(quote.fee, asset)}</span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-3">
                 <span>You receive</span>
-                <span className="font-semibold text-[#0b4537]">{formatUsdt(quote.net)}</span>
+                <span className="font-semibold text-[#0b4537]">{formatStable(quote.net, asset)}</span>
               </div>
             </div>
           )}
@@ -189,9 +194,9 @@ export function WithdrawalRequestCard({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-1 text-[11px] text-[#829088]">
               <Clock3 size={12} />
-              {destination?.account_number
-                ? `Payout to ${destination.bank_name ?? 'saved bank'} · ****${String(destination.account_number).slice(-4)}`
-                : 'Add a payout account below if you have not yet.'}
+              {destination
+                ? `Payout to ${destination.asset} on ${NETWORK_LABELS[destination.network]} · ${destination.address_masked ?? 'saved wallet'}`
+                : 'Save a crypto payout wallet below before withdrawing.'}
             </p>
             <button
               type="button"

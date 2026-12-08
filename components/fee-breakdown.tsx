@@ -12,7 +12,7 @@ import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 const rate = (bps?: number) =>
-  bps == null || bps === 0 ? 'Free' : `${(bps / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`
+  bps == null || bps === 0 ? 'Free' : `${(bps / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`
 
 const FEE_ROWS = [
   ['management_fee_bps', 'Management fee'],
@@ -80,6 +80,9 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
                   {formatFeePct(rule.feeBps)}
                   <span className="ml-2 text-[11px] font-normal text-[#829088]">
                     {rule.minimumAmount > 0 ? `min ${formatUsdt(rule.minimumAmount)}` : '—'}
+                    {rule.minFee > 0 || rule.maxFee > 0
+                      ? ` · fee ${rule.minFee > 0 ? formatUsdt(rule.minFee) : '0'}–${rule.maxFee > 0 ? formatUsdt(rule.maxFee) : 'no cap'}`
+                      : ''}
                   </span>
                 </dd>
               </div>

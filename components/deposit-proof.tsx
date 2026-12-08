@@ -1,59 +1,101 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link2 } from 'lucide-react'
-import { depositProofError, normalizeReceiptUrl, submitDepositProof } from '@/lib/deposit-proof-api'
+import { depositProofError, depositTxHashError, normalizeReceiptUrl, submitDepositProof } from '@/lib/deposit-proof-api'
 import { memberSafeError } from '@/lib/member-routes'
+import {
+  explorerTxUrl,
+  isNetworkAllowed,
+  NETWORK_LABELS,
+  networksForAsset,
+  STABLECOINS,
+  type CryptoNetwork,
+  type Stablecoin,
+} from '@/lib/stablecoins'
 
 export function DepositProof({ amount }: { amount: number }) {
-  const [receiptUrl, setReceiptUrl] = useState('')
+  const [asset, setAsset] = useState<Stablecoin>('USDT')
+  const [network, setNetwork] = useState<CryptoNetwork | ''>('')
+  const [txHash, setTxHash] = useState('')
   const [reference, setReference] = useState('')
-  const [senderName, setSenderName] = useState('')
-  const [senderBank, setSenderBank] = useState('')
+  const [senderAddress, setSenderAddress] = useState('')
+  const [proofUrl, setProofUrl] = useState('')
   const [narration, setNarration] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
+  const hashError = txHash ? depositTxHashError(txHash) : ''
+  const urlError = depositProofError(proofUrl)
+  const networkError = !network
+    ? 'Choose the network used for the transfer.'
+    : !isNetworkAllowed(asset, network)
+      ? `${asset} is not supported on ${NETWORK_LABELS[network]}.`
+      : ''
+  const resolvedProofUrl = useMemo(
+    () => (proofUrl.trim() ? normalizeReceiptUrl(proofUrl) : network ? explorerTxUrl(network, txHash) : ''),
+    [network, proofUrl, txHash],
+  )
+
   async function submit() {
     setError('')
     setMessage('')
-    const validation = depositProofError(receiptUrl)
-    if (validation) {
-      setError(validation)
+    if (!network) {
+      setError('Choose the network used for the transfer.')
+      return
+    }
+    if (networkError) {
+      setError(networkError)
+      return
+    }
+    const hashValidation = depositTxHashError(txHash)
+    if (hashValidation) {
+      setError(hashValidation)
+      return
+    }
+    const urlValidation = depositProofError(proofUrl)
+    if (urlValidation) {
+      setError(urlValidation)
+      return
+    }
+    if (!resolvedProofUrl) {
+      setError('Enter a valid explorer link or transaction hash.')
       return
     }
     setBusy(true)
     try {
       const result = await submitDepositProof({
-        proof_url: normalizeReceiptUrl(receiptUrl),
+        proof_url: resolvedProofUrl,
+        tx_hash: txHash.trim(),
+        network,
+        asset,
         reference: reference.trim() || undefined,
         amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : undefined,
-        sender_name: senderName.trim() || undefined,
-        sender_bank: senderBank.trim() || undefined,
+        sender_address: senderAddress.trim() || undefined,
         narration: narration.trim() || undefined,
       })
       if (!result) {
-        setError('Xano did not accept this deposit receipt.')
+        setError('Xano did not accept this deposit proof.')
         return
       }
       if (result.success === false) {
-        setError(result.message ?? 'The receipt link was not accepted. Check the link and try again.')
+        setError(result.message ?? 'The deposit proof was not accepted. Check the transaction hash and try again.')
         return
       }
       setMessage(
         result.message ??
           (result.reference
-            ? `Receipt link received (${result.reference}). Operations will match it to your transfer.`
-            : 'Receipt link received. Operations will match it to your transfer.'),
+            ? `Deposit proof received (${result.reference}). Operations will verify the on-chain transfer.`
+            : 'Deposit proof received. Operations will verify the on-chain transfer.'),
       )
-      setReceiptUrl('')
+      setTxHash('')
       setReference('')
-      setSenderName('')
-      setSenderBank('')
+      setSenderAddress('')
+      setProofUrl('')
       setNarration('')
     } catch (cause) {
-      setError(memberSafeError(cause, 'Unable to send your receipt link.'))
+      setError(memberSafeError(cause, 'Unable to send your deposit proof.'))
     } finally {
       setBusy(false)
     }
@@ -64,31 +106,61 @@ export function DepositProof({ amount }: { amount: number }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#65a85c]">Already transferred?</p>
-          <h2 id="deposit-proof-title" className="mt-1 text-sm font-semibold text-[#0b4537]">Send your payment receipt</h2>
+          <h2 id="deposit-proof-title" className="mt-1 text-sm font-semibold text-[#0b4537]">Submit the on-chain transaction</h2>
         </div>
         <Link2 size={18} className="shrink-0 text-[#65a85c]" aria-hidden="true" />
       </div>
       <p className="mt-2 text-xs leading-5 text-[#60716b]">
-        Upload the receipt to your bank app or cloud storage, then paste the link here so operations can match your
-        transfer faster. Only the link is sent — never your card PIN, OTP, or banking password.
+        Paste the transaction hash from your wallet or exchange. Operations will match it to your USDT or USDC deposit.
+        Only public chain data is sent — never seed phrases, private keys, or exchange passwords.
       </p>
 
       <div className="mt-3 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-[#60716b]">
+            Asset
+            <select
+              value={asset}
+              onChange={(event) => {
+                const next = event.target.value as Stablecoin
+                setAsset(next)
+                if (network && !isNetworkAllowed(next, network)) setNetwork('')
+              }}
+              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
+            >
+              {STABLECOINS.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs font-semibold text-[#60716b]">
+            Network
+            <select
+              value={network}
+              onChange={(event) => setNetwork(event.target.value as CryptoNetwork | '')}
+              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
+            >
+              <option value="">Select network</option>
+              {networksForAsset(asset).map((option) => <option key={option} value={option}>{NETWORK_LABELS[option]}</option>)}
+            </select>
+          </label>
+        </div>
+        {network && networkError && <p className="text-xs text-red-700">{networkError}</p>}
+
         <label className="block text-xs font-semibold text-[#60716b]">
-          Receipt link
+          Transaction hash
           <input
-            type="url"
-            value={receiptUrl}
-            onChange={(event) => setReceiptUrl(event.target.value)}
-            placeholder="https://…"
+            value={txHash}
+            onChange={(event) => setTxHash(event.target.value.trim())}
+            placeholder="0x… or chain transaction signature"
             autoComplete="off"
-            className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
+            spellCheck={false}
+            className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 font-mono text-sm font-normal text-[#101d1a]"
           />
         </label>
+        {hashError && <p className="text-xs text-red-700">{hashError}</p>}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-xs font-semibold text-[#60716b]">
-            Transfer reference (optional)
+            Deposit reference (optional)
             <input
               value={reference}
               onChange={(event) => setReference(event.target.value)}
@@ -97,25 +169,29 @@ export function DepositProof({ amount }: { amount: number }) {
             />
           </label>
           <label className="block text-xs font-semibold text-[#60716b]">
-            Sender name (optional)
+            Sender wallet (optional)
             <input
-              value={senderName}
-              onChange={(event) => setSenderName(event.target.value)}
-              autoComplete="name"
-              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
+              value={senderAddress}
+              onChange={(event) => setSenderAddress(event.target.value.trim())}
+              autoComplete="off"
+              spellCheck={false}
+              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 font-mono text-sm font-normal text-[#101d1a]"
             />
           </label>
         </div>
 
         <label className="block text-xs font-semibold text-[#60716b]">
-          Sender bank (optional)
+          Explorer link (optional)
           <input
-            value={senderBank}
-            onChange={(event) => setSenderBank(event.target.value)}
+            type="url"
+            value={proofUrl}
+            onChange={(event) => setProofUrl(event.target.value)}
+            placeholder={network ? explorerTxUrl(network, 'TRANSACTION_HASH') : 'Generated from the network and hash'}
             autoComplete="off"
             className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
           />
         </label>
+        {urlError && <p className="text-xs text-red-700">{urlError}</p>}
 
         <label className="block text-xs font-semibold text-[#60716b]">
           Note for operations (optional)
@@ -133,7 +209,7 @@ export function DepositProof({ amount }: { amount: number }) {
           disabled={busy}
           className="w-full rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {busy ? 'Sending…' : 'Send receipt link'}
+          {busy ? 'Sending…' : 'Submit deposit proof'}
         </button>
       </div>
 

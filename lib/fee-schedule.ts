@@ -10,20 +10,30 @@ export type FeeRule = {
   feeBps: number
   minimumAmount: number
   minimumLabel: string
+  minFee: number
+  maxFee: number
   description: string
 }
 
 export type FeeSchedule = Record<FeeChannel, FeeRule>
 
 export type FeePolicyLike = {
+  currency?: string
+  supported_currencies?: string[]
   maturity_principal_fee_bps?: number
   scheduled_settlement_fee_bps?: number
   scheduled_settlement_min_amount?: number
   first_withdrawal_fee_bps?: number
   first_withdrawal_min_amount?: number
+  first_withdrawal_min_fee?: number
+  first_withdrawal_max_fee?: number
   on_demand_withdrawal_fee_bps?: number
   on_demand_withdrawal_min_amount?: number
+  on_demand_withdrawal_min_fee?: number
+  on_demand_withdrawal_max_fee?: number
   withdrawal_fee_bps?: number
+  min_withdrawal_fee?: number
+  max_withdrawal_fee?: number
 }
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
@@ -31,8 +41,10 @@ const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 1
 export const formatFeePct = (bps: number): string =>
   `${((Number.isFinite(bps) ? bps : 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`
 
-export const formatUsdt = (value: number): string =>
-  `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
+export const formatStable = (value: number, asset = 'USDT'): string =>
+  `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${asset}`
+
+export const formatUsdt = (value: number): string => formatStable(value, 'USDT')
 
 const numberOrZero = (value: unknown): number => {
   const parsed = Number(value)
@@ -44,6 +56,8 @@ const rule = (
   label: string,
   feeBps: number,
   minimumAmount: number,
+  minFee: number,
+  maxFee: number,
   description: string,
 ): FeeRule => ({
   channel,
@@ -51,6 +65,8 @@ const rule = (
   feeBps,
   minimumAmount,
   minimumLabel: minimumAmount > 0 ? formatUsdt(minimumAmount) : '—',
+  minFee,
+  maxFee,
   description,
 })
 
@@ -63,12 +79,16 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
   const firstMin = numberOrZero(source.first_withdrawal_min_amount)
   const onDemandBps = numberOrZero(source.on_demand_withdrawal_fee_bps ?? source.withdrawal_fee_bps)
   const onDemandMin = numberOrZero(source.on_demand_withdrawal_min_amount)
+  const defaultMinFee = numberOrZero(source.min_withdrawal_fee)
+  const defaultMaxFee = numberOrZero(source.max_withdrawal_fee)
 
   return {
     maturity_principal: rule(
       'maturity_principal',
       'Maturity principal return',
       numberOrZero(source.maturity_principal_fee_bps),
+      0,
+      0,
       0,
       'Principal returns to your wallet at maturity at the published fee rate.',
     ),
@@ -77,6 +97,8 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
       'Scheduled settlement',
       scheduledBps,
       scheduledMin,
+      0,
+      0,
       'Interest paid on the plan cadence at the published fee rate.',
     ),
     first_withdrawal: rule(
@@ -84,6 +106,8 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
       'First withdrawal',
       firstBps,
       firstMin,
+      numberOrZero(source.first_withdrawal_min_fee ?? defaultMinFee),
+      numberOrZero(source.first_withdrawal_max_fee ?? defaultMaxFee),
       'Your first wallet withdrawal follows the published fee rate and minimum.',
     ),
     on_demand_withdrawal: rule(
@@ -91,6 +115,8 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
       'On-demand withdrawal',
       onDemandBps,
       onDemandMin,
+      numberOrZero(source.on_demand_withdrawal_min_fee ?? defaultMinFee),
+      numberOrZero(source.on_demand_withdrawal_max_fee ?? defaultMaxFee),
       'Later wallet withdrawals follow the published fee rate and minimum.',
     ),
   }
@@ -115,12 +141,14 @@ export type FeeCalculation = {
 export function calculateFee(amount: number, channel: FeeChannel, schedule: FeeSchedule): FeeCalculation {
   const selected = schedule[channel]
   const gross = Math.max(0, Number(amount) || 0)
-  const fee = round2((gross * selected.feeBps) / 10_000)
+  const rawFee = round2((gross * selected.feeBps) / 10_000)
+  const withMinimum = selected.minFee > 0 ? Math.max(rawFee, selected.minFee) : rawFee
+  const fee = selected.maxFee > 0 ? Math.min(withMinimum, selected.maxFee) : withMinimum
   return {
     channel,
     rule: selected,
     gross,
-    fee,
+    fee: round2(fee),
     net: round2(Math.max(0, gross - fee)),
     belowMinimum: selected.minimumAmount > 0 && gross < selected.minimumAmount,
   }
@@ -149,7 +177,7 @@ export function hasPriorWithdrawal(rows: Array<Record<string, any>> | null | und
     const withdrawal =
       /withdraw/i.test(`${type} ${text}`) ||
       /cash[-\s]?out/i.test(text) ||
-      /bank payout|payout to bank/i.test(text)
+      /bank payout|payout to bank|crypto payout|payout to wallet/i.test(text)
     if (!withdrawal) return false
     return !/fail|reject|cancel|declin|reverse/i.test(String(row.status ?? ''))
   })

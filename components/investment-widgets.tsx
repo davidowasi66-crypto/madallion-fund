@@ -11,7 +11,7 @@ import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRol
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
-import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
+import { MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
@@ -28,8 +28,8 @@ import {
   type Plan,
 } from '@/lib/investment-api'
 
-const money = (n: unknown) => `${Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
-const date = (v: any) => (v ? new Date(Number(v) < 1e12 ? Number(v) * 1000 : v).toLocaleDateString('en-NG') : '—')
+const money = (n: unknown) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
+const date = (v: any) => (v ? new Date(Number(v) < 1e12 ? Number(v) * 1000 : v).toLocaleDateString('en-US') : '—')
 const toMs = (value: unknown, fallback: number) => {
   const numeric = Number(value)
   if (Number.isFinite(numeric) && numeric > 0) return numeric < 1e12 ? numeric * 1000 : numeric
@@ -768,12 +768,12 @@ export function InvestmentTopUpCard({
       ? ''
       : !Number.isFinite(parsed) || parsed <= 0
         ? 'Enter a valid amount.'
-        : parsed < MIN_DEPOSIT_NGN
-          ? `Minimum top-up is ${money(MIN_DEPOSIT_NGN)}.`
+        : parsed < MIN_DEPOSIT_USDT
+          ? `Minimum top-up is ${money(MIN_DEPOSIT_USDT)}.`
           : room != null && parsed > room
             ? `This position has ${money(room)} of room left under the ${money(cap)} tier cap.`
             : ''
-  const canSubmit = !busy && parsed >= MIN_DEPOSIT_NGN && (room == null || parsed <= room)
+  const canSubmit = !busy && parsed >= MIN_DEPOSIT_USDT && (room == null || parsed <= room)
 
   if (!live || investment.id == null) return null
 
@@ -845,13 +845,13 @@ export function InvestmentTopUpCard({
               <input
                 type="number"
                 inputMode="decimal"
-                min={MIN_DEPOSIT_NGN}
+                min={MIN_DEPOSIT_USDT}
                 max={room ?? undefined}
                 step="1"
                 value={amount}
                 disabled={busy}
                 onChange={(event) => setAmount(event.target.value)}
-                placeholder={`${MIN_DEPOSIT_NGN}`}
+                placeholder={`${MIN_DEPOSIT_USDT}`}
                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[.055] px-2.5 py-2 text-xs font-semibold text-[#F3F6F2] outline-none focus:border-[#C7A566]"
               />
               <button
@@ -1180,7 +1180,7 @@ export function PortfolioSummary({ investments }: { investments: Investment[] })
       <SummaryMetric label="Accrued to date · ledger" value={money(accrued)} />
       <SummaryMetric label="Next payout" value={nextPayout ? date(nextPayout) : 'Not scheduled'} />
       <SummaryMetric label="Next maturity" value={nextMaturity ? date(nextMaturity) : 'Not scheduled'} />
-      <SummaryMetric label="Illustrative effective APY" value={effectiveApy == null ? 'Rate unavailable' : `${effectiveApy.toLocaleString('en-NG', { maximumFractionDigits: 2 })}%`} />
+      <SummaryMetric label="Illustrative effective APY" value={effectiveApy == null ? 'Rate unavailable' : `${effectiveApy.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`} />
     </section>
   )
 }

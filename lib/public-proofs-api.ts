@@ -46,8 +46,8 @@ function normalizeActivityProof(row: Record<string, any>, index: number): Public
   if (!isPayout && !isWithdrawal && !isDeposit) return null
 
   const rawCurrency = String(row.currency ?? row.currency_code ?? '').trim().toUpperCase()
-  const currency = ['USDT', 'USD', '$'].includes(rawCurrency)
-    ? 'USDT'
+  const currency = ['USDT', 'USDC', 'USD', '$'].includes(rawCurrency)
+    ? rawCurrency === 'USDC' ? 'USDC' : 'USDT'
     : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
       ? 'NGN'
       : ''

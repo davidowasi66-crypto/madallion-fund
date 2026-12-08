@@ -1,12 +1,15 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
+import type { CryptoNetwork, Stablecoin } from '@/lib/stablecoins'
 
 export type DepositProofInput = {
   proof_url: string
+  tx_hash: string
+  network: CryptoNetwork
+  asset: Stablecoin
   reference?: string
   amount?: number
-  sender_name?: string
-  sender_bank?: string
+  sender_address?: string
   narration?: string
 }
 
@@ -52,8 +55,15 @@ export function normalizeReceiptUrl(value: string): string {
 }
 
 export function depositProofError(receiptUrl: string): string {
-  if (!receiptUrl.trim()) return 'Paste a link to your payment receipt.'
-  if (!normalizeReceiptUrl(receiptUrl)) return 'Enter a valid http(s) receipt link without a username or password.'
+  if (!receiptUrl.trim()) return ''
+  if (!normalizeReceiptUrl(receiptUrl)) return 'Enter a valid http(s) explorer link without a username or password.'
+  return ''
+}
+
+export function depositTxHashError(txHash: string): string {
+  const value = txHash.trim()
+  if (!value) return 'Enter the on-chain transaction hash.'
+  if (value.length < 32 || value.length > 128) return 'Enter a valid transaction hash.'
   return ''
 }
 
@@ -73,8 +83,10 @@ export async function submitDepositProof(input: DepositProofInput): Promise<Depo
             proof_url: input.proof_url,
             ...(input.reference ? { reference: input.reference } : {}),
             ...(input.amount != null ? { amount: input.amount } : {}),
-            ...(input.sender_name ? { sender_name: input.sender_name } : {}),
-            ...(input.sender_bank ? { sender_bank: input.sender_bank } : {}),
+            tx_hash: input.tx_hash,
+            network: input.network,
+            asset: input.asset,
+            ...(input.sender_address ? { sender_address: input.sender_address } : {}),
             ...(input.narration ? { narration: input.narration } : {}),
           }),
         },

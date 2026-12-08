@@ -1,5 +1,7 @@
-export const MIN_DEPOSIT_NGN = 10
-export const MIN_FIRST_WITHDRAWAL_NGN = 10
+export const MIN_DEPOSIT_USDT = 10
+export const MAX_DEPOSIT_USDT = 100_000
+export const MIN_FIRST_WITHDRAWAL_USDT = 10
+export const MIN_WITHDRAWAL_USDT = MIN_FIRST_WITHDRAWAL_USDT
 
-/** Legacy alias for the first-withdrawal minimum. */
-export const MIN_WITHDRAWAL_NGN = MIN_FIRST_WITHDRAWAL_NGN
+export const DEPOSIT_PRESETS = [10, 50, 100, 500] as const
+export const WITHDRAWAL_PRESETS = [10, 25, 50, 100] as const

@@ -4,6 +4,7 @@ import { isPendingRoute } from '@/lib/pending-route'
 /** GET /api:ledger-api/fee-policy — published fee schedule for the member's currency. */
 export type InvestmentFeePolicy = {
   currency: string
+  supported_currencies?: string[]
   management_fee_bps?: number
   withdrawal_fee_bps?: number
   withdrawal_fee_pct?: number
@@ -18,8 +19,12 @@ export type InvestmentFeePolicy = {
   scheduled_settlement_min_amount?: number
   first_withdrawal_fee_bps?: number
   first_withdrawal_min_amount?: number
+  first_withdrawal_min_fee?: number
+  first_withdrawal_max_fee?: number
   on_demand_withdrawal_fee_bps?: number
   on_demand_withdrawal_min_amount?: number
+  on_demand_withdrawal_min_fee?: number
+  on_demand_withdrawal_max_fee?: number
   effective_from?: string
 }
 
@@ -195,7 +200,10 @@ export async function getFeePolicy(): Promise<InvestmentFeePolicy | null> {
     if (!Object.keys(body).length) return null
     const withdrawalPct = optionalNumber(body.withdrawal_fee_pct)
     return {
-      currency: optionalString(body.currency) ?? 'NGN',
+      currency: optionalString(body.currency) ?? 'USDT',
+      supported_currencies: Array.isArray(body.supported_currencies)
+        ? body.supported_currencies.map((value) => String(value)).filter(Boolean)
+        : undefined,
       management_fee_bps: optionalNumber(body.management_fee_bps),
       withdrawal_fee_bps: optionalNumber(body.withdrawal_fee_bps) ?? (withdrawalPct != null ? withdrawalPct * 100 : undefined),
       withdrawal_fee_pct: withdrawalPct,
@@ -211,8 +219,12 @@ export async function getFeePolicy(): Promise<InvestmentFeePolicy | null> {
       scheduled_settlement_min_amount: optionalNumber(body.scheduled_settlement_min_amount),
       first_withdrawal_fee_bps: optionalNumber(body.first_withdrawal_fee_bps),
       first_withdrawal_min_amount: optionalNumber(body.first_withdrawal_min_amount),
+      first_withdrawal_min_fee: optionalNumber(body.first_withdrawal_min_fee),
+      first_withdrawal_max_fee: optionalNumber(body.first_withdrawal_max_fee),
       on_demand_withdrawal_fee_bps: optionalNumber(body.on_demand_withdrawal_fee_bps),
       on_demand_withdrawal_min_amount: optionalNumber(body.on_demand_withdrawal_min_amount),
+      on_demand_withdrawal_min_fee: optionalNumber(body.on_demand_withdrawal_min_fee),
+      on_demand_withdrawal_max_fee: optionalNumber(body.on_demand_withdrawal_max_fee),
       effective_from: optionalString(body.effective_date) ?? optionalString(body.effective_from),
     }
   } catch (cause) {
@@ -231,7 +243,7 @@ export async function getInvestmentFeeSummary(
     if (!Object.keys(body).length) return null
     return {
       investment_id: optionalString(body.investment_id),
-      currency: optionalString(body.currency) ?? 'NGN',
+      currency: optionalString(body.currency) ?? 'USDT',
       principal: optionalNumber(body.principal),
       accrued_total: optionalNumber(body.accrued_total),
       is_early_exit: optionalBoolean(body.is_early_exit),
