@@ -89,8 +89,8 @@ export function addressBookEntryForDestination(destination: PayoutDestination | 
   const masked = destination.address_masked?.trim()
   const entries = read()
   return (
-    entries.find((entry) => entry.asset === destination.asset && entry.network === destination.network && last4 && entry.address.endsWith(last4)) ??
     entries.find((entry) => entry.asset === destination.asset && entry.network === destination.network && masked && entry.address_masked === masked) ??
+    entries.find((entry) => entry.asset === destination.asset && entry.network === destination.network && last4 && entry.address.endsWith(last4)) ??
     null
   )
 }
