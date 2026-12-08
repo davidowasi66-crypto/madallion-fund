@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api'
+import { fromMinorUnits } from '@/lib/xano-client'
 
 /** GET /api:ledger-api/referral/credits */
 export type ReferralCredits = {
@@ -117,16 +118,16 @@ function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
     me.qualified != null
   if (!hasCreditData) return null
   return {
-    available: numField(available),
-    pending_hold: numField(me.pending_hold),
-    lifetime: numField(me.lifetime),
-    cap: numField(me.cap),
+    available: fromMinorUnits(available),
+    pending_hold: fromMinorUnits(me.pending_hold),
+    lifetime: fromMinorUnits(me.lifetime),
+    cap: fromMinorUnits(me.cap),
     currency: 'USDT',
     qualified: me.qualified,
     referrals: me.referrals,
-    monthly_cap: me.monthly_cap != null ? numField(me.monthly_cap) : undefined,
-    carry_forward: me.carry_forward != null ? numField(me.carry_forward) : undefined,
-    second_level: me.second_level != null ? numField(me.second_level) : undefined,
+    monthly_cap: me.monthly_cap != null ? fromMinorUnits(me.monthly_cap) : undefined,
+    carry_forward: me.carry_forward != null ? fromMinorUnits(me.carry_forward) : undefined,
+    second_level: me.second_level != null ? fromMinorUnits(me.second_level) : undefined,
   }
 }
 
@@ -138,16 +139,16 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
       return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'USDT' }
     }
     return {
-      available: numField(body.available),
-      pending_hold: numField(body.pending_hold ?? body.pendingHold),
-      lifetime: numField(body.lifetime),
-      cap: numField(body.cap),
+      available: fromMinorUnits(body.available),
+      pending_hold: fromMinorUnits(body.pending_hold ?? body.pendingHold),
+      lifetime: fromMinorUnits(body.lifetime),
+      cap: fromMinorUnits(body.cap),
       currency: String(body.currency ?? 'USDT'),
       qualified: body.qualified,
       referrals: body.referrals != null ? numField(body.referrals) : undefined,
-      monthly_cap: body.monthly_cap != null ? numField(body.monthly_cap) : undefined,
-      carry_forward: body.carry_forward != null ? numField(body.carry_forward) : undefined,
-      second_level: body.second_level != null ? numField(body.second_level) : undefined,
+      monthly_cap: body.monthly_cap != null ? fromMinorUnits(body.monthly_cap) : undefined,
+      carry_forward: body.carry_forward != null ? fromMinorUnits(body.carry_forward) : undefined,
+      second_level: body.second_level != null ? fromMinorUnits(body.second_level) : undefined,
     }
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
@@ -183,18 +184,18 @@ export async function getReferralMe(): Promise<ReferralMe | null> {
       referral_code: body.referral_code != null ? String(body.referral_code) : undefined,
       invite_url: body.invite_url != null ? String(body.invite_url) : undefined,
       qualified: body.qualified,
-      available: body.available != null ? numField(body.available) : undefined,
-      pending_hold: body.pending_hold != null ? numField(body.pending_hold) : undefined,
-      lifetime: body.lifetime != null ? numField(body.lifetime) : undefined,
-      cap: body.cap != null ? numField(body.cap) : undefined,
-      credits: body.credits != null ? numField(body.credits) : undefined,
+      available: body.available != null ? fromMinorUnits(body.available) : undefined,
+      pending_hold: body.pending_hold != null ? fromMinorUnits(body.pending_hold) : undefined,
+      lifetime: body.lifetime != null ? fromMinorUnits(body.lifetime) : undefined,
+      cap: body.cap != null ? fromMinorUnits(body.cap) : undefined,
+      credits: body.credits != null ? fromMinorUnits(body.credits) : undefined,
       referrals:
         body.referrals != null || body.referrals_count != null
           ? numField(body.referrals ?? body.referrals_count)
           : undefined,
-      monthly_cap: body.monthly_cap != null ? numField(body.monthly_cap) : undefined,
-      carry_forward: body.carry_forward != null ? numField(body.carry_forward) : undefined,
-      second_level: body.second_level != null ? numField(body.second_level) : undefined,
+      monthly_cap: body.monthly_cap != null ? fromMinorUnits(body.monthly_cap) : undefined,
+      carry_forward: body.carry_forward != null ? fromMinorUnits(body.carry_forward) : undefined,
+      second_level: body.second_level != null ? fromMinorUnits(body.second_level) : undefined,
     }
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)

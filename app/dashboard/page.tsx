@@ -24,7 +24,7 @@ import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
-import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
+import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
 import {
   getLedgerProfile,
@@ -113,7 +113,7 @@ export default function DashboardPage() {
       let softNotice = ''
 
       if (accountResult.status === 'fulfilled') {
-        const accountRows = rowsFrom(accountResult.value, 'accounts', 'items', 'data')
+        const accountRows = rowsFrom(accountResult.value, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
         setAccounts(accountRows)
         setStatementAccount(String(accountRows[0]?.id ?? accountRows[0]?.account_id ?? ''))
       } else {
@@ -127,7 +127,7 @@ export default function DashboardPage() {
       }
 
       if (transactionResult.status === 'fulfilled') {
-        setTransactions(rowsFrom(transactionResult.value, 'transactions', 'items', 'data'))
+        setTransactions(rowsFrom(transactionResult.value, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
       } else {
         const msg = transactionResult.reason instanceof Error ? transactionResult.reason.message : 'Transactions unavailable'
         if (expiredSession(msg)) {
@@ -543,7 +543,7 @@ export default function DashboardPage() {
                         {String(entry.date ?? entry.created_at ?? entry.posted_at ?? '—')} ·{' '}
                         {String(entry.description ?? entry.narration ?? entry.reference ?? 'Posting')}
                       </span>
-                      <span className="font-medium text-[#0b4537]">{toMoney(entry.amount ?? entry.value)}</span>
+                      <span className="font-medium text-[#0b4537]">{toMoney(fromMinorUnits(entry.amount ?? entry.value))}</span>
                     </div>
                   ))}
                   {!statementRows.length && <Empty text="No statement postings returned." />}
@@ -620,7 +620,11 @@ function transactionLabel(transaction: Row): string {
   const combined = [transaction.description, transaction.narration, transaction.reference, transaction.type, transaction.kind, transaction.category]
     .filter(Boolean)
     .join(' ')
-  return /referral|commission|invite bonus/i.test(combined) ? 'Referral payment' : raw
+  if (/referral|commission|invite bonus/i.test(combined)) return 'Referral payment'
+  const gateway = String(transaction.metadata?.gateway ?? transaction.gateway ?? '').trim()
+  if (gateway && /deposit/i.test(combined)) return `${toTitleCase(gateway)} deposit`
+  if (gateway && /withdraw|cash.?out|payout/i.test(combined)) return `${toTitleCase(gateway)} withdrawal`
+  return raw
 }
 
 function TransactionRow({ transaction }: { transaction: Row }) {
@@ -639,7 +643,7 @@ function TransactionRow({ transaction }: { transaction: Row }) {
           {amount >= 0 ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-[#0b4537]">{label}</p>
+          <p className="text-sm font-medium leading-5 text-[#0b4537]">{label}</p>
           <p className="mt-1 text-xs text-[#708079]">{date ? new Date(date).toLocaleDateString() : 'Recently recorded'}</p>
         </div>
       </div>
@@ -661,7 +665,7 @@ function StatementBalance({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="rounded-xl border border-[#e7eee8] soft-3d-soft p-4">
       <p className="text-xs text-[#708079]">{label}</p>
-      <p className="mt-2 font-semibold text-[#0b4537]">{toMoney(value)}</p>
+      <p className="mt-2 font-semibold text-[#0b4537]">{toMoney(fromMinorUnits(value))}</p>
     </div>
   )
 }

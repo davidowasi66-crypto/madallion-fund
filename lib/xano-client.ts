@@ -104,4 +104,28 @@ export async function xanoEventLogRequest<T>(route: string, options: RequestInit
 export async function xanoPaymentRequest<T>(route: string, options: RequestInit = {}, token?: string | null) { return xanoRequest<T>(`/api:dKuEO75q/${route.replace(/^\/+/, "")}`, options, token) }
 export function toTitleCase(value: string) { return value.replace(/[_-]+/g, " ").replace(/\s+/g, " ").split(" ").filter(Boolean).map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()).join(" ") }
 export function toNumeric(value: unknown, fallback = 0) { const num = Number(value); return Number.isFinite(num) ? num : fallback }
+/** Ledger tables store money in minor units (cents); member screens work in USDT. */
+export function fromMinorUnits(value: unknown, fallback = 0) {
+  const num = Number(value)
+  return Number.isFinite(num) ? num / 100 : fallback
+}
+export function normalizeLedgerAccount<T extends Record<string, any>>(row: T): T {
+  const balance = fromMinorUnits(row.balance ?? row.current_balance ?? row.amount ?? 0)
+  return {
+    ...row,
+    balance,
+    ...(row.current_balance == null ? {} : { current_balance: balance }),
+    ...(row.available_balance == null ? {} : { available_balance: fromMinorUnits(row.available_balance) }),
+    ...(row.amount == null ? {} : { amount: balance }),
+  }
+}
+export function normalizeLedgerTransaction<T extends Record<string, any>>(row: T): T {
+  const amount = fromMinorUnits(row.amount ?? row.total_amount ?? row.value ?? 0)
+  return {
+    ...row,
+    amount,
+    ...(row.total_amount == null ? {} : { total_amount: amount }),
+    ...(row.value == null ? {} : { value: amount }),
+  }
+}
 export function chooseArray<T>(candidate: unknown, fallback: T[]): T[] { return Array.isArray(candidate) ? candidate as T[] : fallback }

@@ -1,5 +1,6 @@
 import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
+import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction } from '@/lib/xano-client'
 import { getPublicPlans } from '@/lib/api'
 import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 import type { CryptoNetwork, PayoutDestinationInput, Stablecoin } from '@/lib/stablecoins'
@@ -266,6 +267,14 @@ export const deletePlan = (id: number) =>
   xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'DELETE' })
 
 /** Member investments — include every lifecycle state so the UI can filter it. */
+const normalizeInvestment = (row: any): Investment => ({
+  ...row,
+  principal: fromMinorUnits(row.principal ?? 0),
+  accrued_total: row.accrued_total == null ? undefined : fromMinorUnits(row.accrued_total),
+  net_accrued_total: row.net_accrued_total == null ? undefined : fromMinorUnits(row.net_accrued_total),
+  earned_today: row.earned_today == null ? undefined : fromMinorUnits(row.earned_today),
+})
+
 export const getMyInvestments = async (): Promise<Investment[]> => {
   const paths = [
     '/api:ledger-api/investments?status=all&page=1&per_page=100',
@@ -284,7 +293,7 @@ export const getMyInvestments = async (): Promise<Investment[]> => {
         'data.rows',
         'rows',
         'inv_page.items',
-      ]) as Investment[]
+      ]).map(normalizeInvestment)
     } catch (cause) {
       lastError = cause
       const message = cause instanceof Error ? cause.message : String(cause)
@@ -313,8 +322,10 @@ export const createInvestment = async (payload: {
   }
 }
 
-export const getMyWallet = async () => list(await xanoRequest('/api:ledger-api/accounts', {}, { auth: true }), ['accounts', 'items', 'data'])
-export const getMyCashflow = async () => list(await xanoRequest('/api:ledger-api/transactions', {}, { auth: true }), ['transactions', 'items', 'data'])
+export const getMyWallet = async (): Promise<Record<string, any>[]> =>
+  (list(await xanoRequest('/api:ledger-api/accounts', {}, { auth: true }), ['accounts', 'items', 'data']) as Record<string, any>[]).map(normalizeLedgerAccount)
+export const getMyCashflow = async (): Promise<Record<string, any>[]> =>
+  (list(await xanoRequest('/api:ledger-api/transactions', {}, { auth: true }), ['transactions', 'items', 'data']) as Record<string, any>[]).map(normalizeLedgerTransaction)
 export const initializeDeposit = (payload: { amount: number; currency?: Stablecoin; network?: CryptoNetwork }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type WithdrawalRequest = {
   amount: number

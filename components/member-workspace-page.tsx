@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
-import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
+import { normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { investmentProjectedValue } from '@/lib/plan-tiers'
@@ -150,8 +150,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           if (!mounted) return
           setRows(
             section === 'wallet'
-              ? rowsFrom(response, 'accounts', 'items', 'data.accounts', 'data.items', 'data')
-              : rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data'),
+              ? rowsFrom(response, 'accounts', 'items', 'data.accounts', 'data.items', 'data').map(normalizeLedgerAccount)
+              : rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction),
           )
           if (section === 'wallet') {
             void getMyInvestments()
@@ -165,7 +165,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               if (!mounted) return
               setReferralCredits(referral)
               setWalletTransactions(
-                rowsFrom(ledger, 'transactions', 'items', 'data.transactions', 'data.items', 'data'),
+                rowsFrom(ledger, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction),
               )
               if (referral && Number(referral.available) > 0) {
                 setReferralPosted(referralTransactionRecorded(ledger))
@@ -915,7 +915,11 @@ function transactionLabel(row: Row): string {
   const combined = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
     .filter(Boolean)
     .join(' ')
-  return /referral|commission|invite bonus/i.test(combined) ? 'Referral payment' : raw
+  if (/referral|commission|invite bonus/i.test(combined)) return 'Referral payment'
+  const gateway = String(row.metadata?.gateway ?? row.gateway ?? '').trim()
+  if (gateway && /deposit/i.test(combined)) return `${toTitleCase(gateway)} deposit`
+  if (gateway && /withdraw|cash.?out|payout/i.test(combined)) return `${toTitleCase(gateway)} withdrawal`
+  return raw
 }
 
 function Transaction({ row, memberName }: { row: Row; memberName: string }) {
@@ -938,7 +942,7 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
           {amount >= 0 ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-[#0b4537] lg:text-white">{label}</p>
+          <p className="text-sm font-medium leading-5 text-[#0b4537] lg:text-white">{label}</p>
           <p className="mt-1 text-xs text-[#708079]">
             {timestamp ? new Date(timestamp).toLocaleString() : 'Date unavailable'} · {String(row.status ?? 'recorded')}
           </p>
