@@ -58,7 +58,8 @@ const navigation = [
   { href: '/dashboard/wallet', label: 'Wallet' },
   { href: '/dashboard/activity', label: 'Activity' },
   { href: '/dashboard/notifications', label: 'Notifications' },
-  { href: '/affiliate', label: 'Referrals' }
+  { href: '/affiliate', label: 'Referrals' },
+  { href: '/dashboard/account', label: 'Account' },
 ]
 
 function referralTransactionRecorded(response: any): boolean {

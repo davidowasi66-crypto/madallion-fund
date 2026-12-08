@@ -304,6 +304,7 @@ export default function DashboardPage() {
             ['/dashboard/activity', 'Activity'],
             ['/dashboard/notifications', 'Notifications'],
             ['/affiliate', 'Referrals'],
+            ['/dashboard/account', 'Account'],
             ['/plans', 'Plans'],
           ].map(([href, label]) => (
             <Link

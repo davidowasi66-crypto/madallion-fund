@@ -438,6 +438,13 @@ export async function xanoUpdatePassword(password: string, confirmPassword: stri
   }, { auth: true })
 }
 
+export async function xanoDeleteAccount(password: string, confirmation: string) {
+  return xanoRequest<{ success?: boolean; message?: string }>('/api:r2YmAApr/account/delete', {
+    method: 'POST',
+    body: JSON.stringify({ password, confirmation }),
+  }, { auth: true })
+}
+
 export async function xanoMe() { return xanoRequest<Record<string, unknown>>(endpoints.me, {}, { auth: true }) }
 export async function xanoAdminDashboard() { return xanoRequest<Record<string, unknown>>("/api:yYNRHo4K/fn_admin_dashboard", {}, { auth: true }) }
 export async function xanoAdminPending() { return xanoRequest<Record<string, unknown>>("/api:yYNRHo4K/fn_admin_pending", {}, { auth: true }) }
