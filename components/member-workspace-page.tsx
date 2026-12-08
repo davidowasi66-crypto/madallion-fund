@@ -391,13 +391,16 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         setWithdrawalShare({
           id: id != null ? String(id) : undefined,
           amount: amountNum,
+          currency: payoutDestination?.asset ?? asset,
+          network: payoutDestination?.network ?? (network || undefined),
+          addressMasked: payoutDestination?.address_masked ?? undefined,
           status: status != null ? String(status) : undefined,
           reference: reference != null ? String(reference) : undefined,
           createdAt: body?.created_at ?? result?.created_at,
         })
       }
       setActionMessage(mode === 'deposit'
-        ? 'Deposit request created. The Crypto Chief checkout will appear here once the provider is connected.'
+        ? 'Deposit request created. A crypto payment checkout will appear here once a provider is connected.'
         : 'Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
     } catch (cause) {

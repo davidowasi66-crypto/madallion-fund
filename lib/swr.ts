@@ -25,7 +25,7 @@ export const antiThrottleSwrConfig: SWRConfiguration = {
     if (retryCount >= (config.errorRetryCount ?? 2)) return
     if (statusOf(error) === 429 || statusOf(error) >= 500) {
       if (Date.now() < throttleUntil) return
-      throttleUntil = Date.now() + 60_000
+      throttleUntil = Date.now() + 30_000
       if (retryCount >= 1) return
     }
     const timer = setTimeout(

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Copy, Link2, Trash2 } from 'lucide-react'
 import { createPublicShare, revokePublicShare, safeShareUrl, shareExpiry } from '@/lib/share-api'
 import { memberSafeError } from '@/lib/member-routes'
@@ -26,6 +26,11 @@ export function ShareLinkManager({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const safe = safeShareUrl(existingUrl)
+    if (safe) setLink(safe)
+  }, [existingUrl])
 
   async function create() {
     setBusy(true)

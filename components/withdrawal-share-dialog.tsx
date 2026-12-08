@@ -26,6 +26,8 @@ export type WithdrawalShareDetails = {
   id?: string | number
   amount: number
   currency?: string
+  network?: string
+  addressMasked?: string
   status?: string
   reference?: string
   createdAt?: string | number
@@ -127,8 +129,12 @@ function WithdrawalRewardPoster({
     if (!signedUrl) return `${displayHost}/proof`
     try { return new URL(signedUrl).host } catch { return displayHost }
   })()
-  const amount = `${Math.abs(withdrawal.amount).toLocaleString('en-US')} USDT`
-  const caption = `Withdrawal certificate · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
+  const asset = String(certificate?.payout_asset ?? certificate?.currency ?? withdrawal.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
+  const network = certificate?.payout_network ?? withdrawal.network
+  const addressMasked = certificate?.payout_address_masked ?? withdrawal.addressMasked
+  const amount = `${Math.abs(withdrawal.amount).toLocaleString('en-US')} ${asset}`
+  const statusLabel = `${titleCase(status)}${network ? ` · ${network}` : ''}`
+  const caption = `Withdrawal certificate · ${amount}${network ? ` on ${network}` : ''} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
 
   useEffect(() => {
     let active = true
@@ -144,7 +150,7 @@ function WithdrawalRewardPoster({
       headline: 'Payout confirmed',
       holder,
       amount,
-      status: titleCase(status),
+      status: statusLabel,
       date,
       reference,
       proofId,
@@ -167,7 +173,7 @@ function WithdrawalRewardPoster({
       headline: 'Payout confirmed',
       holder,
       amount,
-      status: titleCase(status),
+      status: statusLabel,
       date,
       reference,
       proofId,
@@ -284,19 +290,19 @@ function WithdrawalRewardPoster({
 
               <div className="relative mt-5 flex size-32 items-center justify-center rounded-full bg-[radial-gradient(circle_at_30%_25%,#ffe9bd,#f5b84b_46%,#b57a1e)] shadow-[0_28px_70px_rgba(245,184,75,.34)] ring-1 ring-white/50">
                 <div className="flex size-24 items-center justify-center rounded-full border-4 border-[#0b4537]/25 bg-[#06130F]/92 text-4xl font-black text-[#E7D3A1]">
-                  ₮
+                  {asset === 'USDC' ? '$' : '₮'}
                 </div>
                 <span aria-hidden="true" className="absolute -right-1 top-2 rounded-full bg-[#b9f47f] px-2 py-0.5 text-[9px] font-black uppercase tracking-[.12em] text-[#06130F]">
-                  USDT
+                  {asset}
                 </span>
               </div>
             </div>
 
             <p className="mt-7 text-2xl font-black uppercase tracking-[.22em] text-white/80">You withdrew</p>
             <p className="mt-1 text-6xl font-black leading-none text-[#E7D3A1] drop-shadow-[0_0_34px_rgba(245,184,75,.35)]">
-              {amount.replace(' USDT', '')}
+              {amount.replace(` ${asset}`, '')}
             </p>
-            <p className="mt-2 text-sm font-bold uppercase tracking-[.2em] text-white/70">USDT</p>
+            <p className="mt-2 text-sm font-bold uppercase tracking-[.2em] text-white/70">{asset}{network ? ` · ${network}` : ''}</p>
 
             <h2 id="withdrawal-reward-title" className="mt-5 text-base font-semibold text-white">
               Share your withdrawal certificate
@@ -310,9 +316,10 @@ function WithdrawalRewardPoster({
             </span>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+          <div className="mt-5 grid grid-cols-2 gap-2 text-center">
             {[
               ['Amount', amount],
+              ['Network', network ?? 'On-chain'],
               ['Reference', reference],
               ['Date', date],
             ].map(([label, value]) => (
@@ -322,6 +329,9 @@ function WithdrawalRewardPoster({
               </div>
             ))}
           </div>
+          {addressMasked && (
+            <p className="mt-2 break-all text-center font-mono text-[10px] text-[#94A69D]">Payout wallet: {addressMasked}</p>
+          )}
 
           <div className="relative mt-4 max-h-56 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-1.5">
             <img src={previewSrc} alt={`Madallion withdrawal certificate for ${holder}`} className="block w-full rounded-xl" />

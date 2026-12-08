@@ -20,6 +20,11 @@ function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: st
   return `MDF-${year}-${serial}-${(hash >>> 0).toString(36).toUpperCase().padStart(5, '0').slice(-5)}`
 }
 
+function numericValue(value: unknown): number {
+  const parsed = Number(String(value ?? '').replace(/,/g, ''))
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 function certificateRate(investment: Investment, certificate: Record<string, any> | null | undefined) {
   const bps = Number(certificate?.daily_rate_bps ?? investment.daily_rate_bps ?? investment.plan?.daily_rate_bps ?? 0)
   const daily = bps > 0 ? bps / 100 : Number(investment.plan?.roi_percent ?? 0)
@@ -35,7 +40,8 @@ function certificateRate(investment: Investment, certificate: Record<string, any
 function expectedReturn(investment: Investment, certificate: Record<string, any> | null | undefined): number {
   const direct = Number(certificate?.expected_return ?? certificate?.expected_return_amount)
   if (Number.isFinite(direct) && direct > 0) return direct
-  const principal = Number(certificate?.principal ?? investment.principal ?? 0)
+  const displayPrincipal = numericValue(certificate?.display_principal)
+  const principal = displayPrincipal > 0 ? displayPrincipal : numericValue(certificate?.principal ?? investment.principal)
   const dailyRateBps = Number(certificate?.daily_rate_bps ?? investment.daily_rate_bps ?? investment.plan?.daily_rate_bps ?? 0)
   const durationDays = Number(certificate?.duration_days ?? investment.plan?.duration_days ?? 0)
   if (principal > 0 && dailyRateBps > 0 && durationDays > 0) {
@@ -243,17 +249,23 @@ export function buildInvestmentCertificateView({
       return `${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}/plans`
     }
   })()
-  const principalValue = Number(certificate?.principal ?? investment.principal ?? 0)
-  const canGenerate = Number.isFinite(principalValue) && principalValue > 0
-  const currency = 'USDT'
+  const displayPrincipal = numericValue(certificate?.display_principal)
+  const principalValue = displayPrincipal > 0 ? displayPrincipal : numericValue(certificate?.principal ?? investment.principal)
+  const canGenerate = principalValue > 0
+  const currency = String(certificate?.currency ?? investment.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
   const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
   const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
   const certificateId = certificate?.certificate_id != null
     ? String(certificate.certificate_id)
     : stableCertificateId(investment.id, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)
-  const principal = certificate?.display_principal ?? money(principalValue)
+  const principal = money(principalValue, currency)
   const expectedValue = expectedReturn(investment, certificate)
-  const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
+  const expectedFromLedger = numericValue(certificate?.expected_return_display ?? certificate?.expected_return)
+  const expected = expectedFromLedger > 0
+    ? money(expectedFromLedger, currency)
+    : expectedValue > 0
+      ? money(expectedValue, currency)
+      : 'Pending'
   const { label: rate, term } = certificateRate(investment, certificate)
   const caption = verified
     ? `My Madallion investment certificate · ${plan} · ${rate} · ${term}. Verify: ${verifyUrl}`

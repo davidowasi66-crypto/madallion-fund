@@ -1,10 +1,33 @@
 import Link from 'next/link'
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { ArrowRight, FileCheck2 } from 'lucide-react'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PaymentProofGallery } from '@/components/payment-proof-gallery'
 import { PublicProofVerification } from '@/components/public-proof-verification'
 import { PublicStats } from '@/components/public-stats'
+import { getPublicWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
+
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
+  const params = await searchParams
+  const raw = params.withdrawal_id ?? params.id
+  const id = Array.isArray(raw) ? raw[0] : raw
+  const certificate = id ? await getPublicWithdrawalCertificate(id).catch(() => null) : null
+  if (!certificate) return { title: 'Public ledger proof — Madallion Fund' }
+  const asset = String(certificate.payout_asset ?? certificate.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
+  const amount = certificate.display_amount ?? certificate.amount
+  const title = `Withdrawal certificate — Madallion Fund`
+  const description = `${certificate.masked_member_name ?? certificate.member_alias ?? 'A Madallion member'} withdrew ${amount != null ? Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'} ${asset}${certificate.payout_network ? ` on ${certificate.payout_network}` : ''}.`
+  const image = `${SITE}/api/og/certificate?type=withdrawal&id=${encodeURIComponent(id!)}`
+  return {
+    title,
+    description,
+    openGraph: { title, description, images: [image], type: 'website', siteName: 'Madallion Fund' },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
+  }
+}
 
 export default function ProofPage() {
   return (

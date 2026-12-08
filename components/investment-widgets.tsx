@@ -132,11 +132,11 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   const canActivate = pendingPlan != null && walletBalance >= pendingPlan.principal
 
   useEffect(() => {
-    if (!rateLimited || autoRetry >= 4) return
+    if (!rateLimited || autoRetry >= 3) return
     const timer = window.setTimeout(() => {
       setAutoRetry((count) => count + 1)
       void mutate()
-    }, 15_000)
+    }, 30_000)
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetry, mutate])
 
@@ -217,7 +217,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         <p className="mt-5 text-sm text-[#708079]">Sign in to view your investment progress.</p>
       ) : error ? (
         <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800">
-          <p className="max-w-md">{rateLimited ? (autoRetry < 4 ? 'The ledger is busy. Retrying automatically…' : 'The ledger is receiving too many requests. Wait a moment, then retry.') : 'Investment progress is temporarily unavailable. Your progress has not been changed.'}</p>
+          <p className="max-w-md">{rateLimited ? (autoRetry < 3 ? 'The ledger is busy. Retrying automatically…' : 'The ledger is receiving too many requests. Wait a moment, then retry.') : 'Investment progress is temporarily unavailable. Your progress has not been changed.'}</p>
           <button
             type="button"
             onClick={() => {

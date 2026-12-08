@@ -44,8 +44,11 @@ export type InvestmentCertificatePayload = {
   duration_days?: number | string
   expected_return?: number | string
   expected_return_amount?: number | string
-  expected_return_display?: string
+  expected_return_display?: string | number
   currency?: string
+  masked_member_name?: string
+  member_alias?: string
+  status?: string
   issued_at?: number | string
   maturity_at?: number | string
   share_url?: string
@@ -152,6 +155,7 @@ export async function getReferralCredits(): Promise<ReferralCredits | null> {
     if (/(?:^|\D)404(?:\D|$)|not found/i.test(message)) {
       return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'USDT', qualified: 0, referrals: 0 }
     }
+    if (/(?:^|\D)429(?:\D|$)|rate limit|too many requests/i.test(message)) throw cause
     const fallback = creditsFromReferralMe(await getReferralMe().catch(() => null))
     if (fallback) return fallback
     throw cause

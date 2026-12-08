@@ -19,7 +19,13 @@ export default function PublicInvestmentCertificatePage() {
   const verified = certificate ? investmentCertificateIsVerified(certificate.is_verified, certificate.status) : false
   const rate = certificate?.daily_rate_bps != null ? `${(Number(certificate.daily_rate_bps) / 100).toFixed(2)}% daily` : 'Per plan terms'
   const term = certificate?.duration_days != null ? `${certificate.duration_days} days` : 'Per plan terms'
-  const principal = certificate?.display_principal ?? (certificate?.principal != null ? Number(certificate.principal).toLocaleString('en-US') : '—')
+  const principal = certificate?.display_principal != null
+    ? Number(certificate.display_principal).toLocaleString('en-US', { maximumFractionDigits: 2 })
+    : certificate?.principal != null
+      ? Number(certificate.principal).toLocaleString('en-US')
+      : '—'
+  const expected = certificate?.expected_return_display ?? certificate?.expected_return
+  const expectedLabel = expected != null ? `${Number(expected).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${certificate?.currency ?? 'USDT'}` : '—'
 
   return (
     <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
@@ -67,6 +73,10 @@ export default function PublicInvestmentCertificatePage() {
                 <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
                   <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Principal</dt>
                   <dd className="mt-1 text-lg font-semibold text-white">{principal} {certificate.currency ?? 'USDT'}</dd>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
+                  <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Expected return</dt>
+                  <dd className="mt-1 text-lg font-semibold text-white">{expectedLabel}</dd>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
                   <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Daily rate</dt>

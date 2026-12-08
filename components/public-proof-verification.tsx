@@ -24,6 +24,10 @@ export function PublicProofVerification() {
   const status = certificate?.status ?? ''
   const verified = certificate ? certificateIsVerified(certificate.is_verified, status) : false
   const displayReference = certificate?.reference ?? certificate?.payout_reference ?? reference
+  const amount = certificate?.display_amount ?? certificate?.amount
+  const asset = String(certificate?.payout_asset ?? certificate?.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
+  const network = certificate?.payout_network
+  const addressMasked = certificate?.payout_address_masked
 
   return (
     <section className="mt-8 rounded-[2rem] border border-[#C7A566]/35 bg-[#0b2420] p-5 text-[#eaf2ed] shadow-sm sm:p-6" aria-label="Payment certificate">
@@ -61,14 +65,22 @@ export function PublicProofVerification() {
           <div>
             <dt className="uppercase tracking-wide text-[#789589]">Amount</dt>
             <dd className="mt-1 text-[#eaf2ed]">
-              {certificate.amount != null
-                ? `${certificate.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${certificate.currency ?? ''}`.trim()
+              {amount != null
+                ? `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${asset}`.trim()
                 : '—'}
             </dd>
           </div>
           <div>
             <dt className="uppercase tracking-wide text-[#789589]">Holder</dt>
             <dd className="mt-1 text-[#eaf2ed]">{certificate.masked_member_name ?? certificate.member_alias ?? 'Madallion member'}</dd>
+          </div>
+          <div>
+            <dt className="uppercase tracking-wide text-[#789589]">Network</dt>
+            <dd className="mt-1 text-[#eaf2ed]">{network ?? '—'}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="uppercase tracking-wide text-[#789589]">Payout wallet</dt>
+            <dd className="mt-1 break-all font-mono text-[11px] text-[#eaf2ed]">{addressMasked ?? '—'}</dd>
           </div>
         </dl>
       )}

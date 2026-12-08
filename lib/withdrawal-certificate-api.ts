@@ -6,7 +6,12 @@ export type WithdrawalCertificate = {
   withdrawal_id?: string
   reference?: string
   amount?: number
+  amount_minor?: number
+  display_amount?: number
   currency?: string
+  payout_asset?: string
+  payout_network?: string
+  payout_address_masked?: string
   status?: string
   channel?: string
   bank_name?: string
@@ -55,7 +60,12 @@ function normalize(value: unknown): WithdrawalCertificate | null {
     withdrawal_id: optionalString(body.withdrawal_id),
     reference: optionalString(body.reference),
     amount: optionalNumber(body.amount),
+    amount_minor: optionalNumber(body.amount_minor),
+    display_amount: optionalNumber(body.display_amount),
     currency: optionalString(body.currency),
+    payout_asset: optionalString(body.payout_asset),
+    payout_network: optionalString(body.payout_network),
+    payout_address_masked: optionalString(body.payout_address_masked),
     status: optionalString(body.status),
     channel: optionalString(body.channel),
     bank_name: optionalString(body.bank_name),

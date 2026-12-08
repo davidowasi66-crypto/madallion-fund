@@ -17,7 +17,8 @@ function xanoBase(group: string) {
 const SESSION_COOKIE = 'madallion_xano_session'
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])
 
-const READ_CACHE_TTL_MS = 4_000
+const READ_CACHE_TTL_MS = 30_000
+const STALE_READ_CACHE_MS = 10 * 60_000
 const READ_CACHE_MAX = 200
 type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
 const readCache = new Map<string, CachedRead>()
@@ -29,7 +30,7 @@ function cacheKey(group: string, target: string, token?: string) {
 function pruneReadCache() {
   const now = Date.now()
   for (const [key, entry] of readCache) {
-    if (now - entry.at >= READ_CACHE_TTL_MS) readCache.delete(key)
+    if (now - entry.at >= STALE_READ_CACHE_MS) readCache.delete(key)
   }
   while (readCache.size > READ_CACHE_MAX) {
     const oldest = readCache.keys().next().value
@@ -119,8 +120,8 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
 
     if (isRead) {
       const buffer = await response.arrayBuffer()
-      responseHeaders.set('x-madallion-cache', 'miss')
       if (response.ok) {
+        responseHeaders.set('x-madallion-cache', 'miss')
         readCache.set(key, {
           at: Date.now(),
           status: response.status,
@@ -128,6 +129,13 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
           body: buffer,
         })
         pruneReadCache()
+      } else if (response.status === 429) {
+        const stale = readCache.get(key)
+        if (stale && Date.now() - stale.at < STALE_READ_CACHE_MS) {
+          const staleHeaders = new Headers(stale.headers)
+          staleHeaders.set('x-madallion-cache', 'stale')
+          return new NextResponse(stale.body, { status: stale.status, headers: staleHeaders })
+        }
       }
       return new NextResponse(buffer, { status: response.status, headers: responseHeaders })
     }

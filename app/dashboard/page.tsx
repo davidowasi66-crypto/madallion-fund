@@ -69,6 +69,7 @@ export default function DashboardPage() {
   const [autoRetries, setAutoRetries] = useState(0)
   const [hideBalance, setHideBalance] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [showInvestmentTracking, setShowInvestmentTracking] = useState(false)
 
   useEffect(() => {
     let mounted = true
@@ -158,7 +159,7 @@ export default function DashboardPage() {
         void getReferralCredits()
           .then((credits) => { if (mounted) setReferralCredits(credits) })
           .catch(() => undefined)
-      }, 1500)
+      }, 3_000)
     }
 
     void load()
@@ -168,12 +169,19 @@ export default function DashboardPage() {
   }, [router, loadAttempt])
 
   useEffect(() => {
-    if (!rateLimited || autoRetries >= 4) return
+    if (!ready) return
+    const timer = window.setTimeout(() => setShowInvestmentTracking(true), 2_000)
+    return () => window.clearTimeout(timer)
+  }, [ready])
+
+  useEffect(() => {
+    if (!rateLimited || autoRetries >= 3) return
     const timer = window.setTimeout(() => {
       setAutoRetries((count) => count + 1)
+      setShowInvestmentTracking(false)
       setReady(false)
       setLoadAttempt((attempt) => attempt + 1)
-    }, 15_000)
+    }, 30_000)
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetries])
 
@@ -395,13 +403,14 @@ export default function DashboardPage() {
           </div>
           {error && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <span>{rateLimited && autoRetries >= 4 ? 'The ledger is still rate limiting requests. Tap Retry now.' : error}</span>
+              <span>{rateLimited && autoRetries >= 3 ? 'The ledger is still rate limiting requests. Tap Retry now.' : error}</span>
               <button
                 type="button"
                 onClick={() => {
                   setError('')
                   setRateLimited(false)
                   setAutoRetries(0)
+                  setShowInvestmentTracking(false)
                   setReady(false)
                   setLoadAttempt((attempt) => attempt + 1)
                 }}
@@ -420,7 +429,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-2">
-            <MemberMaturityPreview walletBalance={balance} />
+            {showInvestmentTracking ? (
+              <MemberMaturityPreview walletBalance={balance} />
+            ) : (
+              <div className="rounded-2xl border border-white/10 bg-[#0b2420] px-4 py-5 text-sm text-[#8eaea0]">
+                Loading investment progress…
+              </div>
+            )}
           </div>
 
           <section className="mt-6 rounded-3xl border border-[#dfe8e2] soft-3d p-5">

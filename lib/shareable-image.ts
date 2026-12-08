@@ -1,7 +1,7 @@
 export const xml = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]!)
 
-export const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
+export const money = (value: number, asset = 'USDT') => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} ${asset}`
 
 export function toDate(value: unknown): Date | null {
   if (value == null || value === '') return null
