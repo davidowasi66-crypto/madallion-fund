@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Coins, Download, Share2, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Coins, Download, Link2, Share2, Sparkles, X } from 'lucide-react'
 import { getPlans, PLANS_KEY, type Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { referralRewardForPlan } from '@/lib/referral-rewards'
 import { buildInvestmentCertificateView, shareInvestmentCertificate } from '@/components/investment-certificate'
-import { makeQrDataUrl, renderPng, saveFile } from '@/lib/shareable-image'
+import { makeQrDataUrl, renderPng, safeHttpsUrl, saveFile } from '@/lib/shareable-image'
+import { createPublicShare } from '@/lib/share-api'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
@@ -63,7 +64,9 @@ function InvestmentRewardPoster({
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const { data: certificate } = useSWR(
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkMessage, setLinkMessage] = useState('')
+  const { data: certificate, mutate: mutateCertificate } = useSWR(
     investment.id == null ? null : ['investment-certificate', investment.id],
     () => getInvestmentCertificate(investment.id!),
   )
@@ -97,6 +100,7 @@ function InvestmentRewardPoster({
     return () => { active = false }
   }, [view.verifyUrl])
 
+  const signedUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
   const livePlan = catalogue?.plans.find((plan) =>
     (investment.plan?.id != null && plan.id === investment.plan.id) || plan.name === investment.plan?.name,
   )
@@ -114,6 +118,31 @@ function InvestmentRewardPoster({
       setMessage(cause instanceof Error ? cause.message : 'Unable to share this card.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function copyPublicLink() {
+    setLinkBusy(true)
+    setLinkMessage('')
+    try {
+      let url = signedUrl
+      if (!url && investment.id != null) {
+        const share = await createPublicShare(investment.id, 30)
+        url = share?.url ?? ''
+        if (share?.url) {
+          await mutateCertificate(
+            certificate ? { ...certificate, signed_share_url: share.url } : { signed_share_url: share.url },
+            { revalidate: false },
+          )
+        }
+      }
+      if (!url) throw new Error('A public certificate link is not available yet.')
+      await navigator.clipboard.writeText(url)
+      setLinkMessage('Public certificate link copied.')
+    } catch (cause) {
+      setLinkMessage(cause instanceof Error ? cause.message : 'Unable to create the certificate link.')
+    } finally {
+      setLinkBusy(false)
     }
   }
 
@@ -229,12 +258,14 @@ function InvestmentRewardPoster({
           <div className="relative mt-4 max-h-56 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-1.5">
             <img src={previewSrc} alt={`Shareable Madallion investment card for ${view.holder}`} className="block w-full rounded-xl" />
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06130F] to-transparent" />
-            <Link
-              href="/dashboard/investments"
+            <a
+              href={signedUrl || '/dashboard/investments'}
+              target={signedUrl ? '_blank' : undefined}
+              rel={signedUrl ? 'noopener noreferrer' : undefined}
               className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/90 px-3 py-1 text-[10px] font-semibold text-[#E7D3A1]"
             >
-              View full certificate
-            </Link>
+              {signedUrl ? 'Open public certificate' : 'View full certificate'}
+            </a>
           </div>
 
           <button
@@ -245,16 +276,27 @@ function InvestmentRewardPoster({
           >
             <Share2 size={17} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share investment card'}
           </button>
-          <button
-            type="button"
-            onClick={() => void downloadCard()}
-            disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[.04] px-5 py-3 text-xs font-semibold text-white transition hover:bg-white/[.08] disabled:cursor-wait disabled:opacity-60"
-          >
-            <Download size={15} aria-hidden="true" /> Download card
-          </button>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void downloadCard()}
+              disabled={busy}
+              className="flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[.04] px-4 py-3 text-xs font-semibold text-white transition hover:bg-white/[.08] disabled:cursor-wait disabled:opacity-60"
+            >
+              <Download size={15} aria-hidden="true" /> Download
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyPublicLink()}
+              disabled={linkBusy}
+              className="flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[.04] px-4 py-3 text-xs font-semibold text-white transition hover:bg-white/[.08] disabled:cursor-wait disabled:opacity-60"
+            >
+              <Link2 size={15} aria-hidden="true" /> {linkBusy ? 'Creating…' : signedUrl ? 'Copy link' : 'Create link'}
+            </button>
+          </div>
 
           {message && <p role="status" className="mt-3 text-center text-xs text-[#E7D3A1]">{message}</p>}
+          {linkMessage && <p role="status" className="mt-2 text-center text-xs text-[#b9f47f]">{linkMessage}</p>}
 
           <p className="mt-4 text-center text-[10px] leading-4 text-[#8eaea0]">
             Terms and conditions apply. Rewards are credited after your invitee funds a plan and are subject to the referral programme terms.

@@ -29,6 +29,9 @@ export function proofSvg({
   accentB,
   title = 'Payment Proof',
   verified,
+  asset = 'USDT',
+  network,
+  addressMasked,
 }: {
   typeLabel: string
   headline: string
@@ -45,9 +48,14 @@ export function proofSvg({
   accentB: string
   title?: string
   verified: boolean
+  asset?: string
+  network?: string
+  addressMasked?: string
 }) {
-  const nameSize = holder.length > 28 ? 34 : holder.length > 20 ? 40 : 48
-  const urlSize = displayUrl.length > 50 ? 18 : displayUrl.length > 40 ? 21 : displayUrl.length > 30 ? 24 : 28
+  const nameSize = holder.length > 28 ? 32 : holder.length > 20 ? 38 : 46
+  const urlSize = displayUrl.length > 50 ? 17 : displayUrl.length > 40 ? 20 : displayUrl.length > 30 ? 23 : 27
+  const assetLabel = xml(asset.toUpperCase() === 'USDC' ? 'USDC' : 'USDT')
+  const networkLabel = network ? xml(network) : 'On-chain'
   const watermark = verified ? 'VERIFIED BY MADALLION FUND' : 'UNVERIFIED RECORD'
   const sealColor = verified ? accentA : '#f5b84b'
   const sealLabel = verified ? 'VERIFIED' : 'PENDING'
@@ -58,85 +66,125 @@ export function proofSvg({
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop stop-color="#062b24"/><stop offset=".55" stop-color="#0b4537"/><stop offset="1" stop-color="#071a18"/>
+        <stop stop-color="#041f1a"/><stop offset=".46" stop-color="#0b4537"/><stop offset=".78" stop-color="#082c25"/><stop offset="1" stop-color="#03100d"/>
       </linearGradient>
       <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
         <stop stop-color="${accentA}"/><stop offset="1" stop-color="${accentB}"/>
       </linearGradient>
+      <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#fff2cf"/><stop offset=".48" stop-color="#e7d3a1"/><stop offset="1" stop-color="#b88932"/>
+      </linearGradient>
+      <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#ffffff" stop-opacity=".16"/><stop offset=".5" stop-color="#ffffff" stop-opacity=".02"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
       <radialGradient id="halo" cx=".5" cy=".5" r=".5">
-        <stop stop-color="${accentB}" stop-opacity=".24"/><stop offset="1" stop-color="${accentB}" stop-opacity="0"/>
+        <stop stop-color="${accentB}" stop-opacity=".28"/><stop offset="1" stop-color="${accentB}" stop-opacity="0"/>
       </radialGradient>
-      <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
-        <path d="M44 0H0V44" fill="none" stroke="#ffffff" stroke-opacity=".025"/>
+      <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse">
+        <path d="M42 0H0V42" fill="none" stroke="#ffffff" stroke-opacity=".028"/>
       </pattern>
-      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="18"/>
+      <pattern id="guilloche" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+        <path d="M0 13h26M13 0v26" stroke="#ffffff" stroke-opacity=".035" stroke-width="1"/>
+      </pattern>
+      <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="22"/>
       </filter>
     </defs>
 
     <rect width="1080" height="1350" fill="url(#bg)"/>
     <rect width="1080" height="1350" fill="url(#grid)"/>
-    <circle cx="960" cy="120" r="290" fill="url(#halo)"/>
-    <circle cx="90" cy="1240" r="240" fill="${accentB}" opacity=".07" filter="url(#soft)"/>
-    <path d="M-40 1080C210 960 300 1180 560 1080s330-180 560-40" fill="none" stroke="${accentB}" stroke-opacity=".09" stroke-width="60"/>
+    <rect width="1080" height="1350" fill="url(#guilloche)" opacity=".7"/>
+    <path d="M-170 0H280L-30 1350H-470Z" fill="url(#sheen)" opacity=".5"/>
+    <path d="M1080 0H860L1120 620Z" fill="#ffffff" opacity=".025"/>
+    <circle cx="972" cy="98" r="330" fill="url(#halo)"/>
+    <circle cx="74" cy="1248" r="300" fill="${accentB}" opacity=".07" filter="url(#soft)"/>
+    <path d="M-40 1080C210 960 300 1180 560 1080s330-180 560-40" fill="none" stroke="${accentB}" stroke-opacity=".09" stroke-width="64"/>
 
-    <rect x="38" y="38" width="1004" height="1274" rx="38" fill="none" stroke="${accentA}" stroke-opacity=".42" stroke-width="2"/>
-    <rect x="54" y="54" width="972" height="1242" rx="28" fill="none" stroke="#ffffff" stroke-opacity=".12"/>
+    <rect x="34" y="34" width="1012" height="1282" rx="42" fill="none" stroke="url(#gold)" stroke-opacity=".78" stroke-width="2"/>
+    <rect x="50" y="50" width="980" height="1250" rx="32" fill="none" stroke="#ffffff" stroke-opacity=".13"/>
+    <rect x="66" y="66" width="948" height="1218" rx="26" fill="none" stroke="${accentA}" stroke-opacity=".22" stroke-dasharray="2 7"/>
 
-    <g transform="rotate(-24 540 675)" fill="${accentA}" fill-opacity=".055" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" letter-spacing="9" text-anchor="middle">
+    <path d="M72 206V72h134" fill="none" stroke="url(#gold)" stroke-opacity=".55" stroke-width="2"/>
+    <path d="M1008 1144v134H874" fill="none" stroke="url(#gold)" stroke-opacity=".45" stroke-width="2"/>
+    <circle cx="72" cy="72" r="5" fill="#E7D3A1" opacity=".75"/>
+    <circle cx="1008" cy="1278" r="5" fill="#E7D3A1" opacity=".55"/>
+
+    <g transform="translate(126 122)">
+      <circle r="38" fill="url(#accent)" opacity=".16"/>
+      <circle r="38" fill="none" stroke="url(#accent)" stroke-opacity=".62" stroke-width="2"/>
+      <circle r="30" fill="none" stroke="#ffffff" stroke-opacity=".16"/>
+      <text x="0" y="12" text-anchor="middle" fill="${accentA}" font-family="Georgia,serif" font-size="35" font-weight="700">M</text>
+    </g>
+    <text x="180" y="112" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" letter-spacing="5">MADALLION FUND</text>
+    <text x="180" y="142" fill="#8fb6a6" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="3.4">STABLECOIN PAYOUT PROOF · LEDGER BACKED</text>
+
+    <text x="88" y="218" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="50" font-weight="700">${xml(title)}</text>
+    <text x="88" y="258" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="18" letter-spacing="2">${xml(typeLabel)} · ${assetLabel}${network ? ` · ${networkLabel}` : ''}</text>
+
+    <g transform="translate(914 132)">
+      <circle r="84" fill="${sealColor}" opacity=".12"/>
+      <circle r="68" fill="none" stroke="${sealColor}" stroke-opacity=".58" stroke-width="2"/>
+      <circle r="55" fill="none" stroke="${sealColor}" stroke-opacity=".24"/>
+      <circle r="48" fill="none" stroke="${sealColor}" stroke-opacity=".14" stroke-dasharray="2 5"/>
+      ${sealPath}
+      <text x="0" y="44" text-anchor="middle" fill="${sealColor}" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="2.4">${sealLabel}</text>
+    </g>
+
+    <g transform="translate(744 218)">
+      <rect width="216" height="36" rx="18" fill="${accentB}" fill-opacity=".13" stroke="${accentA}" stroke-opacity=".42"/>
+      <text x="108" y="24" text-anchor="middle" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${assetLabel}${network ? ` · ${networkLabel}` : ' · STABLECOIN'}</text>
+    </g>
+
+    <g transform="rotate(-24 540 675)" fill="${accentA}" fill-opacity=".045" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="700" letter-spacing="10" text-anchor="middle">
       <text x="540" y="430">${watermark}</text>
       <text x="540" y="690">${watermark}</text>
       <text x="540" y="950">${watermark}</text>
     </g>
 
-    <path d="M88 116h84" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"/>
-    <text x="88" y="176" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="5">MADALLION FUND</text>
-    <text x="88" y="238" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">${xml(title)}</text>
-    <text x="88" y="278" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="2">${xml(typeLabel)}</text>
+    <text x="88" y="326" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="16" letter-spacing="4.2">THIS CERTIFIES THAT</text>
+    <text x="88" y="392" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${nameSize}" font-weight="700">${xml(holder)}</text>
+    <text x="88" y="426" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15">${verified ? 'completed a verified' : 'has a recorded'} ${xml(typeLabel.toLowerCase().replace(' proof', ''))} on Madallion Fund.</text>
+    <line x1="88" y1="462" x2="992" y2="462" stroke="#ffffff" stroke-opacity=".16"/>
+    <line x1="88" y1="466" x2="360" y2="466" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
 
-    <g transform="translate(914 132)">
-      <circle r="82" fill="${sealColor}" opacity=".12"/>
-      <circle r="66" fill="none" stroke="${sealColor}" stroke-opacity=".58" stroke-width="2"/>
-      <circle r="54" fill="none" stroke="${sealColor}" stroke-opacity=".22" stroke-width="1"/>
-      ${sealPath}
-      <text x="0" y="42" text-anchor="middle" fill="${sealColor}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${sealLabel}</text>
+    <rect x="88" y="502" width="904" height="224" rx="26" fill="${accentB}" fill-opacity=".1" stroke="${accentA}" stroke-opacity=".36"/>
+    <rect x="88" y="502" width="7" height="224" rx="3" fill="url(#accent)" opacity=".85"/>
+    <text x="120" y="556" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3.2">${xml(headline.toUpperCase())}</text>
+    <text x="120" y="662" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="68" font-weight="700">${xml(amount)}</text>
+    <rect x="120" y="684" width="${Math.min(320, 64 + status.length * 12)}" height="30" rx="15" fill="${accentB}" fill-opacity=".18"/>
+    <text x="136" y="705" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">${xml(status.toUpperCase())}</text>
+    <g transform="translate(744 536)">
+      <rect width="216" height="42" rx="21" fill="#ffffff" fill-opacity=".07" stroke="#ffffff" stroke-opacity=".14"/>
+      <text x="108" y="27" text-anchor="middle" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" letter-spacing="2.4">${assetLabel}</text>
     </g>
 
-    <text x="88" y="356" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17" letter-spacing="4">THIS CERTIFIES THAT</text>
-    <text x="88" y="420" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${nameSize}" font-weight="700">${xml(holder)}</text>
-    <text x="88" y="456" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17">${verified ? 'completed a verified' : 'has a recorded'} ${xml(typeLabel.toLowerCase().replace(' proof', ''))} on Madallion Fund.</text>
-    <line x1="88" y1="492" x2="992" y2="492" stroke="#ffffff" stroke-opacity=".16"/>
+    <rect x="88" y="758" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="118" y="804" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">NETWORK</text>
+    <text x="118" y="860" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="26" font-weight="700">${networkLabel}</text>
 
-    <rect x="88" y="528" width="904" height="222" rx="24" fill="${accentB}" fill-opacity=".1" stroke="${accentA}" stroke-opacity=".34"/>
-    <text x="118" y="582" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="16" letter-spacing="3">${xml(headline.toUpperCase())}</text>
-    <text x="118" y="684" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="700">${xml(amount)}</text>
-    <rect x="118" y="706" width="${Math.min(280, 52 + status.length * 12)}" height="28" rx="14" fill="${accentB}" fill-opacity=".18"/>
-    <text x="132" y="726" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">${xml(status.toUpperCase())}</text>
+    <rect x="560" y="758" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="590" y="804" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">DATE</text>
+    <text x="590" y="860" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700">${xml(date)}</text>
 
-    <rect x="88" y="790" width="432" height="146" rx="22" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".11"/>
-    <text x="116" y="836" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3">TYPE</text>
-    <text x="116" y="892" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700">${xml(typeLabel.replace(' PROOF', ''))}</text>
+    <rect x="88" y="928" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="118" y="974" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">REFERENCE</text>
+    <text x="118" y="1030" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(reference)}</text>
 
-    <rect x="560" y="790" width="432" height="146" rx="22" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".11"/>
-    <text x="588" y="836" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3">DATE</text>
-    <text x="588" y="892" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="26" font-weight="700">${xml(date)}</text>
+    <rect x="560" y="928" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="590" y="974" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">PROOF ID</text>
+    <text x="590" y="1030" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(proofId)}</text>
 
-    <rect x="88" y="960" width="432" height="146" rx="22" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".11"/>
-    <text x="116" y="1006" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3">REFERENCE</text>
-    <text x="116" y="1062" fill="#ffffff" font-family="'Courier New',monospace" font-size="21" font-weight="700">${xml(reference)}</text>
+    <text x="88" y="1112" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13">PAYOUT WALLET</text>
+    <text x="88" y="1136" fill="#A8C7B8" font-family="'Courier New',monospace" font-size="14">${addressMasked ? xml(addressMasked) : 'No account access is shared.'}</text>
+    <text x="88" y="1168" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="14">${verified ? 'No account access is shared. Verify this proof at the link below.' : 'No account access is shared. This record is awaiting verification.'}</text>
 
-    <rect x="560" y="960" width="432" height="146" rx="22" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".11"/>
-    <text x="588" y="1006" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3">PROOF ID</text>
-    <text x="588" y="1062" fill="#ffffff" font-family="'Courier New',monospace" font-size="21" font-weight="700">${xml(proofId)}</text>
-
-    <text x="88" y="1138" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">${verified ? 'No account access is shared. Verify this proof at the link below.' : 'No account access is shared. This record is awaiting verification.'}</text>
-    <line x1="88" y1="1166" x2="992" y2="1166" stroke="#ffffff" stroke-opacity=".14"/>
-    <text x="88" y="1216" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">${verified ? 'VERIFY THIS PROOF' : 'PROOF REFERENCE'}</text>
-    <text x="88" y="1262" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
-    <text x="88" y="1296" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15">Explore plans: ${xml(plansUrl)}</text>
-    <rect x="878" y="1166" width="124" height="124" rx="18" fill="#ffffff"/>
-    <image href="${qrDataUrl}" x="890" y="1178" width="100" height="100" />
-    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">${verified ? 'Verified by Madallion Fund' : 'Verification pending'}</text>
+    <line x1="88" y1="1194" x2="992" y2="1194" stroke="#ffffff" stroke-opacity=".14"/>
+    <text x="88" y="1238" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="3">${verified ? 'VERIFY THIS PROOF' : 'PROOF REFERENCE'}</text>
+    <text x="88" y="1282" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
+    <text x="88" y="1312" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="13">Explore plans: ${xml(plansUrl)}</text>
+    <rect x="878" y="1194" width="124" height="124" rx="18" fill="#ffffff"/>
+    <image href="${qrDataUrl}" x="890" y="1206" width="100" height="100" />
+    <text x="940" y="1334" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2.4">MADALLION FUND · USDT / USDC</text>
   </svg>`
 }
 
@@ -165,7 +213,10 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
   const headline = withdrawal ? 'Payout confirmed' : 'Deposit confirmed'
   const rawAmount = Number(certificate?.amount ?? transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
-  const amount = money(Math.abs(rawAmount))
+  const asset = String(certificate?.payout_asset ?? certificate?.currency ?? transaction.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
+  const amount = money(Math.abs(rawAmount), asset)
+  const network = certificate?.payout_network ?? transaction.payout_network ?? transaction.network
+  const addressMasked = certificate?.payout_address_masked ?? transaction.payout_address_masked
   const date = dateLabel(
     certificate?.settled_at ?? certificate?.created_at ?? transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date,
     'Today',
@@ -214,8 +265,11 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
       title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
       verified,
+      asset,
+      network,
+      addressMasked,
     }),
-    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified],
+    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified, asset, network, addressMasked],
   )
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
 
@@ -239,6 +293,9 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
       title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
       verified,
+      asset,
+      network,
+      addressMasked,
     })
     const blob = await renderPng(exportSvg, 1080, 1350)
     return new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-proof-${proofId}.png`, { type: 'image/png' })

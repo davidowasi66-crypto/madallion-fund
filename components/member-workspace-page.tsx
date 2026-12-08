@@ -30,6 +30,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
+import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
@@ -898,6 +899,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         )}
       </div>
 
+      <InviteEarnPopup />
       <MemberTabBar />
       <WithdrawalShareDialog
         withdrawal={withdrawalShare}

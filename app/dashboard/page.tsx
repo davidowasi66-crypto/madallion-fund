@@ -22,6 +22,7 @@ import {
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
+import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
@@ -553,6 +554,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <InviteEarnPopup />
       <MemberTabBar />
     </main>
   )

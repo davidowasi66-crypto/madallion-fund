@@ -161,8 +161,11 @@ function WithdrawalRewardPoster({
       accentB: '#f5b84b',
       title: 'Withdrawal Certificate',
       verified,
+      asset,
+      network,
+      addressMasked,
     }),
-    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified],
+    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked],
   )
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -184,6 +187,9 @@ function WithdrawalRewardPoster({
       accentB: '#f5b84b',
       title: 'Withdrawal Certificate',
       verified,
+      asset,
+      network,
+      addressMasked,
     })
     const blob = await renderPng(exportSvg, 1080, 1350)
     return new File([blob], `madallion-withdrawal-certificate-${proofId}.png`, { type: 'image/png' })
