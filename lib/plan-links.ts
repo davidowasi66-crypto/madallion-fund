@@ -42,7 +42,11 @@ export function rememberPendingPlan(plan: Partial<Plan>, amount?: number) {
   if (typeof window === 'undefined') return
   const planId = Number(plan.id)
   const principal = positiveAmount(amount ?? plan.min_amount)
+  const minimum = Number(plan.min_amount ?? 0)
+  const maximum = Number(plan.max_amount ?? 0)
   if (!Number.isFinite(planId) || planId <= 0 || !principal) return
+  if (minimum > 0 && principal < minimum) return
+  if (maximum > 0 && principal > maximum) return
   const pending: PendingPlan = {
     plan_id: planId,
     plan_name: plan.name || `Plan #${planId}`,

@@ -5,7 +5,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarPlus, Lock, PlusCircle, RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
-import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } from '@/lib/plan-links'
+import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan, type PendingPlan } from '@/lib/plan-links'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
@@ -130,6 +130,26 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   }).length
   const rateLimited = /(?:^|\D)429(?:\D|$)/.test(error instanceof Error ? error.message : '')
   const canActivate = pendingPlan != null && walletBalance >= pendingPlan.principal
+  const pendingDepositProgress =
+    pendingPlan && pendingPlan.principal > 0
+      ? Math.min(100, Math.max(0, Math.round((walletBalance / pendingPlan.principal) * 100)))
+      : 0
+  const pendingRemaining = pendingPlan ? Math.max(0, pendingPlan.principal - walletBalance) : 0
+
+  useEffect(() => {
+    if (!pendingPlan || !catalogue?.plans.length) return
+    const config = catalogue.plans.find((plan) => Number(plan.id) === pendingPlan.plan_id)
+    if (!config) return
+    const minimum = planMinimum(config)
+    const maximum = planMaximum(config)
+    const target = maximum > 0
+      ? Math.min(Math.max(pendingPlan.principal, minimum || 0), maximum)
+      : Math.max(pendingPlan.principal, minimum || 0)
+    if (target > 0 && target !== pendingPlan.principal) {
+      setPendingPlan({ ...pendingPlan, principal: target })
+      rememberPendingPlan(config, target)
+    }
+  }, [catalogue, pendingPlan])
 
   useEffect(() => {
     if (!rateLimited || autoRetry >= 3) return
@@ -241,12 +261,39 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         </div>
       ) : pendingPlan ? (
         <div className="mt-5 rounded-2xl border border-[#d7e8c9] bg-[#f1f9ea] px-4 py-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#2f7a4a]">Plan selected</p>
-          <h3 className="mt-1 text-base font-semibold text-[#0b4537]">{pendingPlan.plan_name}</h3>
-          <p className="mt-2 text-sm leading-6 text-[#315b3d]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#2f7a4a]">Plan selected</p>
+              <h3 className="mt-1 truncate text-base font-semibold text-[#0b4537]">{pendingPlan.plan_name}</h3>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-2xl font-semibold leading-none text-[#0b4537]">{pendingDepositProgress}%</p>
+              <p className="mt-1 text-[9px] font-bold uppercase tracking-[.14em] text-[#2f7a4a]">funded</p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <div
+              className="h-3 overflow-hidden rounded-full bg-[#dbe8d2]"
+              role="progressbar"
+              aria-valuenow={pendingDepositProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`${pendingPlan.plan_name} deposit progress`}
+            >
+              <div
+                className="h-full rounded-full bg-[#2f7a4a] transition-all duration-700"
+                style={{ width: `${pendingDepositProgress}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#60716b]">
+              <span>{money(walletBalance)} available</span>
+              <span>{money(pendingPlan.principal)} target</span>
+            </div>
+          </div>
+          <p className="mt-4 text-sm leading-6 text-[#315b3d]">
             {canActivate
               ? `Your wallet has the ${money(pendingPlan.principal)} needed. Activate the plan to start the maturity clock.`
-              : `We are waiting for your ${money(pendingPlan.principal)} deposit to clear. Once your wallet balance covers it, activate the plan here.`}
+              : `You have ${money(walletBalance)} available. Add ${money(pendingRemaining)} to activate. Maturity tracking starts after activation.`}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
