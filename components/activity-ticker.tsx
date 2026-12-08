@@ -19,7 +19,7 @@ type ActivityItem = {
 type RawActivity = Record<string, any>
 type ActivityTickerProps = { variant?: 'landing' | 'member' | 'header' | 'memberHeader' }
 
-const MAX_LIVE = 12
+const MAX_LIVE = 18
 const MIN_MARQUEE_ITEMS = 12
 const MIN_DEPOSIT = MIN_DEPOSIT_USDT
 const MIN_WITHDRAWAL = MIN_WITHDRAWAL_USDT
@@ -78,11 +78,7 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
   const rawCurrency = String(row.currency ?? row.currency_code ?? row.amount_currency ?? '')
     .trim()
     .toUpperCase()
-  const currency = ['USDT', 'USDC', 'USD', '$'].includes(rawCurrency)
-    ? rawCurrency === 'USDC' ? 'USDC' : 'USDT'
-    : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
-      ? 'NGN'
-      : ''
+  const currency = ['USDT', 'USD', '$'].includes(rawCurrency) ? 'USDT' : ''
   if (!currency) return null
 
   const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name
@@ -113,8 +109,14 @@ function relativeTime(ts: number, now: number) {
   if (hr < 24) return hr === 1 ? '1 hr ago' : `${hr} hrs ago`
   const day = Math.floor(hr / 24)
   if (day < 7) return day === 1 ? '1 day ago' : `${day} days ago`
-  const week = Math.floor(day / 7)
-  return week === 1 ? '1 week ago' : `${week} weeks ago`
+  if (day < 30) {
+    const week = Math.floor(day / 7)
+    return week === 1 ? '1 week ago' : `${week} weeks ago`
+  }
+  const month = Math.floor(day / 30)
+  if (month < 12) return month === 1 ? '1 month ago' : `${month} months ago`
+  const year = Math.floor(day / 365)
+  return year === 1 ? '1 year ago' : `${year} years ago`
 }
 
 function verb(type: ActivityKind) {
@@ -160,10 +162,30 @@ const SAMPLE_NAMES = [
   'Nneka Chukwu',
   'Joseph Atta',
   'Rashida Owusu',
+  'Samuel Osei',
+  'Halima Bello',
+  'Obinna Nnamdi',
+  'Efe Oghenekaro',
+  'Nana Adjei',
+  'Tobi Aluko',
+  'Safiya Bello',
+  'Chinedu Eze',
+  'Adaeze Okafor',
+  'Mubarak Sani',
+  'Esi Agyeman',
+  'Kelechi Umeh',
+  'Zara Ibrahim',
+  'Bola Ajayi',
+  'Yaa Mensah',
+  'Peter Danjuma',
+  'Rukayat Ojo',
+  'Selorm Agbeko',
 ]
 
 const SAMPLE_AMOUNTS = [
-  10, 25, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 650, 800, 1_000, 1_250, 1_500, 2_000, 2_500, 3_000, 4_000, 5_000,
+  10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 80, 90, 100, 120, 150, 180, 200, 220, 250, 275, 300, 350, 400, 450, 500,
+  550, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_250, 1_350, 1_500, 1_750, 2_000, 2_200, 2_500, 2_750, 3_000,
+  3_500, 4_000, 4_500, 5_000, 6_000, 7_500, 10_000, 12_500, 15_000,
 ]
 
 const SAMPLE_KINDS: ActivityKind[] = [
@@ -173,40 +195,64 @@ const SAMPLE_KINDS: ActivityKind[] = [
   'Withdrawal',
   'Payout',
   'Deposit',
+  'Withdrawal',
+  'Payout',
+  'Deposit',
   'Payout',
   'Withdrawal',
+  'Deposit',
 ]
 
 // Mix recent, day-scale and week-scale activity so the first screen shows variety.
+const MINUTE = 60
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const WEEK = 7 * DAY
 const SAMPLE_AGES = [
   18,
-  2 * 86_400,
+  55,
   95,
-  4 * 86_400,
-  240,
-  2 * 604_800,
-  600,
-  6 * 86_400,
-  1_500,
-  3 * 604_800,
-  3_600,
-  8 * 86_400,
-  2 * 3_600,
-  4 * 604_800,
-  4 * 3_600,
-  11 * 86_400,
-  7 * 3_600,
-  6 * 604_800,
-  11 * 3_600,
-  18 * 86_400,
-  16 * 3_600,
-  8 * 604_800,
-  22 * 3_600,
-  12 * 604_800,
+  150,
+  4 * MINUTE,
+  8 * MINUTE,
+  15 * MINUTE,
+  22 * MINUTE,
+  35 * MINUTE,
+  48 * MINUTE,
+  70 * MINUTE,
+  2 * HOUR,
+  3 * HOUR,
+  5 * HOUR,
+  7 * HOUR,
+  9 * HOUR,
+  12 * HOUR,
+  16 * HOUR,
+  20 * HOUR,
+  23 * HOUR,
+  DAY,
+  36 * HOUR,
+  2 * DAY,
+  3 * DAY,
+  4 * DAY,
+  5 * DAY,
+  6 * DAY,
+  8 * DAY,
+  10 * DAY,
+  12 * DAY,
+  2 * WEEK,
+  18 * DAY,
+  3 * WEEK,
+  25 * DAY,
+  30 * DAY,
+  5 * WEEK,
+  6 * WEEK,
+  8 * WEEK,
+  10 * WEEK,
+  12 * WEEK,
 ]
 
 function sampleActivity(now: number): ActivityItem[] {
-  return Array.from({ length: 24 }, (_, index) => ({
+  return Array.from({ length: SAMPLE_AGES.length }, (_, index) => ({
     id: `sample-${index}`,
     displayName: maskName(SAMPLE_NAMES[index % SAMPLE_NAMES.length] ?? 'Member'),
     type: SAMPLE_KINDS[index % SAMPLE_KINDS.length] ?? 'Payout',
@@ -243,7 +289,7 @@ function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) 
           {directionIcon(item.type, 11)}
           {item.type}
         </span>
-        <time dateTime={new Date(item.createdAt).toISOString()} className="text-[10px] font-medium text-[#91b0a2]">
+        <time dateTime={new Date(item.createdAt).toISOString()} title={new Date(item.createdAt).toLocaleString()} className="text-[10px] font-medium text-[#91b0a2]">
           {relativeTime(item.createdAt, now)}
         </time>
       </div>
@@ -263,7 +309,7 @@ function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
           {directionIcon(item.type, 11)}
           {item.type}
         </span>
-        <time dateTime={new Date(item.createdAt).toISOString()} className="text-[10px] font-medium text-[#789589]">
+        <time dateTime={new Date(item.createdAt).toISOString()} title={new Date(item.createdAt).toLocaleString()} className="text-[10px] font-medium text-[#789589]">
           {relativeTime(item.createdAt, now)}
         </time>
       </div>
@@ -349,7 +395,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
 
   return (
     <section
-      aria-label="Live ledger activity"
+      aria-label="Live USDT activity"
       className="soft-3d-dark rounded-2xl border border-white/10 p-4 sm:p-5"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -358,10 +404,10 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
             className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]"
           >
             <Activity size={12} aria-hidden="true" />
-            Live ledger activity
+            Live USDT activity
           </p>
           <h2 className="mt-0.5 text-base font-semibold sm:text-lg text-[#EDF5F0]">
-            Payouts · Deposits · Withdrawals
+            USDT payouts · deposits · withdrawals
           </h2>
         </div>
         <span

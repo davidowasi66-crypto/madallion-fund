@@ -48,9 +48,7 @@ function normalizeActivityProof(row: Record<string, any>, index: number): Public
   const rawCurrency = String(row.currency ?? row.currency_code ?? '').trim().toUpperCase()
   const currency = ['USDT', 'USDC', 'USD', '$'].includes(rawCurrency)
     ? rawCurrency === 'USDC' ? 'USDC' : 'USDT'
-    : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
-      ? 'NGN'
-      : ''
+    : ''
   if (!currency) return null
 
   const amount = Number(row.amount ?? row.value ?? row.total_amount ?? 0)
