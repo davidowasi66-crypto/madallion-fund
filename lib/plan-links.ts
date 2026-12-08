@@ -34,7 +34,7 @@ export type PendingPlan = {
   plan_id: number
   plan_name: string
   principal: number
-  currency: string
+  currency?: string
   created_at: number
 }
 
@@ -47,7 +47,7 @@ export function rememberPendingPlan(plan: Partial<Plan>, amount?: number) {
     plan_id: planId,
     plan_name: plan.name || `Plan #${planId}`,
     principal,
-    currency: plan.currency || 'NGN',
+    ...(plan.currency ? { currency: plan.currency } : {}),
     created_at: Date.now(),
   }
   window.localStorage.setItem(PENDING_PLAN_KEY, JSON.stringify(pending))
@@ -70,7 +70,7 @@ export function getPendingPlan(): PendingPlan | null {
       plan_id: planId,
       plan_name: String(parsed.plan_name ?? `Plan #${planId}`),
       principal,
-      currency: String(parsed.currency ?? 'NGN'),
+      ...(parsed.currency ? { currency: String(parsed.currency) } : {}),
       created_at: createdAt,
     }
   } catch {

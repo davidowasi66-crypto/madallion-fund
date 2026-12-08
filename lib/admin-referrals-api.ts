@@ -98,7 +98,7 @@ function normalizeReferral(row: AdminReferral): AdminReferral {
     plan_name: textField(record.plan_name ?? plan.name),
     investment_id: numberField(record.investment_id ?? investment.id) ?? null,
     reward_amount: numberField(record.reward_amount ?? record.amount ?? record.reward),
-    currency: textField(record.currency) ?? 'NGN',
+    currency: textField(record.currency),
     status: textField(record.status) ?? 'pending',
     created_at: record.created_at ?? record.inserted_at,
     qualified_at: record.qualified_at,

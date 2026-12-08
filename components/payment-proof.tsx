@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2, X } from 'lucide-react'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
 import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
+import { certificateIsVerified } from '@/lib/certificate-verification'
 
 type Row = Record<string, any>
 
@@ -27,6 +28,7 @@ export function proofSvg({
   accentA,
   accentB,
   title = 'Payment Proof',
+  verified,
 }: {
   typeLabel: string
   headline: string
@@ -42,9 +44,16 @@ export function proofSvg({
   accentA: string
   accentB: string
   title?: string
+  verified: boolean
 }) {
   const nameSize = holder.length > 28 ? 34 : holder.length > 20 ? 40 : 48
   const urlSize = displayUrl.length > 50 ? 18 : displayUrl.length > 40 ? 21 : displayUrl.length > 30 ? 24 : 28
+  const watermark = verified ? 'VERIFIED BY MADALLION FUND' : 'UNVERIFIED RECORD'
+  const sealColor = verified ? accentA : '#f5b84b'
+  const sealLabel = verified ? 'VERIFIED' : 'PENDING'
+  const sealPath = verified
+    ? `<path d="M-20 1l14 14 28-31" fill="none" stroke="${accentA}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`
+    : '<path d="M0 -20v28M0 20v2" fill="none" stroke="#f5b84b" stroke-width="7" stroke-linecap="round"/>'
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
@@ -75,9 +84,9 @@ export function proofSvg({
     <rect x="54" y="54" width="972" height="1242" rx="28" fill="none" stroke="#ffffff" stroke-opacity=".12"/>
 
     <g transform="rotate(-24 540 675)" fill="${accentA}" fill-opacity=".055" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" letter-spacing="9" text-anchor="middle">
-      <text x="540" y="430">VERIFIED BY MADALLION FUND</text>
-      <text x="540" y="690">VERIFIED BY MADALLION FUND</text>
-      <text x="540" y="950">VERIFIED BY MADALLION FUND</text>
+      <text x="540" y="430">${watermark}</text>
+      <text x="540" y="690">${watermark}</text>
+      <text x="540" y="950">${watermark}</text>
     </g>
 
     <path d="M88 116h84" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"/>
@@ -86,16 +95,16 @@ export function proofSvg({
     <text x="88" y="278" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="2">${xml(typeLabel)}</text>
 
     <g transform="translate(914 132)">
-      <circle r="82" fill="${accentB}" opacity=".12"/>
-      <circle r="66" fill="none" stroke="${accentA}" stroke-opacity=".58" stroke-width="2"/>
-      <circle r="54" fill="none" stroke="${accentA}" stroke-opacity=".22" stroke-width="1"/>
-      <path d="M-20 1l14 14 28-31" fill="none" stroke="${accentA}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="0" y="42" text-anchor="middle" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">VERIFIED</text>
+      <circle r="82" fill="${sealColor}" opacity=".12"/>
+      <circle r="66" fill="none" stroke="${sealColor}" stroke-opacity=".58" stroke-width="2"/>
+      <circle r="54" fill="none" stroke="${sealColor}" stroke-opacity=".22" stroke-width="1"/>
+      ${sealPath}
+      <text x="0" y="42" text-anchor="middle" fill="${sealColor}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${sealLabel}</text>
     </g>
 
     <text x="88" y="356" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17" letter-spacing="4">THIS CERTIFIES THAT</text>
     <text x="88" y="420" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${nameSize}" font-weight="700">${xml(holder)}</text>
-    <text x="88" y="456" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17">completed a verified ${xml(typeLabel.toLowerCase().replace(' proof', ''))} on Madallion Fund.</text>
+    <text x="88" y="456" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17">${verified ? 'completed a verified' : 'has a recorded'} ${xml(typeLabel.toLowerCase().replace(' proof', ''))} on Madallion Fund.</text>
     <line x1="88" y1="492" x2="992" y2="492" stroke="#ffffff" stroke-opacity=".16"/>
 
     <rect x="88" y="528" width="904" height="222" rx="24" fill="${accentB}" fill-opacity=".1" stroke="${accentA}" stroke-opacity=".34"/>
@@ -120,14 +129,14 @@ export function proofSvg({
     <text x="588" y="1006" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="3">PROOF ID</text>
     <text x="588" y="1062" fill="#ffffff" font-family="'Courier New',monospace" font-size="21" font-weight="700">${xml(proofId)}</text>
 
-    <text x="88" y="1138" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">No account access is shared. Verify this proof at the link below.</text>
+    <text x="88" y="1138" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">${verified ? 'No account access is shared. Verify this proof at the link below.' : 'No account access is shared. This record is awaiting verification.'}</text>
     <line x1="88" y1="1166" x2="992" y2="1166" stroke="#ffffff" stroke-opacity=".14"/>
-    <text x="88" y="1216" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">VERIFY THIS PROOF</text>
+    <text x="88" y="1216" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">${verified ? 'VERIFY THIS PROOF' : 'PROOF REFERENCE'}</text>
     <text x="88" y="1262" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
     <text x="88" y="1296" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="15">Explore plans: ${xml(plansUrl)}</text>
     <rect x="878" y="1166" width="124" height="124" rx="18" fill="#ffffff"/>
     <image href="${qrDataUrl}" x="890" y="1178" width="100" height="100" />
-    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">Verified by Madallion Fund</text>
+    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">${verified ? 'Verified by Madallion Fund' : 'Verification pending'}</text>
   </svg>`
 }
 
@@ -149,9 +158,10 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     open && withdrawalId != null ? ['withdrawal-certificate', withdrawalId] : null,
     () => getWithdrawalCertificate(withdrawalId!),
   )
-  const signedUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
   const status = String(certificate?.status ?? transaction.status ?? 'recorded')
-  const confirmed = Boolean(certificate) || /paid|completed|success|settled|credited|approved|verified/i.test(status)
+  const verified = certificateIsVerified(certificate?.is_verified, status)
+  const signedUrl = verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
+  const confirmed = verified || /paid|completed|success|settled|credited|approved/i.test(status)
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
   const headline = withdrawal ? 'Payout confirmed' : 'Deposit confirmed'
   const rawAmount = Number(certificate?.amount ?? transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
@@ -203,8 +213,9 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
       title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
+      verified,
     }),
-    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal],
+    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified],
   )
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
 
@@ -227,6 +238,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
       title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
+      verified,
     })
     const blob = await renderPng(exportSvg, 1080, 1350)
     return new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-proof-${proofId}.png`, { type: 'image/png' })
@@ -367,12 +379,12 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
             <p className="mt-3 text-[10px] leading-4 text-[#8eaea0]">No account access is shared. The public proof page shows only the masked payment record.</p>
             {withdrawal && (
               <div className="mt-3 rounded-xl border border-white/10 bg-white/[.045] p-3">
-                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Verified withdrawal certificate</p>
+                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{verified ? 'Verified withdrawal certificate' : 'Withdrawal certificate'}</p>
                 {certificateLoading ? (
                   <p className="mt-1 text-[11px] text-[#A8C7B8]">Checking for a signed certificate…</p>
                 ) : certificate ? (
                   <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">
-                    {certificate.is_verified ? 'Verified by Madallion Fund.' : 'Certificate generated.'}
+                    {verified ? 'Verified by Madallion Fund.' : 'Certificate generated · verification pending.'}
                     {certificate.expires_at ? ` Link expires ${dateLabel(certificate.expires_at, 'per terms')}.` : ''}
                   </p>
                 ) : (

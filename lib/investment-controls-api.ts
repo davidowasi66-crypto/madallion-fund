@@ -1,6 +1,5 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
-import { ROLLOVER_OFFER_BONUS_BPS, LOCK_BOOST_RATE_BONUS_BPS } from '@/lib/payout-cadence'
 
 /** GET /api:ledger-api/fee-policy — published fee schedule for the member's currency. */
 export type InvestmentFeePolicy = {
@@ -366,7 +365,7 @@ export async function acceptRolloverOffer(
   investmentId: string | number,
   options?: { terms?: number; cancelBeforeDays?: number; growth?: boolean; bonusBps?: number },
 ): Promise<RolloverOfferResult | null> {
-  const bonusBps = options?.bonusBps ?? ROLLOVER_OFFER_BONUS_BPS
+  const bonusBps = options?.bonusBps
   try {
     const body = unwrap(
       await requestInvestmentRoute(
@@ -376,7 +375,7 @@ export async function acceptRolloverOffer(
           method: 'POST',
           body: JSON.stringify({
             rollover_terms: rolloverTermsParam(options?.terms ?? 1) ?? 'one_term',
-            cancel_before_days: options?.cancelBeforeDays ?? 3,
+            ...(options?.cancelBeforeDays != null ? { cancel_before_days: options.cancelBeforeDays } : {}),
             growth: options?.growth ?? false,
           }),
         },
@@ -457,7 +456,7 @@ export async function topUpInvestment(
 export async function boostInvestmentLock(
   investmentId: string | number,
   extensionDays: number,
-  bonusBps = LOCK_BOOST_RATE_BONUS_BPS,
+  bonusBps?: number,
 ): Promise<LockBoostResult | null> {
   try {
     const body = unwrap(

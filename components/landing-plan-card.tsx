@@ -1,15 +1,19 @@
+'use client'
+
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, earlyExitTerms, planPayoutMode } from '@/lib/payout-cadence'
-import { FEE_SCHEDULE, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
+import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
+import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
 export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
+  const { schedule } = useFeeSchedule()
   const rate = planDailyRate(plan)
   const days = Math.max(0, Number(plan.duration_days ?? 0))
   const minimum = Math.max(0, Number(plan.min_amount ?? 0))
@@ -19,6 +23,9 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
   const principalLabel =
     plan.principal_returned == null ? 'Per plan terms' : plan.principal_returned ? 'Returned at maturity' : 'Not returned'
   const theme = planTheme(plan)
+  const feeText = schedule
+    ? `Payout fee: ${planPayoutMode(plan) === 'upfront' ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit` : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}. First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}).`
+    : 'Fee schedule unavailable until the ledger responds.'
 
   return (
     <article
@@ -48,7 +55,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
       <p className="plan-muted relative mt-1 text-xs">Illustrative rate over a {days}-day term</p>
       <p className="plan-muted relative mt-1 text-[11px] leading-5">{cadenceLabel(plan)} · {cadenceDescription(plan)}</p>
       <p className="plan-muted relative mt-1 text-[11px] leading-5">
-        Payout fee: {planPayoutMode(plan) === 'upfront' ? `${formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)} at deposit` : `${formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} (min ${formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)})`}. First withdrawal {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)}); later on-demand {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}).
+        {feeText}
       </p>
 
       <dl className="plan-rule relative mt-7 grid grid-cols-2 gap-3 border-t pt-5 text-xs">
@@ -70,7 +77,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
           Positions that grow past {money(maximum)} are reviewed for the next active tier automatically.
         </p>
       )}
-      <p className="plan-muted relative mt-2 text-[10px] leading-4">Early exit: {earlyExitTerms(plan)}</p>
+      <p className="plan-muted relative mt-2 text-[10px] leading-4">Early exit: not available</p>
 
       <div className="plan-inset relative mt-4 rounded-2xl border p-4">
         <p className="plan-muted text-[9px] font-bold uppercase tracking-[.16em]">Illustrative at minimum</p>

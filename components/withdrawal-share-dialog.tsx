@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { proofSvg } from '@/components/payment-proof'
+import { certificateIsVerified } from '@/lib/certificate-verification'
 import {
   createWithdrawalCertificateShare,
   getWithdrawalCertificate,
@@ -110,8 +111,9 @@ function WithdrawalRewardPoster({
     }
   }, [onClose])
 
-  const signedUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
   const status = String(certificate?.status ?? withdrawal.status ?? 'Processing')
+  const verified = certificateIsVerified(certificate?.is_verified, status)
+  const signedUrl = verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
   const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
   const reference = String(
     certificate?.reference ?? certificate?.payout_reference ?? withdrawal.reference ?? 'Ledger entry',
@@ -152,8 +154,9 @@ function WithdrawalRewardPoster({
       accentA: '#ffd38a',
       accentB: '#f5b84b',
       title: 'Withdrawal Certificate',
+      verified,
     }),
-    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl],
+    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified],
   )
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -174,6 +177,7 @@ function WithdrawalRewardPoster({
       accentA: '#ffd38a',
       accentB: '#f5b84b',
       title: 'Withdrawal Certificate',
+      verified,
     })
     const blob = await renderPng(exportSvg, 1080, 1350)
     return new File([blob], `madallion-withdrawal-certificate-${proofId}.png`, { type: 'image/png' })
@@ -298,10 +302,10 @@ function WithdrawalRewardPoster({
               Share your withdrawal certificate
             </h2>
             <p className="mt-2 max-w-xs text-sm leading-6 text-[#A8C7B8]">
-              Your payout record is ready. Share the certificate to show your verified withdrawal — account details are never included.
+              {verified ? 'Your payout record is ready. Share the certificate to show your verified withdrawal — account details are never included.' : 'Your payout record is ready. The certificate is awaiting ledger verification — account details are never included.'}
             </p>
 
-            <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] ${/paid|completed|success|settled|credited|approved|verified/i.test(status) ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
+            <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] ${verified ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
               <CheckCircle2 size={11} aria-hidden="true" /> {titleCase(status)}
             </span>
           </div>
@@ -369,7 +373,7 @@ function WithdrawalRewardPoster({
 
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[.045] p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Verified withdrawal certificate</p>
+              <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{verified ? 'Verified withdrawal certificate' : 'Withdrawal certificate'}</p>
               {signedUrl && (
                 <a href={signedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#b9f47f]">
                   <Link2 size={10} aria-hidden="true" /> Public link
@@ -380,7 +384,7 @@ function WithdrawalRewardPoster({
               <p className="mt-1 text-[11px] text-[#A8C7B8]">Checking for a signed certificate…</p>
             ) : certificate ? (
               <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">
-                {certificate.is_verified ? 'Verified by Madallion Fund.' : 'Certificate generated.'}
+                {verified ? 'Verified by Madallion Fund.' : 'Certificate generated · verification pending.'}
                 {certificate.expires_at ? ` Link expires ${dateLabel(certificate.expires_at, 'per terms')}.` : ''}
               </p>
             ) : (

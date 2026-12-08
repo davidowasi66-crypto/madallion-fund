@@ -34,13 +34,13 @@ export function ShareLinkManager({
     try {
       const share = await createPublicShare(investmentId, days)
       if (!share) {
-        setError('Xano did not return a signed share link.')
+        setError('Xano did not return a public share link.')
         return
       }
       setLink(share.url)
       setShareId(share.share_id)
       setExpiresAt(share.expires_at ?? shareExpiry(days))
-      setMessage('Signed link created. Only people with the link can open it, until it expires.')
+      setMessage('Public link created. Anyone with the link can open it until it expires.')
     } catch (cause) {
       setError(memberSafeError(cause, 'Unable to create a share link.'))
     } finally {
@@ -82,7 +82,7 @@ export function ShareLinkManager({
 
   return (
     <div className="mt-3 rounded-xl border border-[#dfe8e2] bg-[#f4f8f3] p-3 lg:border-white/10 lg:bg-white/[.045]">
-      <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088] lg:text-[#C7A566]">Signed public share</p>
+      <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088] lg:text-[#C7A566]">Public share</p>
 
       {link ? (
         <>
@@ -135,7 +135,7 @@ export function ShareLinkManager({
             </button>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-[#829088] lg:text-[#94A69D]">
-            A signed link shows this investment snapshot only — no account access, and it stops working at expiry.
+            A public link shows this investment snapshot only — no account access. Treat the link as shareable.
           </p>
         </>
       )}

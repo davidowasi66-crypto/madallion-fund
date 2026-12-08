@@ -21,7 +21,7 @@ export default function PlansPage() {
   const sourceNote =
     catalogue?.source === 'live'
       ? 'Rates follow the current plan catalogue.'
-      : 'Showing the public catalogue until live plan terms load.'
+      : 'Live plan terms are unavailable. Retrying shortly.'
 
 
   return (
@@ -47,7 +47,11 @@ export default function PlansPage() {
         ) : (
           <>
             <div id="catalogue" className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:mt-12 xl:grid-cols-3 xl:gap-5">
-              {plans.map((plan, index) => (
+              {plans.length === 0 ? (
+                <p className="col-span-full rounded-2xl border border-white/10 bg-white/[.04] p-6 text-sm text-[#9EB0A8]">
+                  Live plan terms are unavailable. The catalogue will appear as soon as the ledger responds.
+                </p>
+              ) : plans.map((plan, index) => (
                 <PlanCard key={plan.id ?? index} plan={plan} />
               ))}
             </div>

@@ -1,8 +1,6 @@
 import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
-import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPublicPlans } from '@/lib/api'
-import { mockCreatePlan, mockDeletePlan, mockGetPlans, mockUpdatePlan, SANDBOX_MOCK } from '@/lib/mock-mode'
 import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 
 export type PlanSoftLimit = {
@@ -99,7 +97,7 @@ export type Investment = {
 }
 
 export const PLANS_KEY = 'madallion-plans'
-export type PlanCatalogue = { plans: Plan[]; source: 'live' | 'fallback' }
+export type PlanCatalogue = { plans: Plan[]; source: 'live' | 'unavailable' }
 
 const list = (value: any, keys: string[] = []): any[] => {
   if (Array.isArray(value)) return value
@@ -158,6 +156,8 @@ export const normalizePlan = (row: any): Plan | null => {
     return cents(metaCents)
   }
   const reward = Number(row.referral_reward ?? metadata.referral_reward)
+  const currency = row.currency ?? metadata.currency
+  const description = row.description ?? metadata.description
   const numberField = (value: unknown): number | undefined => {
     const parsed = Number(value)
     return Number.isFinite(parsed) ? parsed : undefined
@@ -170,7 +170,7 @@ export const normalizePlan = (row: any): Plan | null => {
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
-    description: row.description ? String(row.description) : undefined,
+    description: description == null || description === '' ? undefined : String(description),
     daily_rate_bps: row.daily_rate_bps == null ? undefined : Number(row.daily_rate_bps),
     daily_percent: row.daily_percent == null ? undefined : Number(row.daily_percent),
     referral_reward: Number.isFinite(reward) && reward >= 0 ? reward : undefined,
@@ -203,18 +203,18 @@ export const normalizePlan = (row: any): Plan | null => {
       : undefined,
     plan_url: row.plan_url ?? row.url ?? undefined,
     url: row.url ?? row.plan_url ?? undefined,
-    currency: row.currency == null ? undefined : String(row.currency),
+    currency: currency == null || currency === '' ? undefined : String(currency),
     active_investments: row.active_investments == null ? undefined : Number(row.active_investments),
     total_aum: row.total_aum == null ? undefined : Number(row.total_aum),
     total_aum_cents: row.total_aum_cents == null ? undefined : Number(row.total_aum_cents),
-    payout_cadence: row.payout_cadence ?? row.payout_frequency ?? row.payout_schedule ?? undefined,
+    payout_cadence: row.payout_cadence ?? row.payout_frequency ?? row.payout_schedule ?? metadata.payout_cadence ?? undefined,
     payout_mode: normalizePayoutMode(row.payout_mode ?? row.settlement_mode ?? metadata.payout_mode ?? row.payout_cadence ?? metadata.payout_cadence),
     settlement_interval_days: numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
     first_settlement_day: numberField(row.first_settlement_day ?? metadata.first_settlement_day),
     settlement_day_of_month: numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
     early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed),
     early_exit_penalty_bps: numberField(row.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
-    lock_period_days: row.lock_period_days == null && row.lock_days == null ? undefined : Number(row.lock_period_days ?? row.lock_days),
+    lock_period_days: numberField(row.lock_period_days ?? row.lock_days ?? metadata.lock_period_days),
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),
     capacity_percent: row.capacity_percent == null ? undefined : Number(row.capacity_percent),
@@ -223,7 +223,6 @@ export const normalizePlan = (row: any): Plan | null => {
 }
 
 export const getPlans = async (): Promise<PlanCatalogue> => {
-  if (SANDBOX_MOCK) return { plans: await mockGetPlans(), source: 'fallback' }
   if (typeof window !== 'undefined') {
     try {
       const payload: any = await getPublicPlans()
@@ -233,6 +232,12 @@ export const getPlans = async (): Promise<PlanCatalogue> => {
       if (plans.length && payload?.source === 'live') return { plans, source: 'live' }
     } catch {}
   }
+  try {
+    const plans = list(await xanoRequest('/api:ledger-api/public/plans', { method: 'GET' }), ['plans', 'items', 'data'])
+      .map(normalizePlan)
+      .filter((plan): plan is Plan => plan !== null)
+    if (plans.length) return { plans, source: 'live' }
+  } catch {}
   try {
     const plans = list(await xanoAdminFunctionRequest('/fn_admin_plans'), ['plans', 'items', 'data'])
       .map(normalizePlan)
@@ -245,19 +250,19 @@ export const getPlans = async (): Promise<PlanCatalogue> => {
       .filter((plan): plan is Plan => plan !== null)
     if (plans.length) return { plans, source: 'live' }
   } catch {}
-  return { plans: DEFAULT_PLANS, source: 'fallback' }
+  return { plans: [], source: 'unavailable' }
 }
 
 export const createPlan = (payload: Partial<Plan>) =>
-  SANDBOX_MOCK ? mockCreatePlan(payload) : xanoAdminFunctionRequest('/fn_admin_plan_create', { method: 'POST', body: JSON.stringify(payload) })
+  xanoAdminFunctionRequest('/fn_admin_plan_create', { method: 'POST', body: JSON.stringify(payload) })
 
 export const updatePlan = (id: number, payload: Partial<Plan>) =>
-  SANDBOX_MOCK ? mockUpdatePlan(id, payload) : xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+  xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
 
 export const pausePlan = (id: number) => updatePlan(id, { is_paused: true, status: 'paused' })
 export const resumePlan = (id: number) => updatePlan(id, { is_paused: false, status: 'active' })
 export const deletePlan = (id: number) =>
-  SANDBOX_MOCK ? mockDeletePlan(id) : xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'DELETE' })
+  xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'DELETE' })
 
 /** Member investments — include every lifecycle state so the UI can filter it. */
 export const getMyInvestments = async (): Promise<Investment[]> => {
@@ -349,16 +354,6 @@ export const savePayoutDestination = async (payload: PayoutDestinationInput) => 
 }
 
 export const getReferralLeaderboard = async (): Promise<{ rows: Record<string, any>[]; available: boolean }> => {
-  if (SANDBOX_MOCK) {
-    return {
-      available: true,
-      rows: [
-        { rank: 1, name: 'Ada O.', referrals: 14, referral_earned: 420_000 },
-        { rank: 2, name: 'Tunde A.', referrals: 9, referral_earned: 265_000 },
-        { rank: 3, name: 'Chioma E.', referrals: 6, referral_earned: 158_000 },
-      ],
-    }
-  }
   for (const path of ['/api:yYNRHo4K/fn_referral_leaderboard', '/api:ledger-api/fn_referral_leaderboard']) {
     try {
       const rows = list(await xanoRequest(path, { method: 'GET' }, { auth: true }), ['leaders', 'items', 'data', 'rows'])

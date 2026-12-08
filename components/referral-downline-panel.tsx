@@ -6,9 +6,6 @@ import { CheckCircle2, Clock3, Users, Wallet } from 'lucide-react'
 import { getReferralDownline, type ReferralDownlineRow } from '@/lib/referral-downline'
 import {
   REFERRAL_QUALIFICATION_RULES,
-  REFERRAL_TRIAL_FLAT_USDT,
-  SECOND_LEVEL_BPS,
-  SECOND_LEVEL_MIN_TIER,
   referralRewardTiers,
 } from '@/lib/referral-rewards'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
@@ -55,19 +52,25 @@ export function ReferralDownlinePanel() {
 
       <div className="mt-5">
         <h3 className="text-sm font-semibold text-[#F3F6F2]">Referral reward by plan (USDT)</h3>
-        <dl className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.025] px-4">
-          {tiers.map(({ plan, amount }) => (
-            <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-              <dt className="text-[#A8C7B8]">{plan}</dt>
-              <dd className="font-semibold text-[#F3F6F2]">
-                {amount > 0 ? `${amount.toLocaleString('en-US')} USDT` : 'No reward'}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {tiers.length === 0 ? (
+          <p className="mt-2 rounded-2xl border border-white/10 bg-white/[.025] px-4 py-3 text-[11px] leading-5 text-[#94A69D]">
+            The live plan catalogue has not returned referral rewards yet.
+          </p>
+        ) : (
+          <dl className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.025] px-4">
+            {tiers.map(({ plan, amount }) => (
+              <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                <dt className="text-[#A8C7B8]">{plan}</dt>
+                <dd className="font-semibold text-[#F3F6F2]">
+                  {amount > 0 ? `${amount.toLocaleString('en-US')} USDT` : 'No reward'}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <p className="mt-2 text-[11px] leading-5 text-[#A8C7B8]">
-          Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat. Second-level commission is {SECOND_LEVEL_BPS / 100}% for{' '}
-          {SECOND_LEVEL_MIN_TIER}+ plans and is paid out of the first-level reward, not on top.
+          Second-level commission is set by the affiliate policy and is paid out of the first-level reward, not on
+          top.
         </p>
         <ul className="mt-3 space-y-2 text-[11px] leading-5 text-[#A8C7B8]">
           {REFERRAL_QUALIFICATION_RULES.map((rule) => (
@@ -75,10 +78,6 @@ export function ReferralDownlinePanel() {
           ))}
         </ul>
       </div>
-
-      {rows.some((row) => row.key.startsWith('local-')) && (
-        <p className="mt-3 text-[11px] leading-5 text-[#94A69D]">Local invite records are for display only and do not create wallet credits.</p>
-      )}
 
       <div className="mt-4" aria-live="polite">
         {isLoading ? (

@@ -84,6 +84,16 @@ export async function getWithdrawalCertificate(withdrawalId: string | number): P
   }
 }
 
+/** Public certificate lookup used by the shareable proof page; no member session required. */
+export async function getPublicWithdrawalCertificate(withdrawalId: string | number): Promise<WithdrawalCertificate | null> {
+  try {
+    return normalize(await xanoRequest(certificatePath(withdrawalId), { method: 'GET' }, { auth: false }))
+  } catch (cause) {
+    if (isPendingRoute(cause)) return null
+    throw cause
+  }
+}
+
 /** POST /api:ledger-api/withdrawals/{id}/certificate */
 export async function createWithdrawalCertificateShare(
   withdrawalId: string | number,

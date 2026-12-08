@@ -1,9 +1,3 @@
-import {
-  MIN_FIRST_WITHDRAWAL_NGN,
-  MIN_ON_DEMAND_WITHDRAWAL_NGN,
-  MIN_SETTLEMENT_NGN,
-} from '@/lib/program-limits'
-
 export type FeeChannel =
   | 'maturity_principal'
   | 'scheduled_settlement'
@@ -19,6 +13,19 @@ export type FeeRule = {
   description: string
 }
 
+export type FeeSchedule = Record<FeeChannel, FeeRule>
+
+export type FeePolicyLike = {
+  maturity_principal_fee_bps?: number
+  scheduled_settlement_fee_bps?: number
+  scheduled_settlement_min_amount?: number
+  first_withdrawal_fee_bps?: number
+  first_withdrawal_min_amount?: number
+  on_demand_withdrawal_fee_bps?: number
+  on_demand_withdrawal_min_amount?: number
+  withdrawal_fee_bps?: number
+}
+
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
 export const formatFeePct = (bps: number): string =>
@@ -27,46 +34,73 @@ export const formatFeePct = (bps: number): string =>
 export const formatUsdt = (value: number): string =>
   `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
 
-export const FEE_SCHEDULE: Record<FeeChannel, FeeRule> = {
-  maturity_principal: {
-    channel: 'maturity_principal',
-    label: 'Maturity principal return',
-    feeBps: 0,
-    minimumAmount: 0,
-    minimumLabel: '—',
-    description: 'Principal returns to your wallet automatically at maturity with no fee.',
-  },
-  scheduled_settlement: {
-    channel: 'scheduled_settlement',
-    label: 'Scheduled settlement',
-    feeBps: 50,
-    minimumAmount: MIN_SETTLEMENT_NGN,
-    minimumLabel: formatUsdt(MIN_SETTLEMENT_NGN),
-    description: 'Interest paid on the plan cadence. 0.5% fee, minimum settlement 4 USDT.',
-  },
-  first_withdrawal: {
-    channel: 'first_withdrawal',
-    label: 'First withdrawal',
-    feeBps: 0,
-    minimumAmount: MIN_FIRST_WITHDRAWAL_NGN,
-    minimumLabel: formatUsdt(MIN_FIRST_WITHDRAWAL_NGN),
-    description: 'Your first wallet withdrawal is free. Minimum 10 USDT.',
-  },
-  on_demand_withdrawal: {
-    channel: 'on_demand_withdrawal',
-    label: 'On-demand withdrawal',
-    feeBps: 150,
-    minimumAmount: MIN_ON_DEMAND_WITHDRAWAL_NGN,
-    minimumLabel: formatUsdt(MIN_ON_DEMAND_WITHDRAWAL_NGN),
-    description: 'Later wallet withdrawals carry a 1.5% fee. Minimum 25 USDT.',
-  },
+const numberOrZero = (value: unknown): number => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
 }
 
-export const FEE_SCHEDULE_ROWS: readonly FeeRule[] = [
-  FEE_SCHEDULE.maturity_principal,
-  FEE_SCHEDULE.scheduled_settlement,
-  FEE_SCHEDULE.first_withdrawal,
-  FEE_SCHEDULE.on_demand_withdrawal,
+const rule = (
+  channel: FeeChannel,
+  label: string,
+  feeBps: number,
+  minimumAmount: number,
+  description: string,
+): FeeRule => ({
+  channel,
+  label,
+  feeBps,
+  minimumAmount,
+  minimumLabel: minimumAmount > 0 ? formatUsdt(minimumAmount) : '—',
+  description,
+})
+
+/** Build the display schedule strictly from the live ledger fee policy. */
+export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeSchedule {
+  const source = policy ?? {}
+  const scheduledBps = numberOrZero(source.scheduled_settlement_fee_bps)
+  const scheduledMin = numberOrZero(source.scheduled_settlement_min_amount)
+  const firstBps = numberOrZero(source.first_withdrawal_fee_bps)
+  const firstMin = numberOrZero(source.first_withdrawal_min_amount)
+  const onDemandBps = numberOrZero(source.on_demand_withdrawal_fee_bps ?? source.withdrawal_fee_bps)
+  const onDemandMin = numberOrZero(source.on_demand_withdrawal_min_amount)
+
+  return {
+    maturity_principal: rule(
+      'maturity_principal',
+      'Maturity principal return',
+      numberOrZero(source.maturity_principal_fee_bps),
+      0,
+      'Principal returns to your wallet at maturity at the published fee rate.',
+    ),
+    scheduled_settlement: rule(
+      'scheduled_settlement',
+      'Scheduled settlement',
+      scheduledBps,
+      scheduledMin,
+      'Interest paid on the plan cadence at the published fee rate.',
+    ),
+    first_withdrawal: rule(
+      'first_withdrawal',
+      'First withdrawal',
+      firstBps,
+      firstMin,
+      'Your first wallet withdrawal follows the published fee rate and minimum.',
+    ),
+    on_demand_withdrawal: rule(
+      'on_demand_withdrawal',
+      'On-demand withdrawal',
+      onDemandBps,
+      onDemandMin,
+      'Later wallet withdrawals follow the published fee rate and minimum.',
+    ),
+  }
+}
+
+export const feeScheduleRows = (schedule: FeeSchedule): FeeRule[] => [
+  schedule.maturity_principal,
+  schedule.scheduled_settlement,
+  schedule.first_withdrawal,
+  schedule.on_demand_withdrawal,
 ]
 
 export type FeeCalculation = {
@@ -78,34 +112,34 @@ export type FeeCalculation = {
   belowMinimum: boolean
 }
 
-export function calculateFee(amount: number, channel: FeeChannel): FeeCalculation {
-  const rule = FEE_SCHEDULE[channel]
+export function calculateFee(amount: number, channel: FeeChannel, schedule: FeeSchedule): FeeCalculation {
+  const selected = schedule[channel]
   const gross = Math.max(0, Number(amount) || 0)
-  const fee = round2((gross * rule.feeBps) / 10_000)
+  const fee = round2((gross * selected.feeBps) / 10_000)
   return {
     channel,
-    rule,
+    rule: selected,
     gross,
     fee,
     net: round2(Math.max(0, gross - fee)),
-    belowMinimum: rule.minimumAmount > 0 && gross < rule.minimumAmount,
+    belowMinimum: selected.minimumAmount > 0 && gross < selected.minimumAmount,
   }
 }
 
-export const calculateWithdrawal = (amount: number, firstWithdrawal: boolean): FeeCalculation =>
-  calculateFee(amount, firstWithdrawal ? 'first_withdrawal' : 'on_demand_withdrawal')
+export const calculateWithdrawal = (amount: number, firstWithdrawal: boolean, schedule: FeeSchedule): FeeCalculation =>
+  calculateFee(amount, firstWithdrawal ? 'first_withdrawal' : 'on_demand_withdrawal', schedule)
 
-export const calculateSettlement = (amount: number): FeeCalculation =>
-  calculateFee(amount, 'scheduled_settlement')
+export const calculateSettlement = (amount: number, schedule: FeeSchedule): FeeCalculation =>
+  calculateFee(amount, 'scheduled_settlement', schedule)
 
-export const calculateMaturityReturn = (amount: number): FeeCalculation =>
-  calculateFee(amount, 'maturity_principal')
+export const calculateMaturityReturn = (amount: number, schedule: FeeSchedule): FeeCalculation =>
+  calculateFee(amount, 'maturity_principal', schedule)
 
-export const withdrawalMinimum = (firstWithdrawal: boolean): number =>
-  firstWithdrawal ? FEE_SCHEDULE.first_withdrawal.minimumAmount : FEE_SCHEDULE.on_demand_withdrawal.minimumAmount
+export const withdrawalMinimum = (firstWithdrawal: boolean, schedule: FeeSchedule): number =>
+  firstWithdrawal ? schedule.first_withdrawal.minimumAmount : schedule.on_demand_withdrawal.minimumAmount
 
-export const withdrawalFeeBps = (firstWithdrawal: boolean): number =>
-  firstWithdrawal ? FEE_SCHEDULE.first_withdrawal.feeBps : FEE_SCHEDULE.on_demand_withdrawal.feeBps
+export const withdrawalFeeBps = (firstWithdrawal: boolean, schedule: FeeSchedule): number =>
+  firstWithdrawal ? schedule.first_withdrawal.feeBps : schedule.on_demand_withdrawal.feeBps
 
 /** A failed or reversed request does not consume the member's free first withdrawal. */
 export function hasPriorWithdrawal(rows: Array<Record<string, any>> | null | undefined): boolean {

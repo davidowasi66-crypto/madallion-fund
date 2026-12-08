@@ -1,7 +1,5 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { getMemberTransactions } from '@/lib/xano-ledger'
-import { localDownlineFor, ownReferralCode, rememberOwnReferralCode } from '@/lib/referral-local'
-import { REFERRAL_REWARDS_NGN } from '@/lib/referral-rewards'
 
 export type ReferralDownlineStatus = 'qualified' | 'pending' | 'joined' | 'unknown'
 
@@ -123,12 +121,6 @@ export async function getReferralDownline(): Promise<ReferralDownlineResult> {
     const normalized = normalizeRow(row, 'summary')
     if (normalized) rows.push(normalized)
   }
-  const referralCode = summaryBody.referral_code != null ? String(summaryBody.referral_code) : undefined
-  if (referralCode) rememberOwnReferralCode(referralCode)
-  const localEntries = localDownlineFor(referralCode ?? ownReferralCode())
-  if (rows.length === 0) {
-    for (const entry of localEntries) rows.push({ key: `local-${entry.id}`, name: entry.name, status: entry.status, joined_at: entry.joined_at })
-  }
   for (const row of listFrom(feedBody, ['items', 'events', 'activity', 'feed', 'data.items', 'data.events', 'data'])) {
     if (!/referral|commission|invite|referred|downline/i.test(JSON.stringify(row))) continue
     const normalized = normalizeRow(row, 'event')
@@ -148,7 +140,6 @@ export async function getReferralDownline(): Promise<ReferralDownlineResult> {
   const count = Math.max(
     numericCount(summaryBody.referrals_count, typeof summaryBody.referrals === 'number' ? summaryBody.referrals : undefined, summaryBody.qualified) ?? 0,
     merged.length,
-    localEntries.length,
   )
   return {
     rows: merged,
@@ -157,5 +148,3 @@ export async function getReferralDownline(): Promise<ReferralDownlineResult> {
     detailAvailable: merged.length > 0,
   }
 }
-
-export { REFERRAL_REWARDS_NGN }

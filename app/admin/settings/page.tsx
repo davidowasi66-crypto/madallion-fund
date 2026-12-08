@@ -21,7 +21,7 @@ export default function SettingsPage() {
     amount: '',
     fee_amount: '',
     fee_account_id: '',
-    currency: 'NGN',
+    currency: 'USDT',
     description: '',
   })
   const [syncing, setSyncing] = useState(false)

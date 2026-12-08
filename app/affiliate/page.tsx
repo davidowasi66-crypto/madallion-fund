@@ -10,12 +10,11 @@ import { getReferralLeaderboard, getPlans, PLANS_KEY } from '@/lib/investment-ap
 import {
   REFERRAL_CLAWBACK_DAYS,
   REFERRAL_POLICY_RULES,
-  REFERRAL_TRIAL_FLAT_USDT,
   referralRewardRange,
   referralRewardRangeLabel,
   referralRewardTiers,
 } from '@/lib/referral-rewards'
-import { FEE_SCHEDULE } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
@@ -60,6 +59,7 @@ function referralSiteOrigin(): string {
 }
 
 export default function AffiliatePage() {
+  const { schedule } = useFeeSchedule()
   const [hasSession, setHasSession] = useState<boolean | null>(null)
   const [userId, setUserId] = useState('')
   const [copied, setCopied] = useState(false)
@@ -158,8 +158,9 @@ export default function AffiliatePage() {
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
           <p className="mt-2 max-w-sm text-sm leading-6 text-[#a8c7b8]">
-            Earn {referralRewardRangeLabel(rewardRange)} when someone you invite activates an investment. The plan they
-            choose sets your reward, and it lands in your wallet ready to withdraw. Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat.
+            {rewardRange.max > 0
+              ? `Earn ${referralRewardRangeLabel(rewardRange)} when someone you invite activates an investment. The plan they choose sets your reward, and it lands in your wallet ready to withdraw.`
+              : 'Referral rewards follow the plan your invitee activates. The live plan catalogue shows the exact amount for each tier.'}
           </p>
         </div>
       </div>
@@ -202,9 +203,13 @@ export default function AffiliatePage() {
             {[
               'Someone opens an account using your invite link or code.',
               'They activate an investment after funding their wallet.',
-              `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral. Trial pays ${REFERRAL_TRIAL_FLAT_USDT} USDT flat.`,
+              rewardRange.max > 0
+                ? `Their plan sets your reward, ${referralRewardRangeLabel(rewardRange)} per qualified referral. The live plan catalogue shows the exact amount for each tier.`
+                : 'Their plan sets your reward. The live plan catalogue shows the exact amount for each tier.',
               `The ledger credits the referral payment to your wallet. Rewards pay once per referred user per tier, with a ${REFERRAL_CLAWBACK_DAYS}-day clawback if the position exits early.`,
-              `Withdraw it with your balance. First withdrawal opens at ${money(FEE_SCHEDULE.first_withdrawal.minimumAmount)}; later on-demand withdrawals at ${money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}.`,
+              schedule
+                ? `Withdraw it with your balance. First withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
+                : 'Withdraw it with your balance once the ledger returns the live fee policy.',
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-[#F3F6F2]">
@@ -312,9 +317,13 @@ export default function AffiliatePage() {
           <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
           <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
             {[
-              `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee activates.`,
+              ...(rewardRange.max > 0
+                ? [`Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee activates.`]
+                : ['Reward amount is set by the plan your invitee activates and is shown in the live plan catalogue.']),
               ...REFERRAL_POLICY_RULES,
-              `First withdrawal opens at ${money(FEE_SCHEDULE.first_withdrawal.minimumAmount)}; later on-demand withdrawals open at ${money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}.`,
+              schedule
+                ? `First withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals open at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
+                : 'Withdrawal minimums follow the live fee policy and appear before you confirm.',
             ].map((item) => (
               <li key={item} className="flex gap-2.5">
                 <Check size={14} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />

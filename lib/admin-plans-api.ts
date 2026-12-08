@@ -91,7 +91,7 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     min_referral_amount: numberField(plan.min_referral_amount ?? metadata.min_referral_amount),
     one_time: boolField(plan.one_time ?? metadata.one_time),
     is_trial: boolField(plan.is_trial ?? metadata.is_trial),
-    currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : 'NGN'),
+    currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : undefined),
   }
 }
 
@@ -124,7 +124,7 @@ export async function resumeAdminPlan(id: number) {
   return updateAdminPlan(id, { is_paused: false, status: 'active' })
 }
 
-/** POST /fn_admin_sync_plans — re-apply the server's canonical 7-plan templates. */
+/** POST /fn_admin_sync_plans — confirm the live catalogue without applying templates. */
 export async function syncAdminPlans() {
   return xanoAdminFunctionRequest<{ success?: string; message?: string; plans?: unknown }>('/fn_admin_sync_plans', { method: 'POST' })
 }

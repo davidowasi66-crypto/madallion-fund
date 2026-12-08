@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import useSWR from 'swr'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -20,12 +21,13 @@ import {
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
-import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
+import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { investmentProjectedValue } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
 import { calculateWithdrawal, formatFeePct, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
-import { referralRewardRangeLabel } from '@/lib/referral-rewards'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
+import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
@@ -34,7 +36,6 @@ import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { WithdrawalRequestCard } from '@/components/withdrawal-request-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
-import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { PaymentProof } from '@/components/payment-proof'
@@ -83,6 +84,9 @@ function authFailure(message: string) {
 
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
+  const { schedule } = useFeeSchedule()
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const referralRange = referralRewardRange(referralRewardTiers(catalogue?.plans))
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
@@ -281,8 +285,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
   const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
-  const withdrawalMin = withdrawalMinimum(firstWithdrawal)
-  const withdrawalQuote = mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal) : null
+  const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule) : 0
+  const withdrawalQuote = schedule && mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal, schedule) : null
 
   function switchMode(next: 'deposit' | 'withdraw') {
     setMode(next)
@@ -317,6 +321,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError('The maximum deposit is 100,000 USDT.')
       return
     }
+    if (mode === 'withdraw' && !schedule) {
+      setError('The live fee policy is unavailable. Withdrawals are paused.')
+      return
+    }
     if (mode === 'withdraw' && amountNum < withdrawalMin) {
       setError(`The minimum withdrawal is ${toMoney(withdrawalMin)}.`)
       return
@@ -333,13 +341,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     try {
       const minorUnits = Math.round(amountNum * 100)
       const result: any = mode === 'deposit'
-        ? await initializeDeposit({ amount: minorUnits, currency: 'NGN' })
+        ? await initializeDeposit({ amount: minorUnits, currency: 'USDT' })
         : await requestWithdrawal({
             amount: minorUnits,
-            currency: 'NGN',
+            currency: 'USDT',
             withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
             is_first_withdrawal: firstWithdrawal,
-            fee_bps: withdrawalFeeBps(firstWithdrawal),
+            fee_bps: schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0,
           })
       const redirect = result?.checkout_url ?? result?.payment_url ?? result?.authorization_url ?? result?.data?.checkout_url ?? result?.data?.payment_url
       if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
@@ -560,7 +568,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   <p className="mt-3 text-xs text-[#8eaea0]">Available: {toMoney(walletBalance)}</p>
                   {mode === 'withdraw' && amountNum > 0 && (
                     <p className="mt-1 text-xs text-[#8eaea0]">
-                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(withdrawalFeeBps(firstWithdrawal))} fee · You receive {toMoney(withdrawalQuote?.net ?? 0)}
+                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · You receive {toMoney(withdrawalQuote?.net ?? 0)}
                     </p>
                   )}
                 </div>
@@ -659,7 +667,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                 <p className="mt-3 text-xs leading-5 text-[#a8c7b8]">
-                  Earn {referralRewardRangeLabel()} for each qualified referral, set by the plan your invitee funds.
+                  Earn {referralRewardRangeLabel(referralRange)} for each qualified referral, set by the plan your invitee funds.
                   Referral payouts are added to your wallet and recorded as{' '}
                   <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
@@ -759,7 +767,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                             }
                           />
                           <MaturityActions investment={investment} />
-                          <EarlyExitCard investment={investment} />
                           <InvestmentTopUpCard
                             investment={investment}
                             onUpdated={(principal) =>

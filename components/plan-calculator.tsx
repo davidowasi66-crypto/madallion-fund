@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, earlyExitTerms, firstSettlementDay, ordinal, planPayoutMode, settlementDayOfMonth } from '@/lib/payout-cadence'
-import { MIN_PLAN_NGN } from '@/lib/program-limits'
-import { FEE_SCHEDULE, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
+import { cadenceDescription, cadenceLabel, firstSettlementDay, ordinal, planPayoutMode, settlementDayOfMonth } from '@/lib/payout-cadence'
+import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
@@ -19,8 +19,9 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const { schedule } = useFeeSchedule()
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
-  const [amount, setAmount] = useState(MIN_PLAN_NGN)
+  const [amount, setAmount] = useState(0)
   const [selected, setSelected] = useState(0)
   const [reinvest, setReinvest] = useState(false)
   const [terms, setTerms] = useState(2)
@@ -35,7 +36,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const theme = planTheme(plan)
   const daily = planDailyRate(plan)
   const days = Math.max(0, Number(plan?.duration_days ?? 0))
-  const minimum = Math.max(MIN_PLAN_NGN, Number(plan?.min_amount ?? MIN_PLAN_NGN))
+  const minimum = Math.max(0, Number(plan?.min_amount ?? 0))
   const maximum = planBandMaximum(plan, minimum)
   const sliderMaximum = maximum ?? Math.max(minimum * 20, minimum + 10_000)
   const amountIsValid = Number.isFinite(amount) && amount >= minimum && (maximum === null || amount <= maximum)
@@ -94,11 +95,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const openedLabel = useMemo(() => new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }), [])
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
-  const earlyExitText = earlyExitTerms(plan)
+  const earlyExitText = 'Early exit is not available through the app.'
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
-    const nextMinimum = Math.max(MIN_PLAN_NGN, Number(nextPlan?.min_amount ?? MIN_PLAN_NGN))
+    const nextMinimum = Math.max(0, Number(nextPlan?.min_amount ?? 0))
     const nextMaximum = planBandMaximum(nextPlan, nextMinimum)
     setSelected(index)
     setAmount((current) => {
@@ -119,6 +120,20 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     else return
     event.preventDefault()
     if (next !== selected) choosePlan(next)
+  }
+
+  const feeText = schedule
+    ? `Fees: scheduled settlement ${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}); maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}. First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}).`
+    : 'Fees: live fee schedule unavailable until the ledger responds.'
+
+  if (!plan) {
+    return (
+      <section className="plan-card relative overflow-hidden rounded-[2rem] border p-6" aria-labelledby="plan-calculator-title">
+        <p className="plan-accent text-[10px] font-bold uppercase tracking-[.2em]">Plan calculator</p>
+        <h2 id="plan-calculator-title" className="cinematic-display mt-1 text-2xl font-semibold tracking-[-.05em]">Live plan catalogue unavailable</h2>
+        <p className="plan-muted mt-2 text-sm leading-6">The calculator will load when the ledger returns the plan catalogue.</p>
+      </section>
+    )
   }
 
   return (
@@ -342,7 +357,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             <p><span className="plan-muted block">Principal</span>{plan ? (principalReturned ? `Back ${maturity}` : 'Per plan terms') : '—'}</p>
           </div>
           <p className="plan-muted text-[10px] leading-4">
-            {cadenceLabelText} · {cadenceDescriptionText} Early exit: {earlyExitText}
+            {cadenceLabelText} · {cadenceDescriptionText} {earlyExitText}
           </p>
 
           <a
@@ -352,12 +367,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
           </a>
           <p className="plan-muted text-[10px] leading-4">
-            Fees: scheduled settlement {formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} (min {formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)}); maturity principal {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)}. First withdrawal {formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)}); later on-demand {formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} (min {formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}).
+            {feeText}
           </p>
           <p className="plan-muted text-[10px] leading-4">
-            Estimate only. Interest accrues daily and is settled on the plan cadence. Early exit, where available,
-            carries a 5% principal penalty and forfeits unpaid interest. Principal returns automatically at maturity.
-            Actual crediting follows your ledger terms.{' '}
+            Estimate only. Interest accrues daily and is settled on the plan cadence. Positions run to maturity.
+            Principal returns automatically at maturity. Actual crediting follows your ledger terms.{' '}
             {sourceNote ?? 'Figures follow the current plan catalogue.'}
           </p>
         </div>

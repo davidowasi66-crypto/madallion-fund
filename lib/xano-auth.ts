@@ -184,12 +184,13 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
  */
 const MAX_CONCURRENT_REQUESTS = 1
 const MIN_REQUEST_GAP_MS = 1_200
-const MAX_RETRIES = 8
-const MAX_RETRY_DELAY_MS = 30_000
+const MAX_RETRIES = 3
+const MAX_429_RETRIES = 1
+const MAX_RETRY_DELAY_MS = 60_000
 const RETRY_DEADLINE_MS = 120_000
-const THROTTLE_COOLDOWN_MS = 12_000
-const READ_CACHE_MS = 15_000
-const STALE_CACHE_MS = 5 * 60_000
+const THROTTLE_COOLDOWN_MS = 45_000
+const READ_CACHE_MS = 60_000
+const STALE_CACHE_MS = 30 * 60_000
 const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 let activeRequests = 0
@@ -308,6 +309,7 @@ async function executeRequest<T>(
       throttleUntil = Math.max(throttleUntil, Date.now() + cooldown)
       const fallback = stale?.()
       if (fallback !== undefined) return fallback
+      lastError = new Error('429: The ledger is busy. Please retry shortly.')
     }
 
     let body: any = null
@@ -316,7 +318,9 @@ async function executeRequest<T>(
       const message = typeof body === 'string' ? body : body?.message || body?.error
       lastError = new Error(`${response.status}: ${message || `Request failed (${response.status})`}`)
     }
-    if (!response.ok && isRetriableStatus(response.status, method) && attempt < MAX_RETRIES && Date.now() < deadline) {
+    const canRetry = isRetriableStatus(response.status, method) &&
+      (response.status !== 429 || attempt < MAX_429_RETRIES)
+    if (!response.ok && canRetry && attempt < MAX_RETRIES && Date.now() < deadline) {
       await sleep(Math.min(retryDelayMs(attempt, response), Math.max(0, deadline - Date.now())))
       continue
     }

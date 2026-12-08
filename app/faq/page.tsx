@@ -3,29 +3,11 @@ import { HelpCircle } from 'lucide-react'
 import {
   REFERRAL_CLAWBACK_DAYS,
   REFERRAL_DAILY_CREDITED_LIMIT,
-  REFERRAL_TRIAL_FLAT_USDT,
-  SECOND_LEVEL_BPS,
-  SECOND_LEVEL_MIN_TIER,
   SELF_REFERRAL_MAX_LINKED_ACCOUNTS,
-  referralRewardRangeLabel,
 } from '@/lib/referral-rewards'
-import { FEE_SCHEDULE, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
-import {
-  AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
-  GROWTH_MODE_COMPOUND_PCT,
-  GROWTH_MODE_RATE_BONUS_BPS,
-  LOCK_BOOST_RATE_BONUS_BPS,
-  ROLLOVER_OFFER_BONUS_BPS,
-  ROLLOVER_OFFER_DAYS_BEFORE,
-  TRIAL_MAX_DAYS,
-} from '@/lib/payout-cadence'
 
-const feeScheduleText = [
-  `${FEE_SCHEDULE.maturity_principal.label}: ${formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)}.`,
-  `${FEE_SCHEDULE.scheduled_settlement.label}: ${formatFeePct(FEE_SCHEDULE.scheduled_settlement.feeBps)} with a minimum settlement of ${formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)}.`,
-  `${FEE_SCHEDULE.first_withdrawal.label}: ${formatFeePct(FEE_SCHEDULE.first_withdrawal.feeBps)} with a ${formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)} minimum.`,
-  `${FEE_SCHEDULE.on_demand_withdrawal.label}: ${formatFeePct(FEE_SCHEDULE.on_demand_withdrawal.feeBps)} with a ${formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)} minimum.`,
-].join(' ')
+const feeScheduleText =
+  'Fees and minimums follow the live ledger fee policy. The plans page, calculator, and withdrawal screens show the current rates and minimums before you confirm.'
 
 const items: Array<[string, string]> = [
   [
@@ -34,23 +16,23 @@ const items: Array<[string, string]> = [
   ],
   [
     'How do payouts work?',
-    'Interest accrues daily and settles on the plan cadence: Trial pays upfront, Starter–Silver settle weekly or biweekly, and Gold–Diamond settle monthly on the 30th. Principal returns automatically at maturity with no claim step.',
+    'Interest accrues daily and settles on the cadence shown on each live plan. Principal returns automatically at maturity with no claim step.',
   ],
   [
     'What happens if I need my money early?',
-    'Early exit is available on non-Trial plans. It carries a 5% principal penalty and unpaid interest is forfeited. The Trial plan has no early withdrawal.',
+    'Early exit is not currently available through the app. Positions run to maturity unless the live plan terms say otherwise.',
   ],
   [
     'What is growth mode?',
-    `Growth mode compounds ${GROWTH_MODE_COMPOUND_PCT}% of earnings daily for the fixed term at +${(GROWTH_MODE_RATE_BONUS_BPS / 100).toFixed(2)}%/day. It makes no settlements until the term ends, so the balance climbs instead of paying out.`,
+    'Growth mode compounds earnings daily for the fixed term. It makes no settlements until the term ends, so the balance climbs instead of paying out. The live plan card shows any growth bonus before you opt in.',
   ],
   [
     'What is the T-3 rollover offer?',
-    `Three days before maturity you can roll into the same tier at +${(ROLLOVER_OFFER_BONUS_BPS / 100).toFixed(2)}%/day for one term. The principal stays in place, and the offer is optional.`,
+    'Shortly before maturity you can roll into the same tier for one term. The principal stays in place, and the offer is optional. The live plan sets any rollover bonus.',
   ],
   [
     'How does auto-rollover work?',
-    `You can opt in to renew at maturity at the same rate. It covers one term by default, and you can cancel any time before T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. At T-${ROLLOVER_OFFER_DAYS_BEFORE}, the optional rollover offer may add +${(ROLLOVER_OFFER_BONUS_BPS / 100).toFixed(2)}%/day for one term.`,
+    'You can opt in to renew at maturity at the same rate. It covers one term by default, and you can cancel before the cut-off shown on the live plan. The optional rollover offer may add a bonus for one term, set by the live plan.',
   ],
   [
     'Can I add to an active position?',
@@ -58,16 +40,16 @@ const items: Array<[string, string]> = [
   ],
   [
     'What is a lock boost?',
-    `You can voluntarily extend an active term mid-flight. The extension earns an extra ${(LOCK_BOOST_RATE_BONUS_BPS / 100).toFixed(2)}%/day, and your current term stays unchanged.`,
+    'You can voluntarily extend an active term mid-flight. The extension bonus is set by the live plan, and your current term stays unchanged.',
   ],
   ['What fees apply?', feeScheduleText],
   [
     'What are the minimums?',
-    `Wallet deposits and plan amounts start at 10 USDT. First withdrawal: ${formatUsdt(FEE_SCHEDULE.first_withdrawal.minimumAmount)}. On-demand withdrawal: ${formatUsdt(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)}. Scheduled settlement: ${formatUsdt(FEE_SCHEDULE.scheduled_settlement.minimumAmount)}.`,
+    'Wallet and plan minimums follow the live plan catalogue and fee policy. Each plan card shows its minimum and maximum before you invest.',
   ],
   [
     'How do referral payments work?',
-    `Referral payments are paid on activation, once per referred user per tier. Trial pays a flat ${REFERRAL_TRIAL_FLAT_USDT} USDT. Other tiers pay ${referralRewardRangeLabel()} according to the plan the invitee activates. A referral is clawed back if the referred position exits within ${REFERRAL_CLAWBACK_DAYS} days. Second-level commission is ${SECOND_LEVEL_BPS / 100}% for ${SECOND_LEVEL_MIN_TIER}+ plans and is paid out of the first-level reward, not on top.`,
+    `Referral payments are paid on activation, once per referred user per tier. The reward is set by the plan the invitee activates and is shown in the live plan catalogue. A referral is clawed back if the referred position exits within ${REFERRAL_CLAWBACK_DAYS} days.`,
   ],
   [
     'What are the referral cap rules?',
@@ -75,7 +57,7 @@ const items: Array<[string, string]> = [
   ],
   [
     'How do you prevent referral abuse?',
-    `Trial is limited to one per device fingerprint, not one per wallet. Commission pays only on the first activation per tier and is clawed back if the position exits within ${REFERRAL_CLAWBACK_DAYS} days. More than ${REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day triggers manual review. Linked accounts are clustered on IP, device fingerprint, and funding wallet and are flagged above ${SELF_REFERRAL_MAX_LINKED_ACCOUNTS}. Trial principal is locked for the full ${TRIAL_MAX_DAYS} days with no early exit.`,
+    `One-time plans are limited to one per device fingerprint, not one per wallet. Commission pays only on the first activation per tier and is clawed back if the position exits within ${REFERRAL_CLAWBACK_DAYS} days. More than ${REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day triggers manual review. Linked accounts are clustered on IP, device fingerprint, and funding wallet and are flagged above ${SELF_REFERRAL_MAX_LINKED_ACCOUNTS}. Principal on a one-time plan stays locked for the term shown on its live plan card.`,
   ],
   [
     'Can I see my referral downline?',

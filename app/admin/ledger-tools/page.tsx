@@ -39,14 +39,14 @@ export default function LedgerToolsPage() {
     account_number: '',
     name: '',
     type: 'asset',
-    currency: 'NGN',
+    currency: 'USDT',
     metadata: '',
   })
   const [txForm, setTxForm] = useState({
     ledger_id: '1',
     reference: '',
     description: '',
-    currency: 'NGN',
+    currency: 'USDT',
     idempotency_key: '',
   })
   const [entries, setEntries] = useState<Entry[]>([newEntry('debit'), newEntry('credit')])

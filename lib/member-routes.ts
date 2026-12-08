@@ -1,5 +1,4 @@
 import { apiRequest } from '@/lib/api'
-import { localReferralCreditSummary, markLocalReferralCreditsSynced } from '@/lib/referral-local'
 
 /** GET /api:ledger-api/referral/credits */
 export type ReferralCredits = {
@@ -119,7 +118,7 @@ function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
     pending_hold: numField(me.pending_hold),
     lifetime: numField(me.lifetime),
     cap: numField(me.cap),
-    currency: 'NGN',
+    currency: 'USDT',
     qualified: me.qualified,
     referrals: me.referrals,
     monthly_cap: me.monthly_cap != null ? numField(me.monthly_cap) : undefined,
@@ -128,52 +127,31 @@ function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
   }
 }
 
-function creditsFromLocal(): ReferralCredits | null {
-  const local = localReferralCreditSummary()
-  if (local.available <= 0) return null
-  return {
-    available: local.available,
-    pending_hold: 0,
-    lifetime: local.available,
-    cap: 0,
-    currency: 'NGN',
-    qualified: local.count,
-    referrals: local.count,
-  }
-}
-
 export async function getReferralCredits(): Promise<ReferralCredits | null> {
   try {
     const body = unwrapObject(await apiRequest('/referral/credits', { method: 'GET' }))
     // The route answered (no 404): no credit record yet means zero earned.
     if (!body || (body.available == null && body.lifetime == null && body.cap == null)) {
-      return creditsFromLocal() ?? { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN' }
+      return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'USDT' }
     }
-    const credit: ReferralCredits = {
+    return {
       available: numField(body.available),
       pending_hold: numField(body.pending_hold ?? body.pendingHold),
       lifetime: numField(body.lifetime),
       cap: numField(body.cap),
-      currency: String(body.currency ?? 'NGN'),
+      currency: String(body.currency ?? 'USDT'),
       qualified: body.qualified,
       referrals: body.referrals != null ? numField(body.referrals) : undefined,
       monthly_cap: body.monthly_cap != null ? numField(body.monthly_cap) : undefined,
       carry_forward: body.carry_forward != null ? numField(body.carry_forward) : undefined,
       second_level: body.second_level != null ? numField(body.second_level) : undefined,
     }
-    if (credit.available > 0) {
-      markLocalReferralCreditsSynced('xano-referral-credits')
-      return credit
-    }
-    return creditsFromLocal() ?? credit
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     // A missing credit record is not an error for a new member; show zero rather than "unavailable".
     if (/(?:^|\D)404(?:\D|$)|not found/i.test(message)) {
-      return creditsFromLocal() ?? { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'NGN', qualified: 0, referrals: 0 }
+      return { available: 0, pending_hold: 0, lifetime: 0, cap: 0, currency: 'USDT', qualified: 0, referrals: 0 }
     }
-    const local = creditsFromLocal()
-    if (local) return local
     const fallback = creditsFromReferralMe(await getReferralMe().catch(() => null))
     if (fallback) return fallback
     throw cause

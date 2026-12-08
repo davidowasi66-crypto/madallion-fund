@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2 } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
+import { investmentCertificateIsVerified } from '@/lib/certificate-verification'
 import { ShareLinkManager } from '@/components/share-link-manager'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
 
@@ -46,6 +47,25 @@ function expectedReturn(investment: Investment, certificate: Record<string, any>
   return Number.isFinite(accrued) ? accrued : 0
 }
 
+/** Verification must come from the ledger flag and a live contract status, never from the browser. */
+export function investmentCertificateVerified(
+  investment: Investment,
+  certificate: Record<string, any> | null | undefined,
+): boolean {
+  return investmentCertificateIsVerified(certificate?.is_verified, certificate?.status ?? investment.status)
+}
+
+export function investmentCertificateVerifyUrl(
+  investment: Investment,
+  certificate: Record<string, any> | null | undefined,
+  origin: string,
+): string {
+  const signed = investmentCertificateVerified(investment, certificate)
+    ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
+    : null
+  return signed || `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
+}
+
 export function certificateSvg({
   holder,
   plan,
@@ -59,6 +79,7 @@ export function certificateSvg({
   term,
   displayUrl,
   qrDataUrl,
+  verified,
 }: {
   holder: string
   plan: string
@@ -72,13 +93,20 @@ export function certificateSvg({
   term: string
   displayUrl: string
   qrDataUrl: string
+  verified: boolean
 }) {
   const nameSize = holder.length > 28 ? 36 : holder.length > 20 ? 44 : 54
   const planSize = plan.length > 30 ? 24 : plan.length > 20 ? 28 : 32
   const urlSize = displayUrl.length > 50 ? 18 : displayUrl.length > 40 ? 21 : displayUrl.length > 30 ? 24 : 30
+  const watermark = verified ? 'VERIFIED BY MADALLION FUND' : 'UNVERIFIED RECORD'
+  const sealLabel = verified ? 'VERIFIED' : 'PENDING'
+  const sealPath = verified
+    ? '<path d="M-20 1l14 14 28-31" fill="none" stroke="#d9f7a8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '<path d="M0 -20v28M0 20v2" fill="none" stroke="#f5b84b" stroke-width="7" stroke-linecap="round"/>'
+  const sealColor = verified ? '#d9f7a8' : '#f5b84b'
   const qr = qrDataUrl
     ? `<image href="${qrDataUrl}" x="890" y="1182" width="100" height="100" />`
-    : `<rect x="890" y="1182" width="100" height="100" rx="12" fill="#b9f47f" opacity=".2" /><text x="940" y="1240" text-anchor="middle" fill="#b9f47f" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">SCAN</text>`
+    : `<rect x="890" y="1182" width="100" height="100" rx="12" fill="${sealColor}" opacity=".2" /><text x="940" y="1240" text-anchor="middle" fill="${sealColor}" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">SCAN</text>`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
@@ -111,22 +139,22 @@ export function certificateSvg({
     <text x="164" y="99" text-anchor="middle" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" letter-spacing="2.4">SHARE CARD</text>
 
     <g transform="rotate(-24 540 675)" fill="#d9f7a8" fill-opacity=".055" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" letter-spacing="9" text-anchor="middle">
-      <text x="540" y="430">VERIFIED BY MADALLION FUND</text>
-      <text x="540" y="690">VERIFIED BY MADALLION FUND</text>
-      <text x="540" y="950">VERIFIED BY MADALLION FUND</text>
+      <text x="540" y="430">${watermark}</text>
+      <text x="540" y="690">${watermark}</text>
+      <text x="540" y="950">${watermark}</text>
     </g>
 
     <path d="M88 136h84" stroke="#C7A566" stroke-width="7" stroke-linecap="round"/>
     <text x="88" y="190" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" letter-spacing="5">MADALLION FUND</text>
     <text x="88" y="248" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="52" font-weight="700">Certificate of Investment</text>
-    <text x="88" y="288" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="1">Issued to a verified member · ${xml(currency)} portfolio · ${xml(rate)}</text>
+    <text x="88" y="288" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="19" letter-spacing="1">${verified ? 'Issued to a verified member' : 'Recorded certificate · verification pending'} · ${xml(currency)} portfolio · ${xml(rate)}</text>
 
     <g transform="translate(914 132)">
-      <circle r="82" fill="#b9f47f" opacity=".1"/>
-      <circle r="66" fill="none" stroke="#b9f47f" stroke-opacity=".55" stroke-width="2"/>
-      <circle r="54" fill="none" stroke="#b9f47f" stroke-opacity=".22" stroke-width="1"/>
-      <path d="M-20 1l14 14 28-31" fill="none" stroke="#d9f7a8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="0" y="42" text-anchor="middle" fill="#d9f7a8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">VERIFIED</text>
+      <circle r="82" fill="${sealColor}" opacity=".1"/>
+      <circle r="66" fill="none" stroke="${sealColor}" stroke-opacity=".55" stroke-width="2"/>
+      <circle r="54" fill="none" stroke="${sealColor}" stroke-opacity=".22" stroke-width="1"/>
+      ${sealPath}
+      <text x="0" y="42" text-anchor="middle" fill="${sealColor}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${sealLabel}</text>
     </g>
 
     <text x="88" y="356" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="17" letter-spacing="4">THIS CERTIFIES THAT</text>
@@ -162,12 +190,12 @@ export function certificateSvg({
     <text x="88" y="1110" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="15">Projected return based on the plan's stated daily rate and term. Investments carry risk.</text>
 
     <line x1="88" y1="1136" x2="992" y2="1136" stroke="#C7A566" stroke-opacity=".32"/>
-    <text x="88" y="1182" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">START YOUR OWN PLAN</text>
+    <text x="88" y="1182" fill="#E7D3A1" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700" letter-spacing="3">${verified ? 'VERIFY THIS CERTIFICATE' : 'START YOUR OWN PLAN'}</text>
     <text x="88" y="1232" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
-    <text x="88" y="1270" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="16">Scan the code or visit the link to explore Madallion plans.</text>
+    <text x="88" y="1270" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="16">${verified ? 'Scan the code or visit the link to verify this certificate.' : 'Scan the code or visit the link to explore Madallion plans.'}</text>
     <rect x="878" y="1170" width="124" height="124" rx="18" fill="#ffffff"/>
     ${qr}
-    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">Verified by Madallion Fund</text>
+    <text x="940" y="1306" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="12">${verified ? 'Verified by Madallion Fund' : 'Verification pending'}</text>
   </svg>`
 }
 
@@ -185,6 +213,8 @@ export type InvestmentCertificateView = {
   term: string
   displayUrl: string
   plansUrl: string
+  verifyUrl: string
+  verified: boolean
   caption: string
   svg: string
 }
@@ -203,7 +233,16 @@ export function buildInvestmentCertificateView({
   qrDataUrl?: string
 }): InvestmentCertificateView {
   const plansUrl = `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
-  const displayUrl = `${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}/plans`
+  const verified = investmentCertificateVerified(investment, certificate)
+  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin)
+  const displayUrl = (() => {
+    try {
+      const parsed = new URL(verifyUrl)
+      return `${parsed.host}${parsed.pathname}`.replace(/\/$/, '')
+    } catch {
+      return `${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}/plans`
+    }
+  })()
   const principalValue = Number(certificate?.principal ?? investment.principal ?? 0)
   const canGenerate = Number.isFinite(principalValue) && principalValue > 0
   const currency = 'USDT'
@@ -216,21 +255,23 @@ export function buildInvestmentCertificateView({
   const expectedValue = expectedReturn(investment, certificate)
   const expected = certificate?.expected_return_display ?? (expectedValue > 0 ? money(expectedValue) : 'Pending')
   const { label: rate, term } = certificateRate(investment, certificate)
-  const caption = `I just invested in the ${plan} plan on Madallion Fund · ${rate} · ${term}. Explore plans: ${plansUrl}`
+  const caption = verified
+    ? `My Madallion investment certificate · ${plan} · ${rate} · ${term}. Verify: ${verifyUrl}`
+    : `My Madallion investment record · ${plan} · ${rate} · ${term}. Explore plans: ${plansUrl}`
   const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
   const maturity = dateLabel(
     certificate?.maturity_at ?? investment.maturity_at ?? investment.ends_at ?? investment.end_date ?? investment.maturity_date ?? investment.matures_at,
     'Per plan terms',
   )
-  const svg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl })
-  return { canGenerate, plan, holder, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, plansUrl, caption, svg }
+  const svg = certificateSvg({ holder, plan, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, qrDataUrl, verified })
+  return { canGenerate, plan, holder, principal, expected, certificateId, issued, maturity, currency, rate, term, displayUrl, plansUrl, verifyUrl, verified, caption, svg }
 }
 
 /** Builds and shares the investment certificate image outside the dashboard card. */
 export async function shareInvestmentCertificate(investment: Investment, memberName = ''): Promise<'shared' | 'downloaded'> {
   const certificate = investment.id != null ? await getInvestmentCertificate(investment.id).catch(() => null) : null
   const origin = typeof window === 'undefined' ? 'https://madallion-fund.vercel.app' : window.location.origin
-  const qrDataUrl = await makeQrDataUrl(`${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`)
+  const qrDataUrl = await makeQrDataUrl(investmentCertificateVerifyUrl(investment, certificate, origin))
   const view = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl })
   if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
   const blob = await renderPng(view.svg, 1080, 1350)
@@ -254,27 +295,26 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
-  const plansUrl = `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
+  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin)
 
   useEffect(() => {
     let active = true
-    makeQrDataUrl(plansUrl)
+    makeQrDataUrl(verifyUrl)
       .then((value) => { if (active) setQrDataUrl(value) })
       .catch(() => undefined)
     return () => { active = false }
-  }, [plansUrl])
+  }, [verifyUrl])
 
   const view = useMemo(
     () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl }),
     [investment, certificate, memberName, origin, qrDataUrl],
   )
-  const publicShareUrl = safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
-  const verified = certificate?.is_verified === true || certificate?.is_verified === 'true'
+  const publicShareUrl = view.verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) ?? undefined : undefined
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`, [view.svg])
 
   async function createFile() {
     if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
-    const qr = qrDataUrl || await makeQrDataUrl(plansUrl)
+    const qr = qrDataUrl || await makeQrDataUrl(verifyUrl)
     const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr })
     const blob = await renderPng(exportView.svg, 1080, 1350)
     return new File([blob], `madallion-certificate-${exportView.certificateId}.png`, { type: 'image/png' })
@@ -298,7 +338,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     setMessage('')
     try {
       const file = await createFile()
-      const text = `My Madallion investment certificate · ${view.plan} · ${view.rate} · ${view.term} · Explore plans: ${plansUrl}`
+      const text = view.caption
       if (navigator.canShare?.({ files: [file] }) && navigator.share) {
         await navigator.share({ files: [file], title: 'My Madallion investment certificate', text })
         setMessage('Certificate shared.')
@@ -332,25 +372,25 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
           <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c] lg:text-[#C7A566]">Featured share card</p>
           <h2 className="mt-1 text-sm font-semibold text-[#0b4537] lg:text-white">Your investment milestone, ready to post</h2>
           <p className="mt-1 max-w-xl text-xs leading-5 text-[#708079] lg:text-[#8eaea0]">
-            Auto-generated from your ledger position. Share the image to WhatsApp Status, X, Instagram, or any platform. The QR code and link bring visitors back to Madallion plans.
+            Auto-generated from your ledger position. {view.verified ? 'The QR code and link open the signed verification record.' : 'Verification is pending, so the QR code opens the live plan catalogue.'}
           </p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 lg:border-emerald-400/20 lg:bg-emerald-400/10 lg:text-emerald-200">
-          <CheckCircle2 size={13} aria-hidden="true" /> Verified by Madallion Fund
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${view.verified ? 'border-emerald-200 bg-emerald-50 text-emerald-800 lg:border-emerald-400/20 lg:bg-emerald-400/10 lg:text-emerald-200' : 'border-amber-200 bg-amber-50 text-amber-800 lg:border-amber-400/20 lg:bg-amber-400/10 lg:text-amber-200'}`}>
+          <CheckCircle2 size={13} aria-hidden="true" /> {view.verified ? 'Verified by Madallion Fund' : 'Verification pending'}
         </span>
       </div>
 
       <div className="mt-4 overflow-hidden rounded-2xl border border-[#dfe8e2] bg-[#062b24] p-2 lg:border-[#C7A566]/30">
         <a
-          href={plansUrl}
+          href={view.verifyUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open Madallion plans in a new tab"
+          aria-label={view.verified ? 'Open the signed certificate verification in a new tab' : 'Open Madallion plans in a new tab'}
           className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]"
         >
           <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${view.holder}`} className="block w-full rounded-xl" />
           <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
-            Open plans page ↗
+            {view.verified ? 'Open verification ↗' : 'Open plans page ↗'}
           </span>
         </a>
       </div>
@@ -390,10 +430,10 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
             <Link2 size={14} aria-hidden="true" /> Public link
           </button>
         )}
-        <a href={plansUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#2f7a4a] underline underline-offset-4 lg:text-[#C7A566]">
+        <a href={view.plansUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#2f7a4a] underline underline-offset-4 lg:text-[#C7A566]">
           Open Madallion site ↗
         </a>
-        <span className="text-[11px] text-[#708079] lg:text-[#8eaea0]">{verified ? 'Signed public link verified.' : publicShareUrl ? 'Signed public link available.' : 'Image sharing works without a public link.'}</span>
+        <span className="text-[11px] text-[#708079] lg:text-[#8eaea0]">{view.verified ? 'Signed public link verified.' : publicShareUrl ? 'Signed public link available.' : 'Image sharing works without a public link.'}</span>
       </div>
 
       {!view.canGenerate && <p className="mt-3 text-xs text-amber-700 lg:text-amber-200">The certificate appears once the investment has a principal amount.</p>}

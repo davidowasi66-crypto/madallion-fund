@@ -20,6 +20,7 @@ import {
   Package,
   Scale,
   Settings,
+  ShieldCheck,
   type LucideIcon,
   TrendingUp,
   UsersRound,
@@ -59,6 +60,7 @@ const groups: { label: string; items: { href: string; label: string; icon: Lucid
     { href: '/admin/partners', label: 'Partners', icon: Handshake },
     { href: '/admin/accruals', label: 'Accruals', icon: CalendarClock },
     { href: '/admin/maturities', label: 'Maturity Payouts', icon: CalendarClock },
+    { href: '/admin/certificates', label: 'Certificates', icon: ShieldCheck },
   ] },
   { label: 'System', items: [{ href: '/admin/settings', label: 'Settings', icon: Settings }] },
 ]

@@ -1,13 +1,8 @@
 import type { Plan } from '@/lib/investment-api'
-import { TRIAL_MAX_DAYS, isTrialPlan } from '@/lib/payout-cadence'
 
 export type ReferralRewardTier = { plan: string; amount: number }
 
-export const REFERRAL_TRIAL_FLAT_USDT = 1
 export const REFERRAL_CLAWBACK_DAYS = 7
-export const SECOND_LEVEL_BPS = 100
-export const SECOND_LEVEL_MIN_TIER = 'Silver'
-export const SECOND_LEVEL_MIN_AMOUNT = 500
 export const SELF_REFERRAL_MAX_LINKED_ACCOUNTS = 3
 export const SELF_REFERRAL_ALLOWED_PER_CLUSTER = 1
 export const TRIAL_DEVICE_FINGERPRINT_LIMIT = 1
@@ -18,22 +13,10 @@ const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 1
 
 /**
  * Referral rewards are in USDT and are selected by the plan the invitee funds.
- * This schedule mirrors the ledger backend and is used whenever the live plan
- * catalogue does not carry its own referral reward.
+ * The live plan catalogue is the only source of truth.
  */
-export const REFERRAL_REWARDS_NGN: readonly ReferralRewardTier[] = [
-  { plan: 'Trial', amount: REFERRAL_TRIAL_FLAT_USDT },
-  { plan: 'Starter', amount: 10 },
-  { plan: 'Bronze', amount: 20 },
-  { plan: 'Silver', amount: 35 },
-  { plan: 'Gold', amount: 50 },
-  { plan: 'Platinum', amount: 75 },
-  { plan: 'Diamond', amount: 100 },
-] as const
-
 const REWARD_METADATA_KEYS = [
   'referral_reward',
-  'referral_reward_ngn',
   'referral_reward_amount',
   'referral_commission',
 ] as const
@@ -51,35 +34,20 @@ function rewardFromMetadata(plan: Partial<Plan>): number | null {
   return null
 }
 
-/** Referral reward for a plan: live plan value first, then the configured schedule. */
+/** Referral reward for a plan, taken only from the live catalogue. */
 export function referralRewardForPlan(plan: Partial<Plan> | null | undefined): number {
   if (!plan) return 0
-  if (isTrialPlan(plan)) return REFERRAL_TRIAL_FLAT_USDT
   const direct = Number(plan.referral_reward)
   if (plan.referral_reward != null && Number.isFinite(direct) && direct >= 0) return direct
   const fromMetadata = rewardFromMetadata(plan)
-  if (fromMetadata != null) return fromMetadata
-  const name = String(plan.name ?? '').trim().toLowerCase()
-  if (!name) return 0
-  return REFERRAL_REWARDS_NGN.find((tier) => tier.plan.toLowerCase() === name)?.amount ?? 0
+  return fromMetadata ?? 0
 }
 
-/** Reward table for the live catalogue, falling back to the configured schedule. */
+/** Reward table for the live catalogue. */
 export function referralRewardTiers(plans?: Array<Partial<Plan>> | null): ReferralRewardTier[] {
-  const rows = (plans ?? [])
+  return (plans ?? [])
     .map((plan) => ({ plan: String(plan.name ?? '').trim(), amount: referralRewardForPlan(plan) }))
     .filter((tier) => tier.plan.length > 0)
-  // Plan names that match nothing in the schedule would read as "no reward"; keep the
-  // known schedule until the catalogue carries at least one positive reward.
-  if (rows.some((tier) => tier.amount > 0)) return rows
-  return REFERRAL_REWARDS_NGN.map((tier) => ({ ...tier }))
-}
-
-const positiveRewards = REFERRAL_REWARDS_NGN.map((tier) => tier.amount).filter((amount) => amount > 0)
-
-export const REFERRAL_REWARD_RANGE_NGN = {
-  min: positiveRewards.length ? Math.min(...positiveRewards) : 0,
-  max: positiveRewards.length ? Math.max(...positiveRewards) : 0,
 }
 
 /** Positive reward band for a tier table, used by copy that cannot know the invitee's plan. */
@@ -87,30 +55,26 @@ export function referralRewardRange(tiers: ReferralRewardTier[]): { min: number;
   const amounts = tiers.map((tier) => tier.amount).filter((amount) => amount > 0)
   return amounts.length
     ? { min: Math.min(...amounts), max: Math.max(...amounts) }
-    : { ...REFERRAL_REWARD_RANGE_NGN }
+    : { min: 0, max: 0 }
 }
 
-const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
+const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
 /** "500 USDT–3,000 USDT" style label used in copy that cannot know the invitee's plan yet. */
-export function referralRewardRangeLabel(
-  range: { min: number; max: number } = REFERRAL_REWARD_RANGE_NGN,
-): string {
+export function referralRewardRangeLabel(range: { min: number; max: number }): string {
+  if (range.max <= 0) return 'no referral reward published'
   if (range.min === range.max) return money(range.max)
   return `${money(range.min)}–${money(range.max)}`
 }
 
 export const REFERRAL_POLICY_RULES = [
   'Paid on activation, once per referred user per tier. Only the first activation in a tier pays, so cycling deposit → withdraw → redeposit does not earn again.',
-  `Trial pays a flat ${REFERRAL_TRIAL_FLAT_USDT} USDT.`,
-  `Trial is limited to ${TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint, not one per wallet.`,
-  `Trial principal is locked for the full ${TRIAL_MAX_DAYS} days with no early exit.`,
+  'The reward amount is set by the plan the invitee activates and is shown in the live plan catalogue.',
+  `One-time plans are limited to ${TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint, not one per wallet.`,
+  'Principal on a one-time plan stays locked for the term shown on its live plan card.',
   `Clawback applies if the referred position exits within ${REFERRAL_CLAWBACK_DAYS} days.`,
-  `Second level pays ${SECOND_LEVEL_BPS / 100}% of the first-level reward for ${SECOND_LEVEL_MIN_TIER}+ plans. It is paid out of the first-level amount, not on top.`,
   `Linked accounts are clustered on IP, device fingerprint, and funding wallet. Self-referral is allowed once per wallet cluster and is flagged for review above ${SELF_REFERRAL_MAX_LINKED_ACCOUNTS}.`,
   `More than ${REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day triggers manual review.`,
-  'Commission above a cap pays the cap and records the shortfall.',
-  'The affiliate monthly cap pays pro-rata and carries the remainder to the next month once, then expires.',
 ] as const
 
 export const REFERRAL_QUALIFICATION_RULES = [
@@ -119,50 +83,6 @@ export const REFERRAL_QUALIFICATION_RULES = [
   'The ledger qualifies the referral and posts the credit to the referrer wallet as “Referral payment”.',
   'Never calculate or post referral credits from browser storage.',
 ] as const
-
-const TIER_ORDER = ['trial', 'starter', 'bronze', 'silver', 'gold', 'platinum', 'diamond'] as const
-
-/** Tier rank used by second-level eligibility; unknown plans fall back to their minimum. */
-export function referralTierIndex(plan: Partial<Plan> | null | undefined): number {
-  const name = String(plan?.name ?? '').trim().toLowerCase()
-  const byName = (TIER_ORDER as readonly string[]).indexOf(name)
-  if (byName >= 0) return byName
-  const minimum = Number(plan?.min_amount ?? 0)
-  if (minimum >= 5_000) return (TIER_ORDER as readonly string[]).indexOf('diamond')
-  if (minimum >= 2_500) return (TIER_ORDER as readonly string[]).indexOf('platinum')
-  if (minimum >= 1_000) return (TIER_ORDER as readonly string[]).indexOf('gold')
-  if (minimum >= SECOND_LEVEL_MIN_AMOUNT) return (TIER_ORDER as readonly string[]).indexOf('silver')
-  if (minimum >= 150) return (TIER_ORDER as readonly string[]).indexOf('bronze')
-  if (minimum >= 50) return (TIER_ORDER as readonly string[]).indexOf('starter')
-  return 0
-}
-
-export function secondLevelEligible(plan: Partial<Plan> | null | undefined): boolean {
-  return referralTierIndex(plan) >= (TIER_ORDER as readonly string[]).indexOf('silver')
-}
-
-export type ReferralRewardSplit = {
-  gross: number
-  firstLevelNet: number
-  secondLevel: number
-  secondLevelEligible: boolean
-}
-
-/** The second-level cut comes out of the first-level reward, so the two are not additive. */
-export function splitReferralReward(
-  firstLevelAmount: number,
-  referredPlan?: Partial<Plan> | null,
-): ReferralRewardSplit {
-  const gross = Math.max(0, Number(firstLevelAmount) || 0)
-  const eligible = secondLevelEligible(referredPlan)
-  const secondLevel = eligible ? round2(gross * (SECOND_LEVEL_BPS / 10_000)) : 0
-  return {
-    gross,
-    firstLevelNet: round2(gross - secondLevel),
-    secondLevel,
-    secondLevelEligible: eligible,
-  }
-}
 
 /** Idempotency key for “once per referred user per tier”. */
 export function referralRewardKey(
@@ -271,7 +191,7 @@ export function selfReferralReviewRequired(linkedAccounts: number): boolean {
   return Math.max(0, Number(linkedAccounts) || 0) > SELF_REFERRAL_MAX_LINKED_ACCOUNTS
 }
 
-/** Trial is one per device fingerprint, not one per wallet. */
+/** One-time plans are limited to one per device fingerprint, not one per wallet. */
 export function trialAllowedForDevice(priorTrialsOnDevice: number): boolean {
   return Math.max(0, Number(priorTrialsOnDevice) || 0) < TRIAL_DEVICE_FINGERPRINT_LIMIT
 }
@@ -293,7 +213,7 @@ export type ReferralAbuseCheck = {
 export function referralAbuseReasons(input: ReferralAbuseCheck): string[] {
   const reasons: string[] = []
   if (!trialAllowedForDevice(input.priorTrialsOnDevice ?? 0)) {
-    reasons.push(`Trial already used on this device fingerprint (limit ${TRIAL_DEVICE_FINGERPRINT_LIMIT}).`)
+    reasons.push(`A one-time plan was already used on this device fingerprint (limit ${TRIAL_DEVICE_FINGERPRINT_LIMIT}).`)
   }
   if (input.firstActivationInTier === false) {
     reasons.push('This referred user already earned a commission in this tier.')

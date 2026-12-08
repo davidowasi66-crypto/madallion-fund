@@ -13,6 +13,7 @@ type ActivityItem = {
   displayName: string
   type: ActivityKind
   amount: number
+  currency: string
   createdAt: number
 }
 type RawActivity = Record<string, any>
@@ -74,10 +75,15 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
   const isDeposit = kind.includes('deposit')
   if (!isPayout && !isWithdrawal && !isDeposit) return null
 
-  const rawCurrency = String(row.currency ?? row.currency_code ?? row.amount_currency ?? 'NGN')
+  const rawCurrency = String(row.currency ?? row.currency_code ?? row.amount_currency ?? '')
     .trim()
     .toUpperCase()
-  if (!['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)) return null
+  const currency = ['USDT', 'USD', '$'].includes(rawCurrency)
+    ? 'USDT'
+    : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
+      ? 'NGN'
+      : ''
+  if (!currency) return null
 
   const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name
   const createdAt = timestampFrom(row.created_at ?? row.createdAt ?? row.timestamp ?? row.date) || Date.now()
@@ -88,12 +94,13 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
     displayName: maskName(typeof alias === 'string' && alias.trim() ? alias.trim() : 'Member'),
     type: isPayout ? 'Payout' : isWithdrawal ? 'Withdrawal' : 'Deposit',
     amount: Number.isFinite(amount) ? Math.abs(amount) : 0,
+    currency,
     createdAt,
   }
 }
 
-function money(value: number) {
-  return `${value.toLocaleString('en-US')} USDT`
+function money(value: number, currency: string) {
+  return `${value.toLocaleString('en-US')} ${currency}`
 }
 
 function relativeTime(ts: number, now: number) {
@@ -204,6 +211,7 @@ function sampleActivity(now: number): ActivityItem[] {
     displayName: maskName(SAMPLE_NAMES[index % SAMPLE_NAMES.length] ?? 'Member'),
     type: SAMPLE_KINDS[index % SAMPLE_KINDS.length] ?? 'Payout',
     amount: SAMPLE_AMOUNTS[(index * 3 + 1) % SAMPLE_AMOUNTS.length] ?? 50_000,
+    currency: 'USDT',
     createdAt: now - (SAMPLE_AGES[index] ?? 86_400) * 1000,
   }))
 }
@@ -242,7 +250,7 @@ function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) 
       <p className="mt-2 truncate text-sm text-[#91b0a2]">
         <span className="font-semibold text-[#edf7f1]">{item.displayName}</span> {verb(item.type)}
       </p>
-      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{money(item.amount)}</p>
+      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{money(item.amount, item.currency)}</p>
     </article>
   )
 }
@@ -260,7 +268,7 @@ function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
         </time>
       </div>
       <p className="mt-2 truncate text-sm font-semibold text-[#EDF5F0]">{item.displayName}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{money(item.amount)}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{money(item.amount, item.currency)}</p>
     </article>
   )
 }
@@ -324,7 +332,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
                       {directionIcon(item.type, 12)}
                       <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
                       <span className="text-[#91b0a2]">{verb(item.type)}</span>
-                      <span className="font-semibold text-[#C7A566]">{money(item.amount)}</span>
+                      <span className="font-semibold text-[#C7A566]">{money(item.amount, item.currency)}</span>
                       <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
                     </span>
                   ))}

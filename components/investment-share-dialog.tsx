@@ -4,11 +4,12 @@ import Link from 'next/link'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Coins, Download, Share2, Sparkles, X } from 'lucide-react'
-import type { Investment } from '@/lib/investment-api'
+import { getPlans, PLANS_KEY, type Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
-import { referralRewardForPlan, referralRewardRangeLabel } from '@/lib/referral-rewards'
+import { referralRewardForPlan } from '@/lib/referral-rewards'
 import { buildInvestmentCertificateView, shareInvestmentCertificate } from '@/components/investment-certificate'
 import { makeQrDataUrl, renderPng, saveFile } from '@/lib/shareable-image'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
@@ -66,6 +67,7 @@ function InvestmentRewardPoster({
     investment.id == null ? null : ['investment-certificate', investment.id],
     () => getInvestmentCertificate(investment.id!),
   )
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
 
   useEffect(() => {
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
@@ -89,14 +91,16 @@ function InvestmentRewardPoster({
 
   useEffect(() => {
     let active = true
-    makeQrDataUrl(view.plansUrl)
+    makeQrDataUrl(view.verifyUrl)
       .then((value) => { if (active) setQrDataUrl(value) })
       .catch(() => undefined)
     return () => { active = false }
-  }, [view.plansUrl])
+  }, [view.verifyUrl])
 
-  const reward = referralRewardForPlan(investment.plan)
-  const rewardRange = referralRewardRangeLabel()
+  const livePlan = catalogue?.plans.find((plan) =>
+    (investment.plan?.id != null && plan.id === investment.plan.id) || plan.name === investment.plan?.name,
+  )
+  const reward = referralRewardForPlan(livePlan ?? investment.plan)
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`
 
   async function shareCard() {
@@ -117,7 +121,7 @@ function InvestmentRewardPoster({
     setBusy(true)
     setMessage('')
     try {
-      const qr = qrDataUrl || await makeQrDataUrl(view.plansUrl)
+      const qr = qrDataUrl || await makeQrDataUrl(view.verifyUrl)
       const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr })
       const blob = await renderPng(exportView.svg, 1080, 1350)
       saveFile(new File([blob], `madallion-certificate-${exportView.certificateId}.png`, { type: 'image/png' }))
@@ -192,9 +196,9 @@ function InvestmentRewardPoster({
             ) : (
               <>
                 <p className="mt-1 text-4xl font-black leading-none text-[#b9f47f] drop-shadow-[0_0_34px_rgba(185,244,127,.35)]">
-                  {rewardRange}
+                  Set by plan
                 </p>
-                <p className="mt-2 text-sm font-bold uppercase tracking-[.2em] text-white/70">per qualified referral</p>
+                <p className="mt-2 text-sm font-bold uppercase tracking-[.2em] text-white/70">referral reward</p>
               </>
             )}
 

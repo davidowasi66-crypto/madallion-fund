@@ -6,7 +6,6 @@ import { FormEvent, Suspense, useState } from 'react'
 import { Lock, Mail, User, UserPlus } from 'lucide-react'
 import { saveXanoSession, xanoSignup } from '@/lib/xano-auth'
 import { clearStoredReferralCode, storedReferralCode } from '@/lib/referral-link'
-import { recordLocalReferralSignup } from '@/lib/referral-local'
 
 export default function RegisterPage() {
   return <Suspense fallback={<main className="auth-page film-grain"><div className="auth-card">Loading account form…</div></main>}><RegisterForm /></Suspense>
@@ -37,12 +36,6 @@ function RegisterForm() {
       const session = await xanoSignup(trimmedName, trimmedEmail, trimmedPassword, referralCode)
       if (!session?.authenticated) throw new Error('Xano created the account but did not establish a session. Try signing in, or check whether email verification is required.')
       saveXanoSession(session)
-      recordLocalReferralSignup({
-        referralCode,
-        name: trimmedName,
-        userId: session.user_id,
-        email: trimmedEmail,
-      })
       clearStoredReferralCode()
       const next = searchParams.get('next')
       router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard')

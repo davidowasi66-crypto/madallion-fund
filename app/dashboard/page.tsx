@@ -201,7 +201,7 @@ export default function DashboardPage() {
 
   const role = String(profile?.role ?? '').toLowerCase()
   const isAdmin = role === 'admin' || role === 'superadmin'
-  const currency = String(profile?.currency ?? profile?.base_currency ?? accounts[0]?.currency ?? 'NGN')
+  const currency = String(profile?.currency ?? profile?.base_currency ?? accounts[0]?.currency ?? 'USDT')
   const referralAvailable = Math.max(0, toNumeric(referralCredits?.available))
   const referralAccountIncluded = accounts.some((account) =>
     /referral|commission|bonus|reward/i.test(

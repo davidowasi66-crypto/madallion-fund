@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { ReceiptText } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getFeePolicy, getInvestmentFeeSummary } from '@/lib/investment-controls-api'
-import { FEE_SCHEDULE, FEE_SCHEDULE_ROWS, formatFeePct, formatUsdt, type FeeChannel, type FeeRule } from '@/lib/fee-schedule'
+import { buildFeeSchedule, feeScheduleRows, formatFeePct, formatUsdt, type FeeChannel, type FeeRule } from '@/lib/fee-schedule'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
 
@@ -17,7 +17,6 @@ const rate = (bps?: number) =>
 const FEE_ROWS = [
   ['management_fee_bps', 'Management fee'],
   ['withdrawal_fee_bps', 'Withdrawal fee'],
-  ['early_exit_fee_bps', 'Early exit penalty'],
   ['deposit_fee_bps', 'Deposit fee'],
   ['rollover_fee_bps', 'Rollover fee'],
 ] as const
@@ -39,7 +38,6 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
 
   const settlementRows = summary
     ? ([
-        ['Early exit penalty', summary.early_exit_fee],
         ['Withdrawal fee', summary.withdrawal_fee],
         ['Management fee', summary.management_fee],
         ['Rollover fee', summary.rollover_fee],
@@ -47,35 +45,12 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
     : []
 
   const schedule = useMemo<FeeRule[]>(() => {
-    if (!policy) return [...FEE_SCHEDULE_ROWS]
-    const withOverride = (rule: FeeRule, feeBps?: number, minimumAmount?: number): FeeRule => ({
-      ...rule,
-      feeBps: feeBps != null && Number.isFinite(feeBps) ? feeBps : rule.feeBps,
-      minimumAmount:
-        minimumAmount != null && Number.isFinite(minimumAmount) ? minimumAmount : rule.minimumAmount,
-      minimumLabel:
-        minimumAmount != null && Number.isFinite(minimumAmount) && minimumAmount > 0
-          ? formatUsdt(minimumAmount)
-          : rule.minimumLabel,
-    })
-    return [
-      withOverride(FEE_SCHEDULE.maturity_principal, policy.maturity_principal_fee_bps),
-      withOverride(
-        FEE_SCHEDULE.scheduled_settlement,
-        policy.scheduled_settlement_fee_bps,
-        policy.scheduled_settlement_min_amount,
-      ),
-      withOverride(FEE_SCHEDULE.first_withdrawal, policy.first_withdrawal_fee_bps, policy.first_withdrawal_min_amount),
-      withOverride(
-        FEE_SCHEDULE.on_demand_withdrawal,
-        policy.on_demand_withdrawal_fee_bps,
-        policy.on_demand_withdrawal_min_amount,
-      ),
-    ]
+    if (!policy) return []
+    return feeScheduleRows(buildFeeSchedule(policy))
   }, [policy])
 
-  const ruleFor = (channel: FeeChannel): FeeRule =>
-    schedule.find((rule) => rule.channel === channel) ?? FEE_SCHEDULE[channel]
+  const ruleFor = (channel: FeeChannel): FeeRule | null =>
+    schedule.find((rule) => rule.channel === channel) ?? null
 
   return (
     <section className="rounded-2xl border border-[#dfe8e2] bg-white p-4" aria-labelledby={`fees-${investmentId ?? 'new'}`}>
@@ -89,27 +64,37 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
         <ReceiptText size={18} className="shrink-0 text-[#65a85c]" aria-hidden="true" />
       </div>
 
-      <dl className="mt-3 divide-y divide-[#eef2ee] text-xs">
-        {schedule.map((rule) => (
-          <div key={rule.channel} className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-[#60716b]">{rule.label}</dt>
-            <dd className="text-right font-semibold text-[#0b4537]">
-              {formatFeePct(rule.feeBps)}
-              <span className="ml-2 text-[11px] font-normal text-[#829088]">
-                {rule.minimumAmount > 0 ? `min ${formatUsdt(rule.minimumAmount)}` : '—'}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-2 text-[11px] leading-4 text-[#829088]">
-        {ruleFor('scheduled_settlement').label} is {formatFeePct(ruleFor('scheduled_settlement').feeBps)} with a{' '}
-        {formatUsdt(ruleFor('scheduled_settlement').minimumAmount)} minimum. Your first withdrawal is{' '}
-        {formatFeePct(ruleFor('first_withdrawal').feeBps)} from {formatUsdt(ruleFor('first_withdrawal').minimumAmount)};
-        later on-demand withdrawals carry {formatFeePct(ruleFor('on_demand_withdrawal').feeBps)} from{' '}
-        {formatUsdt(ruleFor('on_demand_withdrawal').minimumAmount)}. Maturity principal returns at{' '}
-        {formatFeePct(ruleFor('maturity_principal').feeBps)}.
-      </p>
+      {policyLoading ? (
+        <p className="mt-3 text-[11px] text-[#829088]">Checking the ledger for the published fee schedule…</p>
+      ) : schedule.length === 0 ? (
+        <p className="mt-3 text-[11px] leading-4 text-[#a36d2c]">
+          The live fee schedule is unavailable. Fee figures are hidden until the ledger responds.
+        </p>
+      ) : (
+        <>
+          <dl className="mt-3 divide-y divide-[#eef2ee] text-xs">
+            {schedule.map((rule) => (
+              <div key={rule.channel} className="flex items-center justify-between gap-3 py-2">
+                <dt className="text-[#60716b]">{rule.label}</dt>
+                <dd className="text-right font-semibold text-[#0b4537]">
+                  {formatFeePct(rule.feeBps)}
+                  <span className="ml-2 text-[11px] font-normal text-[#829088]">
+                    {rule.minimumAmount > 0 ? `min ${formatUsdt(rule.minimumAmount)}` : '—'}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-[11px] leading-4 text-[#829088]">
+            {ruleFor('scheduled_settlement')?.label} is {formatFeePct(ruleFor('scheduled_settlement')?.feeBps ?? 0)} with a{' '}
+            {formatUsdt(ruleFor('scheduled_settlement')?.minimumAmount ?? 0)} minimum. Your first withdrawal is{' '}
+            {formatFeePct(ruleFor('first_withdrawal')?.feeBps ?? 0)} from {formatUsdt(ruleFor('first_withdrawal')?.minimumAmount ?? 0)};
+            later on-demand withdrawals carry {formatFeePct(ruleFor('on_demand_withdrawal')?.feeBps ?? 0)} from{' '}
+            {formatUsdt(ruleFor('on_demand_withdrawal')?.minimumAmount ?? 0)}. Maturity principal returns at{' '}
+            {formatFeePct(ruleFor('maturity_principal')?.feeBps ?? 0)}.
+          </p>
+        </>
+      )}
 
       {policyLoading ? (
         <p className="mt-3 text-[11px] text-[#829088]">Checking the ledger for any published overrides…</p>
@@ -136,11 +121,7 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
           )}
           {policy.effective_from && <p className="mt-2 text-[11px] text-[#829088]">{effectiveLabel(policy.effective_from)}</p>}
         </div>
-      ) : (
-        <p className="mt-3 text-[11px] leading-4 text-[#829088]">
-          Ledger overrides are not connected. The published schedule above still applies.
-        </p>
-      )}
+      ) : null}
 
       <div className="mt-3 border-t border-[#eef2ee] pt-3">
         <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#829088]">If settled today</p>
@@ -166,9 +147,6 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
                 </div>
               )}
             </dl>
-            {summary.is_early_exit && (
-              <p className="mt-2 text-[11px] leading-4 text-[#a36d2c]">This calculation includes the early-exit penalty.</p>
-            )}
           </>
         ) : (
           <p className="mt-2 text-xs text-[#708079]">

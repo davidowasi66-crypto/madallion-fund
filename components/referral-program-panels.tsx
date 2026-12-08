@@ -7,13 +7,10 @@ import { getReferralCredits } from '@/lib/member-routes'
 import {
   REFERRAL_CLAWBACK_DAYS,
   REFERRAL_DAILY_CREDITED_LIMIT,
-  REFERRAL_REWARD_RANGE_NGN,
-  REFERRAL_TRIAL_FLAT_USDT,
-  SECOND_LEVEL_BPS,
   TRIAL_DEVICE_FINGERPRINT_LIMIT,
   referralRewardRangeLabel,
 } from '@/lib/referral-rewards'
-import { FEE_SCHEDULE } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
@@ -21,16 +18,18 @@ const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocal
 export function ReferralPaymentCard({
   available,
   qualified,
-  rewardRange = REFERRAL_REWARD_RANGE_NGN,
+  rewardRange,
 }: {
   available: number
   qualified: number | null
-  rewardRange?: { min: number; max: number }
+  rewardRange: { min: number; max: number }
 }) {
+  const { schedule } = useFeeSchedule()
   const hasCount = qualified != null && Number.isFinite(Number(qualified))
-  const minimum = FEE_SCHEDULE.first_withdrawal.minimumAmount
-  const ready = available >= minimum
-  const remaining = Math.max(0, minimum - available)
+  const minimum = schedule?.first_withdrawal.minimumAmount ?? null
+  const ready = minimum != null && available >= minimum
+  const remaining = minimum == null ? null : Math.max(0, minimum - available)
+  const hasReward = rewardRange.max > 0
 
   return (
     <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-payment-title">
@@ -38,7 +37,7 @@ export function ReferralPaymentCard({
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
           <h2 id="referral-payment-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">
-            Up to {money(rewardRange.max)} per qualified referral
+            {hasReward ? `Up to ${money(rewardRange.max)} per qualified referral` : 'Reward set by the activated plan'}
           </h2>
         </div>
         <Wallet size={18} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
@@ -57,19 +56,23 @@ export function ReferralPaymentCard({
 
       <p className="mt-3 text-xs leading-5 text-[#A8C7B8]">
         When someone you invite activates an investment, your reward follows the plan they chose
-        ({referralRewardRangeLabel(rewardRange)}). Trial pays {REFERRAL_TRIAL_FLAT_USDT} USDT flat. Rewards pay once per
-        referred user per tier and are clawed back if the position exits within {REFERRAL_CLAWBACK_DAYS} days.
+        ({referralRewardRangeLabel(rewardRange)}). The live plan catalogue shows the exact reward per tier. Rewards pay
+        once per referred user per tier and are clawed back if the position exits within {REFERRAL_CLAWBACK_DAYS} days.
       </p>
       <p className="mt-2 text-[11px] leading-5 text-[#94A69D]">
-        Silver+ referrals also pay a {SECOND_LEVEL_BPS / 100}% second-level commission, taken from the first-level
-        reward — not added on top.
+        Second-level commission is set by the affiliate policy and taken from the first-level reward — not added on
+        top.
       </p>
       <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
-        Trial is limited to {TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint. More than {REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day
+        One-time plans are limited to {TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint. More than {REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day
         triggers manual review.
       </p>
 
-      {ready ? (
+      {minimum == null ? (
+        <p className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
+          Withdrawal minimums are unavailable until the ledger returns the fee policy.
+        </p>
+      ) : ready ? (
         <Link
           href="/dashboard/wallet?mode=withdraw"
           className="soft-3d-button mt-4 flex w-full items-center justify-center rounded-2xl py-3 text-sm font-semibold"
@@ -78,7 +81,7 @@ export function ReferralPaymentCard({
         </Link>
       ) : (
         <div className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
-          Withdrawals open at {money(minimum)} for your first withdrawal and {money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)} after that. Earn {money(remaining)} more in referral payments to reach the first minimum.
+          Withdrawals open at {money(minimum)} for your first withdrawal and {money(schedule?.on_demand_withdrawal.minimumAmount ?? 0)} after that. Earn {money(remaining ?? 0)} more in referral payments to reach the first minimum.
         </div>
       )}
     </section>
@@ -86,6 +89,7 @@ export function ReferralPaymentCard({
 }
 
 export function ReferralCreditsHistory() {
+  const { schedule } = useFeeSchedule()
   const { data, error, isLoading } = useSWR('referral-credit-summary', getReferralCredits, antiThrottleSwrConfig)
 
   const qualifiedCount = Number(data?.qualified)
@@ -146,7 +150,10 @@ export function ReferralCreditsHistory() {
                   {data.pending_hold > 0 ? 'Some credit is still on hold' : 'No credit on hold'}
                 </p>
                 <p className="mt-1 text-[11px] text-[#94A69D]">
-                  Referral payments are credited to your wallet after the invited member activates an investment. Withdrawals open at {money(FEE_SCHEDULE.first_withdrawal.minimumAmount)} for your first withdrawal and {money(FEE_SCHEDULE.on_demand_withdrawal.minimumAmount)} after that.
+                  Referral payments are credited to your wallet after the invited member activates an investment.{' '}
+                  {schedule
+                    ? `Withdrawals open at ${money(schedule.first_withdrawal.minimumAmount)} for your first withdrawal and ${money(schedule.on_demand_withdrawal.minimumAmount)} after that.`
+                    : 'Withdrawal minimums appear when the ledger returns the fee policy.'}
                 </p>
               </div>
             </div>

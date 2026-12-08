@@ -11,9 +11,8 @@ import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPending
 import { getXanoSession } from '@/lib/xano-auth'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
-import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE, cadenceDescription, cadenceLabel, earlyExitTerms, GROWTH_MODE_RATE_BONUS_BPS } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel } from '@/lib/payout-cadence'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
-import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 
 const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
 
@@ -29,7 +28,7 @@ function createdInvestment(result: unknown, plan: Plan, amount: number): Investm
     plan_name: String(row.plan_name ?? plan.name),
     principal: amount,
     daily_rate_bps: Number(row.daily_rate_bps ?? plan.daily_rate_bps ?? 0) || undefined,
-    currency: String(row.currency ?? plan.currency ?? 'NGN'),
+    currency: String(row.currency ?? plan.currency ?? ''),
     created_at: row.created_at ?? Date.now(),
   }
 }
@@ -57,7 +56,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
   const hasPlanId = Number.isFinite(planId) && planId > 0
   const minimum = Math.max(0, Number(plan.min_amount ?? 0))
   const maximum = Math.max(0, Number(plan.max_amount ?? 0))
-  const growthBonusBps = plan.growth_bonus_bps ?? GROWTH_MODE_RATE_BONUS_BPS
+  const growthBonusBps = plan.growth_bonus_bps
   const ctaClass =
     variant === 'plan'
       ? 'plan-cta'
@@ -155,19 +154,18 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       const result = await createInvestment({
         plan_id: Number(plan.id),
         principal: principalMinor,
-        currency: 'NGN',
+        ...(plan.currency ? { currency: plan.currency } : {}),
         rollover_enabled: rollover,
         rollover_mode: mode === 'growth' ? 'both' : mode,
         growth: mode === 'growth',
         rollover_terms: 'one_term',
-        cancel_before_days: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
+        ...(plan.cancel_before_days != null ? { cancel_before_days: plan.cancel_before_days } : {}),
       })
       if (!result) {
         setError('Xano did not accept this investment.')
         return
       }
       clearPendingPlan()
-      markCurrentInvestorReferralQualified()
       const referred = await qualifyReferral({ plan_id: Number(plan.id), amount_invested: principalMinor }).catch(() => null)
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
       if (referralPayoutFrom(result) || referred) await mutate(isReferralSwrKey)
@@ -281,7 +279,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Settlement</p>
               <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">{cadenceLabel(plan)}</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">{cadenceDescription(plan)}</p>
-              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Early exit: {earlyExitTerms(plan)}</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Early exit: not available</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Principal returns automatically at maturity. No claim step.</p>
             </div>
 
@@ -292,7 +290,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                   <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest & growth</p>
                   <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
                     At maturity, principal returns automatically. Turn this on only if you want to renew the plan with your chosen balance.
-                    Growth mode compounds 100% daily at +{(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term. This is a standing preference, not a one-time action.
+                    {growthBonusBps != null ? `Growth mode compounds 100% daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term. This is a standing preference, not a one-time action.` : 'Growth mode compounds 100% daily for the fixed term with no settlements. The live plan sets the bonus rate. This is a standing preference, not a one-time action.'}
                   </p>
                 </div>
                 <button
@@ -318,7 +316,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                 }} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
                   <option value="both">Principal + earnings</option>
                   <option value="principal_only">Principal only (earnings to wallet)</option>
-                  <option value="growth">Growth · 100% compounds, no settlements (+{(growthBonusBps / 100).toFixed(2)}%/day)</option>
+                  <option value="growth">{growthBonusBps != null ? `Growth · 100% compounds, no settlements (+${(growthBonusBps / 100).toFixed(2)}%/day)` : 'Growth · 100% compounds, no settlements'}</option>
                 </select>
               </label>
               <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">

@@ -9,11 +9,10 @@ import { clearPendingPlan, getPendingPlan, planDepositHref, type PendingPlan } f
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE, AUTO_ROLLOVER_DEFAULT_TERMS, GROWTH_MODE_RATE_BONUS_BPS, LOCK_BOOST_EXTENSION_OPTIONS, LOCK_BOOST_RATE_BONUS_BPS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
+import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
 import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_NGN } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
-import { markCurrentInvestorReferralQualified } from '@/lib/referral-local'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import {
@@ -55,7 +54,7 @@ function shareInvestmentFrom(result: unknown, plan: Plan, amount: number): Inves
     plan_name: String(row.plan_name ?? plan.name),
     principal: amount,
     daily_rate_bps: Number(row.daily_rate_bps ?? plan.daily_rate_bps ?? 0) || undefined,
-    currency: String(row.currency ?? plan.currency ?? 'NGN'),
+    currency: String(row.currency ?? plan.currency ?? ''),
     created_at: row.created_at ?? Date.now(),
   }
 }
@@ -155,15 +154,13 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       const result = await createInvestment({
         plan_id: pendingPlan.plan_id,
         principal: principalMinor,
-        currency: pendingPlan.currency,
+        ...(pendingPlan.currency ? { currency: pendingPlan.currency } : {}),
         rollover_enabled: true,
         rollover_mode: 'both',
         rollover_terms: 'one_term',
-        cancel_before_days: AUTO_ROLLOVER_CANCEL_DAYS_BEFORE,
       })
       if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
-      markCurrentInvestorReferralQualified()
       const referred = await qualifyReferral({ plan_id: pendingPlan.plan_id, amount_invested: principalMinor }).catch(() => null)
       if (referralPayoutFrom(result) || referred) await mutateGlobal(isReferralSwrKey)
       const plan = catalogue?.plans.find((item) => Number(item.id) === pendingPlan.plan_id) ?? {
@@ -310,48 +307,53 @@ export function MaturityProgressBar({
   investment: Investment
   variant?: 'dark' | 'light'
 }) {
-  const plan: Plan = investment.plan ?? { name: investment.plan_name ?? 'Investment', duration_days: 30 }
+  const plan: Plan = investment.plan ?? { name: investment.plan_name ?? 'Investment', duration_days: 0 }
   const principal = Number(investment.principal ?? 0)
   const now = Date.now()
   const cohortStart = investment.scheduled_start_at ?? investment.cohort_start_at
   const startValue = cohortStart ?? investment.started_at ?? investment.start_date ?? investment.created_at
   const hasStart = startValue != null
   const startMs = toMs(startValue, now)
-  const durationDays = Math.max(1, Number(plan.duration_days ?? 30) || 30)
   const maturityDate =
     investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date
-  const endMs = maturityDate ? toMs(maturityDate, startMs + durationDays * 86_400_000) : startMs + durationDays * 86_400_000
-  const totalMs = Math.max(86_400_000, endMs - startMs)
+  const planDurationDays = Math.max(0, Number(plan.duration_days ?? 0))
+  const derivedDurationDays = maturityDate ? Math.max(1, Math.round((toMs(maturityDate, startMs) - startMs) / 86_400_000)) : 0
+  const durationDays = planDurationDays || derivedDurationDays
+  const hasTerm = durationDays > 0 || maturityDate != null
+  const endMs = maturityDate ? toMs(maturityDate, startMs) : durationDays > 0 ? startMs + durationDays * 86_400_000 : startMs
+  const totalMs = hasTerm ? Math.max(86_400_000, endMs - startMs) : 0
   const scheduled = startMs > now
-  const elapsedMs = scheduled ? 0 : Math.max(0, Math.min(totalMs, now - startMs))
-  const computedPercent = Math.min(100, Math.round((elapsedMs / totalMs) * 100))
+  const elapsedMs = scheduled || !hasTerm ? 0 : Math.max(0, Math.min(totalMs, now - startMs))
+  const computedPercent = hasTerm ? Math.min(100, Math.round((elapsedMs / totalMs) * 100)) : 0
   const apiProgress = Number(investment.progress)
   const percent = scheduled
     ? 0
     : Number.isFinite(apiProgress) && apiProgress >= 0
       ? Math.min(100, Math.round(apiProgress <= 1 ? apiProgress * 100 : apiProgress))
       : hasStart ? computedPercent : 0
-  const daysLeft = Math.max(0, Math.ceil((endMs - now) / 86_400_000))
+  const daysLeft = hasTerm ? Math.max(0, Math.ceil((endMs - now) / 86_400_000)) : 0
   const daysUntilStart = Math.max(0, Math.ceil((startMs - now) / 86_400_000))
   const daysElapsed = Math.floor(elapsedMs / 86_400_000)
   const dailyPercent = investment.daily_rate_bps != null
     ? Number(investment.daily_rate_bps) / 100
     : planDailyRate(plan)
-  const totalDays = Math.max(1, Math.round(totalMs / 86_400_000))
+  const totalDays = hasTerm ? Math.max(1, Math.round(totalMs / 86_400_000)) : 0
   const accrued = investment.net_accrued_total ?? investment.accrued_total
   const earnedToday = investment.earned_today
-  const projected = Number.isFinite(dailyPercent) ? Math.round(principal * (dailyPercent / 100) * totalDays) : null
-  const matured = !scheduled && (now >= endMs || percent >= 100)
+  const projected = hasTerm && Number.isFinite(dailyPercent) ? Math.round(principal * (dailyPercent / 100) * totalDays) : null
+  const matured = hasTerm && !scheduled && (now >= endMs || percent >= 100)
   const planLabel = investment.plan_name ?? plan.name ?? (investment.plan_id ? `Plan #${investment.plan_id}` : 'Investment')
   const theme = planTheme(plan)
-  const milestone = matured ? 'Maturity reached' : percent >= 75 ? 'Final quarter' : percent >= 50 ? 'Halfway' : percent >= 25 ? 'Building momentum' : 'Early stage'
-  const statusText = scheduled
-    ? `Starts in ${daysUntilStart} ${daysUntilStart === 1 ? 'day' : 'days'}`
-    : !hasStart
-      ? 'Start pending'
-      : matured
-        ? 'Ready to settle'
-        : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`
+  const milestone = !hasTerm ? 'Term pending' : matured ? 'Maturity reached' : percent >= 75 ? 'Final quarter' : percent >= 50 ? 'Halfway' : percent >= 25 ? 'Building momentum' : 'Early stage'
+  const statusText = !hasTerm
+    ? 'Term pending'
+    : scheduled
+      ? `Starts in ${daysUntilStart} ${daysUntilStart === 1 ? 'day' : 'days'}`
+      : !hasStart
+        ? 'Start pending'
+        : matured
+          ? 'Ready to settle'
+          : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`
 
   return (
     <article
@@ -413,11 +415,11 @@ export function MaturityProgressBar({
       <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Elapsed</p>
-          <p className="mt-1 text-xs font-semibold">{daysElapsed} of {totalDays} days</p>
+          <p className="mt-1 text-xs font-semibold">{hasTerm ? `${daysElapsed} of ${totalDays} days` : 'Term pending'}</p>
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{matured ? 'Matured' : scheduled ? 'Starts in' : 'Remaining'}</p>
-          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? dayCountLabel(daysUntilStart) : dayCountLabel(daysLeft)}</p>
+          <p className="mt-1 text-xs font-semibold">{matured ? 'Now' : scheduled ? dayCountLabel(daysUntilStart) : hasTerm ? dayCountLabel(daysLeft) : '—'}</p>
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">{scheduled ? 'Daily earnings' : earnedToday == null ? 'Illustrative / day' : 'Today · ledger'}</p>
@@ -448,7 +450,7 @@ export function MaturityProgressBar({
 type ReinvestMode = 'both' | 'principal_only' | 'growth'
 
 function investmentPlan(investment: Investment): Plan {
-  return investment.plan ?? { name: investment.plan_name ?? 'this investment', duration_days: 30 }
+  return investment.plan ?? { name: investment.plan_name ?? 'this investment', duration_days: 0 }
 }
 
 function reinvestProjection(investment: Investment, mode: ReinvestMode) {
@@ -458,8 +460,8 @@ function reinvestProjection(investment: Investment, mode: ReinvestMode) {
     investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
   const effectiveBps = mode === 'growth' ? growthModeRateBps(baseBps, plan.growth_bonus_bps) : baseBps
   const dailyPercent = effectiveBps / 100
-  const termDays = Math.max(1, Number(plan.duration_days ?? 30) || 30)
-  if (!(principal > 0) || !(dailyPercent > 0) || !Number.isFinite(dailyPercent)) return null
+  const termDays = Math.max(0, Number(plan.duration_days ?? 0))
+  if (!(principal > 0) || !(dailyPercent > 0) || !(termDays > 0) || !Number.isFinite(dailyPercent)) return null
   const dailyRate = dailyPercent / 100
   const value =
     mode === 'growth'
@@ -473,8 +475,8 @@ function reinvestProjection(investment: Investment, mode: ReinvestMode) {
 function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) => void) {
   const investmentId = investment.id
   const planLabel = investment.plan_name ?? investment.plan?.name ?? 'this investment'
-  const growthBonusBps = investment.plan?.growth_bonus_bps ?? GROWTH_MODE_RATE_BONUS_BPS
-  const cancelDays = investment.plan?.cancel_before_days ?? AUTO_ROLLOVER_CANCEL_DAYS_BEFORE
+  const growthBonusBps = investment.plan?.growth_bonus_bps
+  const cancelDays = investment.plan?.cancel_before_days
   const initial = typeof investment.rollover_enabled === 'boolean' ? investment.rollover_enabled : null
   const [enabled, setEnabled] = useState<boolean | null>(initial)
   const [mode, setMode] = useState<ReinvestMode>(investment.rollover_mode ?? 'both')
@@ -527,7 +529,9 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
       setMessage(
         savedValue
           ? savedMode === 'growth'
-            ? `Growth mode is on for ${planLabel}. 100% compounds daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements until maturity.`
+            ? growthBonusBps != null
+              ? `Growth mode is on for ${planLabel}. 100% compounds daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements until maturity.`
+              : `Growth mode is on for ${planLabel}. 100% compounds daily with no settlements until maturity; the live plan sets the bonus rate.`
             : savedMode === 'principal_only'
               ? `Auto-reinvest is on for ${planLabel}. Principal will renew at maturity; earnings return to your wallet.`
               : `Auto-reinvest is on for ${planLabel}. Future payouts will be reinvested into this plan at maturity.`
@@ -544,6 +548,8 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
     enabled,
     mode,
     busy,
+    cancelDays,
+    growthBonusBps,
     message,
     error,
     toggle: () => persist(!(enabled ?? false), mode),
@@ -608,7 +614,8 @@ export function AutoRolloverToggle({
   const plan = investmentPlan(investment)
   const projection = reinvestProjection(investment, reinvest.mode)
   const on = reinvest.enabled === true
-  const growthBonusBps = plan.growth_bonus_bps ?? GROWTH_MODE_RATE_BONUS_BPS
+  const growthBonusBps = reinvest.growthBonusBps
+  const cancelLabel = reinvest.cancelDays != null ? `T-${reinvest.cancelDays}` : 'the plan cut-off'
 
   if (investment.id == null) return null
 
@@ -627,7 +634,7 @@ export function AutoRolloverToggle({
             <p className="plan-accent text-[9px] font-bold uppercase tracking-[.18em]">Investment preference</p>
             <h3 id={`auto-reinvest-${investment.id}`} className="mt-1 text-sm font-semibold">Auto-reinvest & growth</h3>
             <p className="plan-muted mt-1 max-w-md text-xs leading-5">
-              Opt in to renew this plan at maturity at the same rate. One term by default; cancel any time before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds 100% daily at +{(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term.
+              Opt in to renew this plan at maturity at the same rate. One term by default; cancel any time before {cancelLabel}. {growthBonusBps != null ? `Growth mode compounds 100% daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term.` : 'Growth mode compounds 100% daily with no settlements for the fixed term; the live plan sets the bonus rate.'}
             </p>
             <p className="plan-muted mt-2 text-[11px] leading-5">
               Currently <span className="plan-accent font-semibold">{reinvest.enabled == null ? 'pending' : on ? 'On' : 'Off'}</span>
@@ -661,7 +668,7 @@ export function AutoRolloverToggle({
             </span>
             {reinvest.busy ? 'Saving…' : on ? 'On' : 'Off'}
           </button>
-          <p className="plan-muted text-right text-[10px]">One term default · cancel before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}</p>
+          <p className="plan-muted text-right text-[10px]">One term default · cancel before {cancelLabel}</p>
         </div>
       </div>
 
@@ -694,7 +701,7 @@ export function AutoRolloverToggle({
           </div>
           <div className="plan-muted mt-1 flex items-center justify-between gap-2 text-[10px]">
             <span>Cancel</span>
-            <span className="font-semibold">Before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}</span>
+            <span className="font-semibold">Before {cancelLabel}</span>
           </div>
         </div>
 
@@ -726,7 +733,7 @@ export function AutoRolloverToggle({
         {reinvest.error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{reinvest.error}</p>}
       </div>
       <p className="plan-muted relative mt-1 text-[10px] leading-4">
-        Illustrative only, before fees and tax. Rates can change, and investments carry risk. Auto-rollover is a one-term opt-in by default and can be cancelled before T-{AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}. Growth mode compounds daily with no settlements until the fixed term ends. The ledger applies the saved preference when the plan matures.
+        Illustrative only, before fees and tax. Rates can change, and investments carry risk. Auto-rollover is a one-term opt-in by default and can be cancelled before {cancelLabel}. Growth mode compounds daily with no settlements until the fixed term ends. The ledger applies the saved preference when the plan matures.
       </p>
     </section>
   )
@@ -922,11 +929,11 @@ export function LockBoostCard({
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  if (!live || investment.id == null) return null
+  if (!live || investment.id == null || plan.lock_boost_bps == null || Number(plan.lock_boost_bps) <= 0) return null
 
   const baseBps =
     investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) : planDailyRate(plan) * 100
-  const lockBonusBps = plan.lock_boost_bps ?? LOCK_BOOST_RATE_BONUS_BPS
+  const lockBonusBps = Number(plan.lock_boost_bps)
   const baseDailyPercent = baseBps / 100
   const boostedDailyPercent = lockBoostRateBps(baseBps, lockBonusBps) / 100
   const nextMaturity = maturityMs + days * 86_400_000

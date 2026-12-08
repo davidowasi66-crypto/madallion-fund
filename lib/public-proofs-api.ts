@@ -45,8 +45,13 @@ function normalizeActivityProof(row: Record<string, any>, index: number): Public
   const isDeposit = kind.includes('deposit')
   if (!isPayout && !isWithdrawal && !isDeposit) return null
 
-  const currency = String(row.currency ?? row.currency_code ?? 'NGN').toUpperCase()
-  if (!['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(currency)) return null
+  const rawCurrency = String(row.currency ?? row.currency_code ?? '').trim().toUpperCase()
+  const currency = ['USDT', 'USD', '$'].includes(rawCurrency)
+    ? 'USDT'
+    : ['NGN', '₦', 'NAIRA', 'NIGERIAN NAIRA'].includes(rawCurrency)
+      ? 'NGN'
+      : ''
+  if (!currency) return null
 
   const amount = Number(row.amount ?? row.value ?? row.total_amount ?? 0)
   if (!Number.isFinite(amount) || amount <= 0) return null
@@ -55,7 +60,7 @@ function normalizeActivityProof(row: Record<string, any>, index: number): Public
     id: String(row.id ?? row.event_id ?? row.transaction_id ?? `feed-${index}`),
     kind: isPayout ? 'Maturity payout' : isWithdrawal ? 'Withdrawal paid' : 'Deposit confirmed',
     amount: Math.abs(amount),
-    currency: 'NGN',
+    currency,
     status: optionalString(row.status) ?? 'Recorded',
     created_at: row.created_at ?? row.createdAt ?? row.timestamp ?? row.date,
     member: maskName(row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name),
@@ -82,19 +87,19 @@ const SAMPLE_ANCHOR = Date.now()
 
 export function sampleProofs(): PublicProof[] {
   const rows = [
-    ['Withdrawal paid', 850_000, 'Completed', 1000 * 60 * 38, 'Ad*** O.'],
-    ['Deposit confirmed', 500_000, 'Credited', 1000 * 60 * 96, 'Ch*** E.'],
-    ['Maturity payout', 1_240_000, 'Paid', 1000 * 60 * 60 * 5, 'Fu*** A.'],
-    ['Withdrawal paid', 325_000, 'Completed', 1000 * 60 * 60 * 11, 'Bl*** K.'],
-    ['Deposit confirmed', 2_400_000, 'Credited', 1000 * 60 * 60 * 19, 'Ol*** M.'],
-    ['Referral payment', 1_000, 'Credited', 1000 * 60 * 60 * 27, 'Ai*** D.'],
+    ['Withdrawal paid', 850, 'Completed', 1000 * 60 * 38, 'Ad*** O.'],
+    ['Deposit confirmed', 500, 'Credited', 1000 * 60 * 96, 'Ch*** E.'],
+    ['Maturity payout', 1_240, 'Paid', 1000 * 60 * 60 * 5, 'Fu*** A.'],
+    ['Withdrawal paid', 325, 'Completed', 1000 * 60 * 60 * 11, 'Bl*** K.'],
+    ['Deposit confirmed', 2_400, 'Credited', 1000 * 60 * 60 * 19, 'Ol*** M.'],
+    ['Referral payment', 10, 'Credited', 1000 * 60 * 60 * 27, 'Ai*** D.'],
   ] as const
 
   return rows.map(([kind, amount, status, offset, member], index) => ({
     id: `sample-${index}`,
     kind,
     amount,
-    currency: 'NGN',
+    currency: 'USDT',
     status,
     created_at: SAMPLE_ANCHOR - offset,
     member,

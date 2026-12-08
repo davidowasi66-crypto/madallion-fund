@@ -4,12 +4,14 @@ import Link from 'next/link'
 import { Bell, CalendarClock, CheckCircle2, Clock3 } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { formatTimestamp, toTimestamp } from '@/lib/pending-route'
-import { FEE_SCHEDULE, formatFeePct } from '@/lib/fee-schedule'
+import { formatFeePct } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { AUTO_ROLLOVER_CANCEL_DAYS_BEFORE } from '@/lib/payout-cadence'
 
 const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
 
 export function MaturityActions({ investment }: { investment: Investment }) {
+  const { schedule } = useFeeSchedule()
   const maturity = toTimestamp(
     investment.maturity_at ?? investment.ends_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
   )
@@ -46,7 +48,9 @@ export function MaturityActions({ investment }: { investment: Investment }) {
               : `No claim step and no expiry. The principal and settled earnings return to your wallet automatically. We will notify you at T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}; auto-rollover can be cancelled any time before then.`}
         </p>
         <p className="mt-2 text-[11px] leading-4 text-[#829088]">
-          Maturity principal return: {formatFeePct(FEE_SCHEDULE.maturity_principal.feeBps)} fee. No minimum.
+          {schedule
+            ? `Maturity principal return: ${formatFeePct(schedule.maturity_principal.feeBps)} fee. No minimum.`
+            : 'Maturity fee is unavailable until the ledger returns the fee policy.'}
         </p>
       </div>
 

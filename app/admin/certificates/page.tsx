@@ -1,0 +1,238 @@
+'use client'
+
+import { useState } from 'react'
+import { BadgeCheck, Copy, Link2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { AdminShell, SectionCard } from '@/components/admin-shell'
+import {
+  createAdminCertificateShare,
+  loadAdminCertificate,
+  type AdminCertificateKind,
+  type AdminCertificateRecord,
+} from '@/lib/admin-certificates-api'
+
+const KIND_LABEL: Record<AdminCertificateKind, string> = {
+  withdrawal: 'Withdrawal certificate',
+  investment: 'Investment certificate',
+}
+
+function money(record: AdminCertificateRecord): string {
+  if (record.amount == null) return '—'
+  return `${record.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${record.currency ?? 'USDT'}`
+}
+
+export default function AdminCertificatesPage() {
+  const [kind, setKind] = useState<AdminCertificateKind>('withdrawal')
+  const [id, setId] = useState('')
+  const [record, setRecord] = useState<AdminCertificateRecord | null>(null)
+  const [shareUrl, setShareUrl] = useState('')
+  const [expiresAt, setExpiresAt] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function lookup() {
+    setLoading(true)
+    setError('')
+    setMessage('')
+    setRecord(null)
+    setShareUrl('')
+    setExpiresAt('')
+    try {
+      const found = await loadAdminCertificate(kind, id.trim())
+      if (!found) {
+        setError(`No ${KIND_LABEL[kind].toLowerCase()} found for record #${id}.`)
+        return
+      }
+      setRecord(found)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load this certificate.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function createShare() {
+    if (!record) return
+    setSharing(true)
+    setError('')
+    setMessage('')
+    try {
+      const share = await createAdminCertificateShare(record.kind, record.id)
+      if (!share) {
+        setError('The ledger did not return a public link.')
+        return
+      }
+      setShareUrl(share.url)
+      setExpiresAt(share.expiresAt ?? '')
+      setMessage('Admin public link created. It can be opened without the member session.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to create a public link.')
+    } finally {
+      setSharing(false)
+    }
+  }
+
+  async function copy() {
+    if (!shareUrl) return
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setMessage('Public link copied.')
+    } catch {
+      setError('Copy is unavailable in this browser — select the link and copy it manually.')
+    }
+  }
+
+  return (
+    <AdminShell eyebrow="Admin" title="Certificates">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <SectionCard title="Look up a certificate" action="Read-only ledger view" icon={Search}>
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void lookup()
+            }}
+          >
+            <label className="flex-1 text-sm text-slate-300">
+              <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Certificate type</span>
+              <select
+                value={kind}
+                onChange={(event) => setKind(event.target.value as AdminCertificateKind)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+              >
+                <option value="withdrawal">Withdrawal</option>
+                <option value="investment">Investment</option>
+              </select>
+            </label>
+            <label className="flex-1 text-sm text-slate-300">
+              <span className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Record ID</span>
+              <input
+                value={id}
+                onChange={(event) => setId(event.target.value.replace(/[^\d]/g, ''))}
+                inputMode="numeric"
+                placeholder="e.g. 1284"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 placeholder:text-slate-600"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={loading || !id}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {loading ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Search size={15} aria-hidden="true" />}
+              {loading ? 'Loading…' : 'Load'}
+            </button>
+          </form>
+
+          {error && (
+            <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
+              {error}
+            </p>
+          )}
+          {message && <p role="status" className="mt-4 text-sm text-emerald-200">{message}</p>}
+
+          {record && (
+            <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-slate-500">{KIND_LABEL[record.kind]} · record #{record.id}</p>
+                  <p className="mt-1 font-mono text-sm text-slate-200">{record.certificateId}</p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                    record.verified
+                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
+                      : 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+                  }`}
+                >
+                  {record.verified ? <ShieldCheck size={13} aria-hidden="true" /> : <ShieldAlert size={13} aria-hidden="true" />}
+                  {record.verified ? 'Verified by Madallion Fund' : 'Verification pending'}
+                </span>
+              </div>
+
+              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Ledger status</dt>
+                  <dd className="mt-1 text-slate-200">{record.status || 'Not returned'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Amount</dt>
+                  <dd className="mt-1 text-slate-200">{money(record)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Holder</dt>
+                  <dd className="mt-1 text-slate-200">{record.holder ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Reference</dt>
+                  <dd className="mt-1 break-all text-slate-200">{record.reference ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Issued</dt>
+                  <dd className="mt-1 text-slate-200">{record.issuedAt ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">Existing public link</dt>
+                  <dd className="mt-1 text-slate-200">
+                    {record.signedShareUrl ? (
+                      <a href={record.signedShareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-emerald-300 underline">
+                        <Link2 size={12} aria-hidden="true" /> Open
+                      </a>
+                    ) : (
+                      'None'
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void createShare()}
+                  disabled={sharing}
+                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm font-semibold text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {sharing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <BadgeCheck size={14} aria-hidden="true" />}
+                  {sharing ? 'Creating…' : 'Create public link'}
+                </button>
+                {shareUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void copy()}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-200"
+                  >
+                    <Copy size={14} aria-hidden="true" /> Copy link
+                  </button>
+                )}
+              </div>
+
+              {shareUrl && (
+                <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
+                  <p className="break-all text-xs text-emerald-200">{shareUrl}</p>
+                  {expiresAt && <p className="mt-1 text-[11px] text-slate-500">Expires {expiresAt}</p>}
+                </div>
+              )}
+
+              <details className="mt-4">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-400">Raw ledger response</summary>
+                <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-black/40 p-3 text-[11px] text-slate-400">
+                  {JSON.stringify(record.raw, null, 2)}
+                </pre>
+              </details>
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard title="Verification rules" action="Applied to every card" icon={ShieldCheck}>
+          <ul className="space-y-3 text-sm leading-6 text-slate-300">
+            <li>The ledger must return <code className="text-emerald-300">is_verified</code> as true.</li>
+            <li>The record status must be settled: paid, completed, matured, success, credited, or approved.</li>
+            <li>Pending records render as an unverified record and hide the public proof card.</li>
+            <li>Signed links are created server-side and expire. The browser never invents a verified state.</li>
+          </ul>
+        </SectionCard>
+      </div>
+    </AdminShell>
+  )
+}

@@ -30,7 +30,7 @@ export default function AdminUsersPage() {
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState('')
-  const [adjust, setAdjust] = useState({ direction: 'credit', amount: '', currency: 'NGN', reason: '' })
+  const [adjust, setAdjust] = useState({ direction: 'credit', amount: '', currency: 'USDT', reason: '' })
   const [adjusting, setAdjusting] = useState(false)
   const [adjustMessage, setAdjustMessage] = useState('')
   const [adjustError, setAdjustError] = useState('')
@@ -72,7 +72,7 @@ export default function AdminUsersPage() {
         return
       }
       setAdjustMessage('Balance adjustment posted.')
-      setAdjust({ direction: 'credit', amount: '', currency: 'NGN', reason: '' })
+      setAdjust({ direction: 'credit', amount: '', currency: 'USDT', reason: '' })
       setProfile(await loadUser360(selectedUser.id))
       await users.mutate()
     } catch (cause) {
