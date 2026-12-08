@@ -22,6 +22,8 @@ import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
+import { getDepositAddress } from '@/lib/deposit-address'
+import type { AddressGuard } from '@/lib/address-book'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { investmentProjectedValue } from '@/lib/plan-tiers'
 import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT, WITHDRAWAL_PRESETS } from '@/lib/program-limits'
@@ -41,6 +43,8 @@ import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
+import { DepositNetworkPanel } from '@/components/deposit-network-panel'
+import { OnChainStatus } from '@/components/on-chain-status'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalProofPanel } from '@/components/withdrawal-proof-panel'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
@@ -102,6 +106,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [actionMessage, setActionMessage] = useState('')
   const [payoutReady, setPayoutReady] = useState(false)
   const [payoutDestination, setPayoutDestination] = useState<PayoutDestination | null>(null)
+  const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
+  const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
+  const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
   const [planContext, setPlanContext] = useState('')
@@ -117,6 +124,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setNetwork(destination.network)
     }
   }, [])
+  const handlePayoutGuard = useCallback((guard: AddressGuard | null) => setPayoutGuard(guard), [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -306,6 +314,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setAmount('')
     setError('')
     setActionMessage('')
+    setWithdrawalConfirmOpen(false)
+    setWithdrawalConfirmed(false)
   }
   const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
   const networkError = !network
@@ -327,7 +337,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           ? 'Amount exceeds your available balance.'
           : ''
 
-  async function submitWalletAction() {
+  async function submitWalletAction(confirmed = false) {
     setError('')
     setActionMessage('')
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
@@ -365,6 +375,27 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     if (mode === 'withdraw' && !payoutReady) {
       setError('Save a crypto payout wallet before requesting a withdrawal.')
       return
+    }
+    if (mode === 'withdraw' && payoutGuard && !payoutGuard.allowed) {
+      setError(payoutGuard.message)
+      return
+    }
+    if (mode === 'withdraw' && !confirmed) {
+      setWithdrawalConfirmOpen(true)
+      setWithdrawalConfirmed(false)
+      return
+    }
+    if (mode === 'deposit' && network) {
+      try {
+        const deposit = await getDepositAddress(asset, network)
+        if (!deposit.address) {
+          setError(`The ${asset} deposit address on ${NETWORK_LABELS[network]} is not configured yet. Do not send funds.`)
+          return
+        }
+      } catch {
+        setError('Unable to load the deposit address. Do not send funds until it is available.')
+        return
+      }
     }
     setSubmitting(true)
     try {
@@ -606,12 +637,16 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     </label>
                   </div>
                 )}
+                {mode === 'deposit' && network && <DepositNetworkPanel asset={asset} network={network} />}
                 {mode === 'withdraw' && (
-                  <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
-                    {payoutDestination
-                      ? `Payout wallet: ${payoutDestination.asset} on ${NETWORK_LABELS[payoutDestination.network]} · ${payoutDestination.address_masked ?? 'saved'}`
-                      : 'Save a crypto payout wallet below before withdrawing.'}
-                  </p>
+                  <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
+                    <p>
+                      {payoutDestination
+                        ? `Payout wallet: ${payoutDestination.asset} on ${NETWORK_LABELS[payoutDestination.network]} · ${payoutDestination.address_masked ?? 'saved'}`
+                        : 'Save a crypto payout wallet below before withdrawing.'}
+                    </p>
+                    {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
+                  </div>
                 )}
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
                   <p className="text-xs text-[#8eaea0]">Enter amount ({displayAsset})</p>
@@ -660,9 +695,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
                 <button
                   type="button"
-                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && (!payoutReady || !schedule)) || (mode === 'deposit' && Boolean(networkError))}
+                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && (!payoutReady || !schedule || Boolean(payoutGuard && !payoutGuard.allowed))) || (mode === 'deposit' && Boolean(networkError))}
                   className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
-                  onClick={submitWalletAction}
+                  onClick={() => void submitWalletAction()}
                 >
                   {mode === 'deposit' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                   {submitting ? 'Submitting…' : mode === 'deposit' ? 'Continue deposit' : 'Withdraw'}
@@ -683,7 +718,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
               {mode === 'withdraw' && (
                 <>
-                  <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} />
+                  <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} onGuard={handlePayoutGuard} />
                   <WithdrawalRequestCard walletBalance={walletBalance} firstWithdrawal={firstWithdrawal} />
                   <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
                     <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
@@ -899,6 +934,45 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         )}
       </div>
 
+      {withdrawalConfirmOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title">
+          <div className="w-full max-w-md rounded-3xl border border-[#dfe8e2] bg-[#f4f8f3] p-5 text-[#0b4537] shadow-2xl">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Final check</p>
+            <h2 id="withdraw-confirm-title" className="mt-1 text-xl font-semibold">Confirm network and fee</h2>
+            <p className="mt-1 text-xs leading-5 text-[#60716b]">
+              Check the destination network before you submit. On-chain transfers cannot be reversed.
+            </p>
+            <dl className="mt-4 space-y-2 rounded-2xl border border-[#dfe8e2] bg-white p-4 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(amountNum, displayAsset)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{payoutDestination ? NETWORK_LABELS[payoutDestination.network] : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Destination</dt><dd className="max-w-[60%] break-all text-right font-mono text-xs font-semibold">{payoutDestination?.address_masked ?? '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="font-semibold">You receive</dt><dd className="font-semibold text-[#2f7a4a]">{formatStable(withdrawalQuote?.net ?? 0, displayAsset)}</dd></div>
+            </dl>
+            <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              <input type="checkbox" checked={withdrawalConfirmed} onChange={(event) => setWithdrawalConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b4537]" />
+              I checked the network, address, and fee. I understand this withdrawal cannot be reversed after broadcast.
+            </label>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setWithdrawalConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!withdrawalConfirmed || submitting}
+                onClick={() => {
+                  setWithdrawalConfirmOpen(false)
+                  void submitWalletAction(true)
+                }}
+                className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {submitting ? 'Submitting…' : 'Confirm withdrawal'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <InviteEarnPopup />
       <MemberTabBar />
       <WithdrawalShareDialog
@@ -946,6 +1020,7 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
           <p className="mt-1 text-xs text-[#708079]">
             {timestamp ? new Date(timestamp).toLocaleString() : 'Date unavailable'} · {String(row.status ?? 'recorded')}
           </p>
+          <OnChainStatus transaction={row} />
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

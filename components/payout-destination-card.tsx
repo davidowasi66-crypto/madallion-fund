@@ -2,8 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { CheckCircle2, ChevronRight, LockKeyhole, PencilLine } from 'lucide-react'
+import { BookUser, CheckCircle2, ChevronRight, Clock3, LockKeyhole, PencilLine, ShieldCheck, Trash2 } from 'lucide-react'
 import { savePayoutDestination } from '@/lib/investment-api'
+import {
+  addressBookGuard,
+  addressCooldownRemaining,
+  allowlistAddressBookEntry,
+  formatCooldown,
+  loadAddressBook,
+  removeAddressBookEntry,
+  upsertAddressBookEntry,
+  type AddressBookEntry,
+  type AddressGuard,
+} from '@/lib/address-book'
 import { memberSafeError } from '@/lib/member-routes'
 import {
   loadPayoutDestination,
@@ -25,9 +36,11 @@ import {
 export function PayoutDestinationCard({
   onReady,
   onDestination,
+  onGuard,
 }: {
   onReady: (ready: boolean) => void
   onDestination?: (destination: PayoutDestination | null) => void
+  onGuard?: (guard: AddressGuard | null) => void
 }) {
   const { data, error, isLoading, mutate } = useSWR(PAYOUT_DESTINATION_SWR_KEY, loadPayoutDestination, {
     revalidateOnFocus: false,
@@ -40,12 +53,23 @@ export function PayoutDestinationCard({
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const [savedMessage, setSavedMessage] = useState('')
+  const [addressBook, setAddressBook] = useState<AddressBookEntry[]>([])
+  const [bookMessage, setBookMessage] = useState('')
   const destination = data ?? null
+  const destinationGuard = destination ? addressBookGuard(destination) : null
+
+  useEffect(() => {
+    setAddressBook(loadAddressBook())
+    const refresh = () => setAddressBook(loadAddressBook())
+    window.addEventListener('madallion-address-book-changed', refresh)
+    return () => window.removeEventListener('madallion-address-book-changed', refresh)
+  }, [])
 
   useEffect(() => {
     onReady(Boolean(destination))
     onDestination?.(destination)
-  }, [destination, onDestination, onReady])
+    onGuard?.(destinationGuard)
+  }, [destination, destinationGuard?.allowed, destinationGuard?.message, onDestination, onGuard, onReady])
 
   function startEditing() {
     if (!destination) return
@@ -93,13 +117,39 @@ export function PayoutDestinationCard({
         }
       setAddress('')
       setEditing(false)
-      setSavedMessage(`${asset} on ${NETWORK_LABELS[network]} saved securely.`)
+      upsertAddressBookEntry({ asset, network, address: address.trim() })
+      setAddressBook(loadAddressBook())
+      setSavedMessage(`${asset} on ${NETWORK_LABELS[network]} saved securely. New addresses have a 24-hour withdrawal cooldown.`)
       await mutate(result, { revalidate: false })
     } catch (cause) {
       setSaveError(memberSafeError(cause, 'Unable to save your crypto payout destination. Please try again.'))
     } finally {
       setSaving(false)
     }
+  }
+
+  function useBookEntry(entry: AddressBookEntry) {
+    setAsset(entry.asset)
+    setNetwork(entry.network)
+    setAddress(entry.address)
+    setMemo('')
+    setSaveError('')
+    setSavedMessage('')
+    setBookMessage('')
+    setEditing(true)
+  }
+
+  function allowlistEntry(entry: AddressBookEntry) {
+    const next = allowlistAddressBookEntry(entry.id)
+    if (!next) return
+    setAddressBook(loadAddressBook())
+    setBookMessage(`${entry.address_masked} allowlisted for withdrawals.`)
+  }
+
+  function removeEntry(entry: AddressBookEntry) {
+    removeAddressBookEntry(entry.id)
+    setAddressBook(loadAddressBook())
+    setBookMessage(`${entry.address_masked} removed from this device.`)
   }
 
   const networkOptions = networksForAsset(asset)
@@ -135,6 +185,12 @@ export function PayoutDestinationCard({
               {destination.memo && <p className="mt-0.5 text-xs text-emerald-900/80">Memo: {destination.memo}</p>}
             </div>
           </div>
+          {destinationGuard && (
+            <p className={`mt-2 flex items-start gap-1.5 text-[11px] leading-4 ${destinationGuard.allowed ? 'text-emerald-800' : 'text-amber-800'}`}>
+              {destinationGuard.allowed ? <ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Clock3 size={13} className="mt-0.5 shrink-0" aria-hidden="true" />}
+              {destinationGuard.allowed ? 'This address is allowlisted for withdrawals.' : destinationGuard.message}
+            </p>
+          )}
         </div>
       ) : (
         <form className="mt-3 flex flex-col gap-3" onSubmit={submit}>
@@ -208,6 +264,56 @@ export function PayoutDestinationCard({
         </form>
       )}
       {savedMessage && <p className="mt-3 text-xs font-medium text-emerald-800" role="status">{savedMessage}</p>}
+
+      <div className="mt-4 border-t border-[#e3ece6] pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-[#60716b]">
+            <BookUser size={13} aria-hidden="true" /> Address book
+          </p>
+          <span className="text-[10px] text-[#829088]">{addressBook.length} saved on this device</span>
+        </div>
+        {addressBook.length ? (
+          <div className="mt-2 space-y-2">
+            {addressBook.map((entry) => {
+              const cooldown = addressCooldownRemaining(entry)
+              const allowlisted = Boolean(entry.allowlisted_at)
+              return (
+                <div key={entry.id} className="rounded-xl border border-[#e3ece6] bg-[#f7faf8] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-all font-mono text-[11px] font-semibold text-[#0b4537]">{entry.address_masked}</p>
+                      <p className="mt-0.5 text-[10px] text-[#60716b]">{entry.asset} on {NETWORK_LABELS[entry.network]}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[.1em] ${
+                      cooldown > 0 ? 'bg-amber-100 text-amber-800' : allowlisted ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                    }`}>
+                      {cooldown > 0 ? `Cooling ${formatCooldown(cooldown)}` : allowlisted ? 'Allowlisted' : 'Needs allowlist'}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => useBookEntry(entry)} className="rounded-lg border border-[#dfe8e2] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#0b4537]">
+                      Use
+                    </button>
+                    {cooldown === 0 && !allowlisted && (
+                      <button type="button" onClick={() => allowlistEntry(entry)} className="inline-flex items-center gap-1 rounded-lg bg-[#0b4537] px-2.5 py-1 text-[10px] font-semibold text-white">
+                        <ShieldCheck size={11} aria-hidden="true" /> Allowlist
+                      </button>
+                    )}
+                    <button type="button" onClick={() => removeEntry(entry)} aria-label={`Remove ${entry.address_masked}`} className="ml-auto rounded-lg p-1 text-[#829088] hover:bg-rose-50 hover:text-rose-700">
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="mt-2 text-[11px] leading-4 text-[#829088]">
+            Saved payout addresses appear here. New addresses cool down for 24 hours, then need allowlisting before a withdrawal can be sent.
+          </p>
+        )}
+        {bookMessage && <p className="mt-2 text-[11px] font-medium text-[#2f7a4a]" role="status">{bookMessage}</p>}
+      </div>
     </section>
   )
 }

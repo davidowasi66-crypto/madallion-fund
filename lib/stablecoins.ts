@@ -13,6 +13,25 @@ export const NETWORK_LABELS: Record<CryptoNetwork, string> = {
   BASE: 'Base',
 }
 
+/** Conservative finality thresholds shown to members before they send funds. */
+export const NETWORK_CONFIRMATIONS: Record<CryptoNetwork, number> = {
+  TRC20: 19,
+  ERC20: 12,
+  BEP20: 15,
+  SOLANA: 32,
+  POLYGON: 128,
+  BASE: 12,
+}
+
+export const NETWORK_SEND_HINTS: Record<CryptoNetwork, string> = {
+  TRC20: 'TRON addresses start with T. Only send USDT on TRC20.',
+  ERC20: 'Ethereum addresses start with 0x. Only send USDT or USDC on ERC20.',
+  BEP20: 'BNB Smart Chain addresses start with 0x. Only send USDT or USDC on BEP20.',
+  SOLANA: 'Solana addresses are base58. Only send USDT or USDC on Solana.',
+  POLYGON: 'Polygon addresses start with 0x. Only send USDT or USDC on Polygon.',
+  BASE: 'Base addresses start with 0x. Only send USDT or USDC on Base.',
+}
+
 /** USDC is not supported on Tron; keep this map conservative so a wrong network cannot be saved silently. */
 export const ASSET_NETWORKS: Record<Stablecoin, readonly CryptoNetwork[]> = {
   USDT: ['TRC20', 'ERC20', 'BEP20', 'SOLANA', 'POLYGON', 'BASE'],

@@ -10,6 +10,7 @@ import { calculateWithdrawal, formatFeePct, formatStable, withdrawalFeeBps, with
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { memberSafeError } from '@/lib/member-routes'
 import { loadPayoutDestination, PAYOUT_DESTINATION_SWR_KEY } from '@/lib/payout-destination'
+import { addressBookGuard } from '@/lib/address-book'
 import { NETWORK_LABELS } from '@/lib/stablecoins'
 import { toNumeric } from '@/lib/xano-client'
 
@@ -31,6 +32,9 @@ export function WithdrawalRequestCard({
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ reference?: string; message?: string } | null>(null)
   const [liveBalance, setLiveBalance] = useState<number | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirmed, setConfirmed] = useState(false)
+  const [, setBookVersion] = useState(0)
 
   useEffect(() => {
     const session = getXanoSession()
@@ -38,6 +42,12 @@ export function WithdrawalRequestCard({
     setSessionReady(true)
     if (!session?.authenticated) router.replace('/login?next=/dashboard/wallet')
   }, [router])
+
+  useEffect(() => {
+    const refresh = () => setBookVersion((value) => value + 1)
+    window.addEventListener('madallion-address-book-changed', refresh)
+    return () => window.removeEventListener('madallion-address-book-changed', refresh)
+  }, [])
 
   useSWR(sessionReady && authenticated ? 'withdrawal-request-wallet' : null, async () => {
     const accounts = await getMyWallet()
@@ -62,15 +72,25 @@ export function WithdrawalRequestCard({
   const quote = schedule && amount !== '' && parsedAmount > 0 ? calculateWithdrawal(parsedAmount, firstWithdrawal, schedule) : null
   const tooLow = minimum != null && amount !== '' && parsedAmount < minimum
   const tooHigh = amount !== '' && parsedAmount > balance
-  const canSubmit = Boolean(destination) && schedule != null && !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0
+  const guard = destination ? addressBookGuard(destination) : null
+  const canSubmit = Boolean(destination) && schedule != null && !busy && amount !== '' && !tooLow && !tooHigh && parsedAmount > 0 && (!guard || guard.allowed)
 
-  async function submit() {
+  async function submit(confirm = false) {
     if (!canSubmit || !destination) {
-      setError('Save a crypto payout wallet before requesting a withdrawal.')
+      setError(guard?.message ?? 'Save a crypto payout wallet before requesting a withdrawal.')
       return
     }
     if (!schedule) {
       setError('The live fee policy is unavailable. Withdrawals are paused.')
+      return
+    }
+    if (guard && !guard.allowed) {
+      setError(guard.message)
+      return
+    }
+    if (!confirm) {
+      setConfirmOpen(true)
+      setConfirmed(false)
       return
     }
     setError('')
@@ -200,14 +220,51 @@ export function WithdrawalRequestCard({
             </p>
             <button
               type="button"
-              onClick={submit}
+              onClick={() => void submit()}
               disabled={!canSubmit}
               className="rounded-full bg-[#0b4537] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
             >
               {busy ? 'Submitting…' : 'Request withdrawal'}
             </button>
           </div>
+          {guard && !guard.allowed && <p className="mt-2 text-[11px] font-medium text-amber-700">{guard.message}</p>}
         </>
+      )}
+
+      {confirmOpen && destination && schedule && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-card-confirm-title">
+          <div className="w-full max-w-md rounded-3xl border border-[#dfe8e2] bg-[#f4f8f3] p-5 text-[#0b4537] shadow-2xl">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Final check</p>
+            <h2 id="withdraw-card-confirm-title" className="mt-1 text-xl font-semibold">Confirm network and fee</h2>
+            <dl className="mt-4 space-y-2 rounded-2xl border border-[#dfe8e2] bg-white p-4 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(parsedAmount, asset)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{NETWORK_LABELS[destination.network]}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Destination</dt><dd className="max-w-[60%] break-all text-right font-mono text-xs font-semibold">{destination.address_masked ?? 'saved wallet'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(feeBps ?? 0)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="font-semibold">You receive</dt><dd className="font-semibold text-[#2f7a4a]">{formatStable(quote?.net ?? 0, asset)}</dd></div>
+            </dl>
+            <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b4537]" />
+              I checked the network, address, and fee. I understand this withdrawal cannot be reversed after broadcast.
+            </label>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!confirmed || busy}
+                onClick={() => {
+                  setConfirmOpen(false)
+                  void submit(true)
+                }}
+                className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {busy ? 'Submitting…' : 'Confirm withdrawal'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   )

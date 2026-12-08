@@ -23,6 +23,7 @@ import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
+import { OnChainStatus } from '@/components/on-chain-status'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
@@ -645,6 +646,7 @@ function TransactionRow({ transaction }: { transaction: Row }) {
         <div className="min-w-0">
           <p className="text-sm font-medium leading-5 text-[#0b4537]">{label}</p>
           <p className="mt-1 text-xs text-[#708079]">{date ? new Date(date).toLocaleDateString() : 'Recently recorded'}</p>
+          <OnChainStatus transaction={transaction} />
         </div>
       </div>
       <div className="text-right">
