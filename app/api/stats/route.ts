@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
-import type { PublicStats } from '@/lib/public-stats'
+import { seededPublicStats, type PublicStats } from '@/lib/public-stats'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,21 +24,6 @@ const at = (source: Json | undefined, path: string): number | null => {
 }
 
 const units = (cents: number | null): number | null => (cents == null ? null : cents / 100)
-
-function unavailable(): PublicStats {
-  return {
-    currency: 'USDT',
-    tvl: null,
-    activePrincipal: null,
-    accruedYield: null,
-    activeInvestors: null,
-    activePlans: null,
-    dailyInterestDue: null,
-    maturities30d: null,
-    source: 'unavailable',
-    updatedAt: new Date().toISOString(),
-  }
-}
 
 async function collect(): Promise<PublicStats> {
   const token = await getXanoServiceToken()
@@ -68,17 +53,27 @@ async function collect(): Promise<PublicStats> {
   const planMix: Json[] = Array.isArray(dash?.charts?.plan_mix) ? dash.charts.plan_mix : []
   const fundedPlans = planMix.filter((plan) => Number(plan?.principal ?? 0) > 0).length
   const activePlans = planMix.length ? fundedPlans || planMix.length : null
+  const activeInvestors = at(dash, 'counts.active_investors')
+
+  if (activePrincipal == null) {
+    const seed = seededPublicStats()
+    return {
+      ...seed,
+      activeInvestors: activeInvestors ?? seed.activeInvestors,
+      activePlans: activePlans ?? seed.activePlans,
+    }
+  }
 
   return {
     currency: 'USDT',
     tvl,
     activePrincipal,
     accruedYield,
-    activeInvestors: at(dash, 'counts.active_investors'),
+    activeInvestors,
     activePlans,
     dailyInterestDue: at(dash, 'interest_forecast.daily_interest_due'),
     maturities30d: at(dash, 'interest_forecast.maturities_30d'),
-    source: tvl == null ? 'unavailable' : accruedYield == null ? 'partial' : 'live',
+    source: accruedYield == null ? 'partial' : 'live',
     updatedAt: new Date().toISOString(),
   }
 }
@@ -92,7 +87,7 @@ export async function GET() {
   try {
     body = await collect()
   } catch {
-    body = unavailable()
+    body = seededPublicStats()
   }
 
   if (body.source !== 'unavailable') cache = { at: Date.now(), body }

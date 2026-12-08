@@ -24,22 +24,38 @@ function useItems(stats: PublicStats | undefined) {
 
 function UpdatedAt({ stats, light }: { stats: PublicStats | undefined; light: boolean }) {
   const live = stats?.source === 'live' || stats?.source === 'partial'
+  const seeded = stats?.source === 'seeded'
   const tone = light ? 'text-[#60716b]' : 'text-[#72857C]'
   const badge = live
     ? light
       ? 'border-emerald-300/40 bg-emerald-50 text-emerald-700'
       : 'border-[#B9F47F]/25 bg-[#B9F47F]/10 text-[#D9FFB2]'
-    : light
-      ? 'border-slate-200 bg-slate-50 text-slate-500'
-      : 'border-white/10 bg-white/5 text-[#91A39B]'
+    : seeded
+      ? light
+        ? 'border-amber-300/50 bg-amber-50 text-amber-700'
+        : 'border-[#C7A566]/30 bg-[#C7A566]/10 text-[#E7D3A1]'
+      : light
+        ? 'border-slate-200 bg-slate-50 text-slate-500'
+        : 'border-white/10 bg-white/5 text-[#91A39B]'
+  const dot = live
+    ? 'animate-pulse bg-[#B9F47F]'
+    : seeded
+      ? 'bg-[#C7A566]'
+      : light
+        ? 'bg-slate-400'
+        : 'bg-[#91A39B]'
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.14em] ${badge}`}>
-        <span className={`size-1.5 rounded-full ${live ? 'animate-pulse bg-[#B9F47F]' : light ? 'bg-slate-400' : 'bg-[#91A39B]'}`} aria-hidden="true" />
-        {live ? 'Live platform totals' : 'Totals syncing'}
+        <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
+        {live ? 'Live platform totals' : seeded ? 'Launch baseline' : 'Totals syncing'}
       </span>
       <p className={`text-[10px] ${tone}`}>
-        {live ? 'Ledger-reported figures' : 'Figures appear once platform reporting is enabled'}
+        {live
+          ? 'Ledger-reported figures'
+          : seeded
+            ? 'Seed totals until live ledger reporting is enabled'
+            : 'Figures appear once platform reporting is enabled'}
       </p>
     </div>
   )
@@ -90,7 +106,9 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
               {loading ? '—' : usdt(data?.tvl ?? null)}
             </p>
             <p className="mt-3 max-w-sm text-xs leading-5 text-[#91A39B]">
-              Assets under management across live plans. TVL = active principal + accrued yield, as reported by the ledger.
+              {data?.source === 'seeded'
+                ? 'Launch baseline for assets under management. Live ledger totals replace this baseline automatically.'
+                : 'Assets under management across live plans. TVL = active principal + accrued yield, as reported by the ledger.'}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
