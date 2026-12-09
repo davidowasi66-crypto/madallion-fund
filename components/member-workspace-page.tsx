@@ -922,7 +922,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
               )}
               {!loading && !error && section === 'activity' && (
-                <div className="mt-6 divide-y divide-[#e7eee8] rounded-2xl border border-[#dfe8e2] soft-3d-responsive px-5 lg:divide-white/10 lg:border-white/10">
+                <div className="mt-6 divide-y divide-white/10 rounded-2xl border border-white/10 soft-3d-dark px-5">
                   {rows.length ? (
                     rows.map((row, index) => <Transaction key={row.id ?? index} row={row} memberName={memberName} />)
                   ) : (
@@ -1005,29 +1005,31 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
   const kind = String(row.type ?? row.kind ?? row.description ?? '').toLowerCase()
   const shareableProof = /deposit|funding|top.?up|withdraw|cash.?out|payout|disburs/.test(kind)
   return (
-    <article className="flex items-center justify-between gap-4 py-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          className={`rounded-full p-2 ${
-            amount >= 0
-              ? 'bg-[#eef7eb] text-[#2f7a4a] lg:bg-[#183e31] lg:text-[#b9f47f]'
-              : 'bg-[#fff0e8] text-[#c45c2a] lg:bg-[#3c2925] lg:text-[#ffb19d]'
-          }`}
-        >
-          {amount >= 0 ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-        </span>
-        <div className="min-w-0">
-          <p className="text-sm font-medium leading-5 text-[#0b4537] lg:text-white">{label}</p>
-          <p className="mt-1 text-xs text-[#708079]">
-            {timestamp ? new Date(timestamp).toLocaleString() : 'Date unavailable'} · {String(row.status ?? 'recorded')}
-          </p>
-          <OnChainStatus transaction={row} />
+    <article className="py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className={`mt-0.5 shrink-0 rounded-full p-2 ${
+              amount >= 0
+                ? 'bg-[#183e31] text-[#b9f47f]'
+                : 'bg-[#3c2925] text-[#ffb19d]'
+            }`}
+          >
+            {amount >= 0 ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium leading-5 text-white">{label}</p>
+            <p className="mt-1 text-xs text-[#a8c7b8]">
+              {timestamp ? new Date(timestamp).toLocaleString() : 'Date unavailable'} · {String(row.status ?? 'recorded')}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <p className="whitespace-nowrap text-sm font-semibold text-white">{toMoney(Math.abs(amount), '0 USDT')}</p>
+          {shareableProof && <PaymentProof transaction={row} memberName={memberName} />}
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <p className="whitespace-nowrap text-sm font-semibold text-[#0b4537] lg:text-white">{toMoney(Math.abs(amount), '0 USDT')}</p>
-        {shareableProof && <PaymentProof transaction={row} memberName={memberName} />}
-      </div>
+      <OnChainStatus transaction={row} variant="dark" />
     </article>
   )
 }

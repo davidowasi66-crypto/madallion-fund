@@ -365,7 +365,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-lg border border-[#dfe8e2] bg-white px-2 py-1 text-[10px] font-semibold text-[#0b4537] lg:border-white/15 lg:bg-transparent lg:text-[#b9f47f]"
+        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-[#b9f47f]"
       >
         <Share2 size={10} aria-hidden="true" /> {withdrawal ? 'Share certificate' : 'Share proof'}
       </button>

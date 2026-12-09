@@ -635,31 +635,33 @@ function TransactionRow({ transaction }: { transaction: Row }) {
   const date = transaction.created_at ?? transaction.createdAt ?? transaction.date
   const pending = String(transaction.status ?? '').toLowerCase() === 'pending'
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          className={`rounded-full p-2 ${
-            amount >= 0 ? 'bg-[#eef7eb] text-[#2f7a4a]' : 'bg-[#fff0e8] text-[#c45c2a]'
-          }`}
-        >
-          {amount >= 0 ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}
-        </span>
-        <div className="min-w-0">
-          <p className="text-sm font-medium leading-5 text-[#0b4537]">{label}</p>
-          <p className="mt-1 text-xs text-[#708079]">{date ? new Date(date).toLocaleDateString() : 'Recently recorded'}</p>
-          <OnChainStatus transaction={transaction} />
+    <div className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className={`mt-0.5 shrink-0 rounded-full p-2 ${
+              amount >= 0 ? 'bg-[#eef7eb] text-[#2f7a4a]' : 'bg-[#fff0e8] text-[#c45c2a]'
+            }`}
+          >
+            {amount >= 0 ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium leading-5 text-[#0b4537]">{label}</p>
+            <p className="mt-1 text-xs text-[#708079]">{date ? new Date(date).toLocaleDateString() : 'Recently recorded'}</p>
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={`text-sm font-semibold ${amount >= 0 ? 'text-[#2f7a4a]' : 'text-[#c45c2a]'}`}>
+            {amount >= 0 ? '+' : '-'}
+            {toMoney(Math.abs(amount), '0 USDT')}
+          </p>
+          <p className="mt-1 flex items-center justify-end gap-1 text-xs text-[#708079]">
+            {pending ? <Clock3 size={12} /> : <CircleCheck size={12} />}
+            {pending ? 'Pending' : 'Posted'}
+          </p>
         </div>
       </div>
-      <div className="text-right">
-        <p className={`text-sm font-semibold ${amount >= 0 ? 'text-[#2f7a4a]' : 'text-[#c45c2a]'}`}>
-          {amount >= 0 ? '+' : '-'}
-          {toMoney(Math.abs(amount), '0 USDT')}
-        </p>
-        <p className="mt-1 flex items-center justify-end gap-1 text-xs text-[#708079]">
-          {pending ? <Clock3 size={12} /> : <CircleCheck size={12} />}
-          {pending ? 'Pending' : 'Posted'}
-        </p>
-      </div>
+      <OnChainStatus transaction={transaction} />
     </div>
   )
 }
