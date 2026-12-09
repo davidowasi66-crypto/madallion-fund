@@ -11,7 +11,7 @@ const nextConfig = {
     NEXT_PUBLIC_XANO_ADMIN_URL:
       process.env.NEXT_PUBLIC_XANO_ADMIN_URL ?? process.env.XANO_ADMIN_URL,
     NEXT_PUBLIC_XANO_PAYMENT_URL:
-      process.env.NEXT_PUBLIC_XANO_PAYMENT_URL ?? process.env.XANO_PAYMENT_URL,
+      process.env.NEXT_PUBLIC_XANO_PAYMENT_URL ?? process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS,
   },
   allowedDevOrigins: [
     'work-1-bwvjjsbljxkanmbo.prod-runtime.all-hands.dev',

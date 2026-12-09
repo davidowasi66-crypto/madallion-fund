@@ -390,7 +390,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
                 {!USDT_CRYPTO_RAILS_ENABLED && (
                   <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
-                    USDT {USDT_NETWORK} funding and payouts are not configured in the payment service yet. Bank/NGN endpoints are intentionally not called, so no transfer can be started here.
+                    USDT {USDT_NETWORK} funding and payouts are not configured in the payment service yet, so no transfer can be started here.
                   </p>
                 )}
 
