@@ -157,6 +157,8 @@ export default function PaymentEventsPage() {
                 <div className="flex justify-between gap-3"><dt>Amount</dt><dd>{verification.amount_minor != null ? `${(verification.amount_minor / 100).toLocaleString('en-US')} ${verification.asset ?? ''}` : '—'}</dd></div>
                 <div className="flex justify-between gap-3"><dt>Confirmations</dt><dd>{verification.confirmations ?? 0} / {verification.required_confirmations ?? 0}</dd></div>
                 <div className="flex justify-between gap-3"><dt>Event</dt><dd>#{verification.event_id ?? '—'}</dd></div>
+                <div className="flex justify-between gap-3"><dt>Auto-credit</dt><dd>{verification.auto_credit?.credited ? 'Posted to member wallet' : (verification.auto_credit?.reason ?? 'Not applied')}</dd></div>
+                {verification.auto_credit?.sweep && <div className="flex justify-between gap-3"><dt>Sweep</dt><dd>Queued #{verification.auto_credit.sweep.id ?? '—'}</dd></div>}
               </dl>
             </div>
           )}

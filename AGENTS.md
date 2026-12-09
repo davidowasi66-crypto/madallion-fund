@@ -33,3 +33,14 @@ npx tsc --noEmit
 - `/admin/payment-points` — deposit wallets per network
 - `/admin/payment-events` — webhook and verification log, manual verify
 - `/admin/reconciliation` — stale payments and exception queue
+
+## Payment automation
+
+- `payment_settings` is a singleton row (id=1) controlling auto-credit, fee split, and sweep automation.
+- `wallet_sweep_targets` stores the cold wallet per asset/network and threshold.
+- `wallet_sweeps` is the hot-to-cold instruction queue.
+- `payments/auto_credit_deposit` credits a verified deposit and optionally queues a sweep.
+- `admin/apply-fee-split` posts fee revenue/reserve entries for settled withdrawals.
+- `/admin/payment-controls` controls the switches and targets.
+- `/admin/wallet-sweeps` records broadcast hashes and completion.
+- `/api/cron/payment-ops` runs the fee split daily.

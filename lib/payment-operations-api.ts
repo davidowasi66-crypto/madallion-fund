@@ -27,6 +27,7 @@ export type DepositVerificationResult = {
   network?: string
   asset?: string
   event_id?: number
+  auto_credit?: { credited?: boolean; reason?: string; sweep?: Record<string, any> | null }
 }
 
 export type ReconciliationResult = {
