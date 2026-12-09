@@ -179,10 +179,10 @@ export default function AccountSettingsPage() {
               <div className="mt-3 rounded-2xl border border-amber-300/25 bg-amber-400/10 p-3 text-[11px] leading-5 text-amber-100">
                 <p className="flex items-start gap-2 font-semibold">
                   <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  Check for pending deposits and withdrawals before deleting.
+                  Withdraw your active wallet balance before deleting.
                 </p>
                 <p className="mt-1">
-                  Pending transfers cannot be recovered after account deletion. There is no claim process for funds left pending.
+                  Any active wallet balance, accrued interest, or pending transfers cannot be recovered after account deletion. There is no claim process for funds left in the account.
                 </p>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
