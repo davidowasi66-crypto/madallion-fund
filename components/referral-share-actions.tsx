@@ -1,6 +1,6 @@
 'use client'
 
-import { MIN_PLAN_NGN } from '@/lib/program-limits'
+import { MIN_PLAN_USDT } from '@/lib/program-limits'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 
 import { useState } from 'react'
@@ -8,7 +8,7 @@ import { Check, Copy, Mail, MessageCircle, Send, Share2 } from 'lucide-react'
 
 function shareText(inviteUrl: string, code?: string): string {
   const codeLine = code ? ` Use invite code ${code}.` : ''
-  return `I invest with Madallion Fund. Compare transparent USDT plans and start from ${MIN_PLAN_NGN.toLocaleString('en-US')} USDT. Earn ${referralRewardRangeLabel()} when you fund and invest.${codeLine} ${inviteUrl}`
+  return `I invest with Madallion Fund. Compare transparent USDT plans and start from ${MIN_PLAN_USDT.toLocaleString('en-US')} USDT. Earn ${referralRewardRangeLabel()} when you fund and invest.${codeLine} ${inviteUrl}`
 }
 
 export function ReferralShareActions({ inviteUrl, code }: { inviteUrl: string; code?: string }) {

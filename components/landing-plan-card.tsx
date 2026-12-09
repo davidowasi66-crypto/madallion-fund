@@ -4,14 +4,16 @@ import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
+import { MIN_PLAN_USDT } from '@/lib/program-limits'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
 export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
   const rate = planDailyRate(plan)
   const days = Math.max(0, Number(plan.duration_days ?? 0))
-  const minimum = Math.max(0, Number(plan.min_amount ?? 0))
-  const maximum = Math.max(0, Number(plan.max_amount ?? 0))
+  const minimum = Math.max(MIN_PLAN_USDT, Number(plan.min_amount ?? 0))
+  const rawMaximum = Math.max(0, Number(plan.max_amount ?? 0))
+  const maximum = rawMaximum > 0 ? Math.max(minimum, rawMaximum) : 0
   const illustrativeEarnings = minimum > 0 && rate > 0 ? Math.round(minimum * (rate / 100) * days) : null
   const unavailable = planIsPaused(plan) || plan.sold_out === true || plan.availability_status === 'sold_out'
   const principalLabel =

@@ -4,7 +4,7 @@ import useSWR from 'swr'
 import Link from 'next/link'
 import { Clock3, Wallet } from 'lucide-react'
 import { getReferralCredits } from '@/lib/member-routes'
-import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { MIN_WITHDRAWAL_USDT } from '@/lib/program-limits'
 import { REFERRAL_REWARD_RANGE_NGN, referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
@@ -20,8 +20,8 @@ export function ReferralPaymentCard({
   rewardRange?: { min: number; max: number }
 }) {
   const hasCount = qualified != null && Number.isFinite(Number(qualified))
-  const ready = available >= MIN_WITHDRAWAL_NGN
-  const remaining = Math.max(0, MIN_WITHDRAWAL_NGN - available)
+  const ready = available >= MIN_WITHDRAWAL_USDT
+  const remaining = Math.max(0, MIN_WITHDRAWAL_USDT - available)
 
   return (
     <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-payment-title">
@@ -62,7 +62,7 @@ export function ReferralPaymentCard({
         </Link>
       ) : (
         <div className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
-          Withdrawals open at {money(MIN_WITHDRAWAL_NGN)}. Earn {money(remaining)} more in referral payments to reach
+          Withdrawals open at {money(MIN_WITHDRAWAL_USDT)}. Earn {money(remaining)} more in referral payments to reach
           the minimum.
         </div>
       )}

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Activity,
@@ -20,15 +20,14 @@ import {
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
-import { getMyInvestments, initializeDeposit, requestWithdrawal, type Investment } from '@/lib/investment-api'
+import { getMyInvestments, type Investment } from '@/lib/investment-api'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
-import { MIN_DEPOSIT_NGN, MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { MIN_DEPOSIT_USDT, MIN_WITHDRAWAL_USDT, USDT_CRYPTO_RAILS_ENABLED, USDT_NETWORK } from '@/lib/program-limits'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { AutoRolloverToggle, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
-import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
@@ -85,14 +84,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit')
   const [amount, setAmount] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [actionMessage, setActionMessage] = useState('')
-  const [payoutReady, setPayoutReady] = useState(false)
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
-  const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -218,67 +213,42 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setMode(next)
     setAmount('')
     setError('')
-    setActionMessage('')
   }
   const amountError = mode === 'deposit'
-    ? amountNum > 0 && amountNum < MIN_DEPOSIT_NGN
-      ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`
+    ? amountNum > 0 && amountNum < MIN_DEPOSIT_USDT
+      ? `Minimum deposit is ${toMoney(MIN_DEPOSIT_USDT)}.`
       : amountNum > 100_000
         ? 'Maximum deposit is 100,000 USDT.'
         : ''
-    : amountNum > 0 && amountNum < MIN_WITHDRAWAL_NGN
-      ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`
+    : amountNum > 0 && amountNum < MIN_WITHDRAWAL_USDT
+      ? `Minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_USDT)}.`
       : amountNum > walletBalance
         ? 'Amount exceeds your available balance.'
         : ''
 
-  async function submitWalletAction() {
+  function submitWalletAction() {
     setError('')
-    setActionMessage('')
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       setError('Enter a valid amount greater than zero.')
       return
     }
-    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_NGN) {
-      setError(`The minimum deposit is ${toMoney(MIN_DEPOSIT_NGN)}.`)
+    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_USDT) {
+      setError(`The minimum deposit is ${toMoney(MIN_DEPOSIT_USDT)}.`)
       return
     }
     if (mode === 'deposit' && amountNum > 100_000) {
       setError('The maximum deposit is 100,000 USDT.')
       return
     }
-    if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_NGN) {
-      setError(`The minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_NGN)}.`)
+    if (mode === 'withdraw' && amountNum < MIN_WITHDRAWAL_USDT) {
+      setError(`The minimum withdrawal is ${toMoney(MIN_WITHDRAWAL_USDT)}.`)
       return
     }
     if (mode === 'withdraw' && amountNum > walletBalance) {
       setError('The withdrawal amount is greater than your available balance.')
       return
     }
-    if (mode === 'withdraw' && !payoutReady) {
-      setError('Save a bank payout destination before requesting a withdrawal.')
-      return
-    }
-    setSubmitting(true)
-    try {
-      const minorUnits = Math.round(amountNum * 100)
-      const result: any = mode === 'deposit'
-        ? await initializeDeposit({ amount: minorUnits, currency: 'NGN' })
-        : await requestWithdrawal({ amount: minorUnits, currency: 'NGN' })
-      const redirect = result?.checkout_url ?? result?.payment_url ?? result?.authorization_url ?? result?.data?.checkout_url ?? result?.data?.payment_url
-      if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
-        window.location.assign(redirect)
-        return
-      }
-      setActionMessage(mode === 'deposit'
-        ? 'Deposit initialized. Follow the payment instructions returned by your payment provider.'
-        : 'Withdrawal request submitted. You can follow its status in History.')
-      setAmount('')
-    } catch (cause) {
-      setError(memberSafeError(cause, `Unable to submit your ${mode} request. Please try again.`))
-    } finally {
-      setSubmitting(false)
-    }
+    setError(`USDT ${USDT_NETWORK} transfers are unavailable until the payment service supports crypto deposits and wallet payouts. No request was sent.`)
   }
 
   return (
@@ -405,18 +375,24 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       {mode === 'deposit' ? 'Deposit' : 'Withdraw'}
                     </p>
                     <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">
-                      {mode === 'deposit' ? 'Add funds' : 'Cash out'}
+                      {mode === 'deposit' ? 'Add USDT' : 'Withdraw USDT'}
                     </h2>
                     <p className="mt-1 text-xs leading-5 text-[#60716b]">
                       {mode === 'deposit'
-                        ? 'Move money into your Madallion ledger.'
-                        : 'Request a payout to your linked bank.'}
+                        ? `Fund your Madallion ledger using USDT on ${USDT_NETWORK}.`
+                        : `Withdraw to an external USDT ${USDT_NETWORK} wallet.`}
                     </p>
                   </div>
                   <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
                     {mode === 'deposit' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
                   </span>
                 </div>
+
+                {!USDT_CRYPTO_RAILS_ENABLED && (
+                  <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900">
+                    USDT {USDT_NETWORK} funding and payouts are not configured in the payment service yet. Bank/NGN endpoints are intentionally not called, so no transfer can be started here.
+                  </p>
+                )}
 
                 {planContext && mode === 'deposit' && (
                   <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
@@ -431,7 +407,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <input
                       type="number"
                       inputMode="decimal"
-                      min={mode === 'deposit' ? MIN_DEPOSIT_NGN : MIN_WITHDRAWAL_NGN}
+                      min={mode === 'deposit' ? MIN_DEPOSIT_USDT : MIN_WITHDRAWAL_USDT}
                       max={mode === 'deposit' ? 100_000 : walletBalance}
                       step="1"
                       placeholder="0.00"
@@ -465,19 +441,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
                 <button
                   type="button"
-                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && !payoutReady)}
+                  disabled={!USDT_CRYPTO_RAILS_ENABLED || amountNum <= 0 || Boolean(amountError)}
                   className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                   onClick={submitWalletAction}
                 >
                   {mode === 'deposit' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-                  {submitting ? 'Submitting…' : mode === 'deposit' ? 'Continue deposit' : 'Withdraw'}
+                  {USDT_CRYPTO_RAILS_ENABLED ? (mode === 'deposit' ? 'Continue deposit' : 'Withdraw') : `USDT ${USDT_NETWORK} unavailable`}
                 </button>
-
-                {actionMessage && (
-                  <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                    {actionMessage}
-                  </p>
-                )}
 
                 {error && (
                   <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -486,22 +456,19 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 )}
               </section>
 
-              {mode === 'withdraw' && (
-                <>
-                  <PayoutDestinationCard onReady={handlePayoutReady} />
-                  <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
-                    <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
-                      <li className="flex items-center gap-2">
-                        <Clock3 size={14} className="text-[#65a85c]" />
-                        Processing follows ledger settlement windows
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <ArrowUpRight size={14} className="text-[#65a85c]" />
-                        Amounts subject to available balance and programme limits
-                      </li>
-                    </ul>
-                  </section>
-                </>
+              {mode === 'withdraw' && USDT_CRYPTO_RAILS_ENABLED && (
+                <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
+                  <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
+                    <li className="flex items-center gap-2">
+                      <Clock3 size={14} className="text-[#65a85c]" />
+                      USDT {USDT_NETWORK} wallet payouts only
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <ArrowUpRight size={14} className="text-[#65a85c]" />
+                      Amounts subject to available balance and programme limits
+                    </li>
+                  </ul>
+                </section>
               )}
 
               {mode === 'withdraw' && <WithdrawalProofPanel />}
@@ -547,9 +514,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   Referral payouts are added to your wallet and recorded as{' '}
                   <span className="font-semibold text-white">Referral payment</span> in transaction history.
                   {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
-                  {referralAvailable >= MIN_WITHDRAWAL_NGN
+                  {referralAvailable >= MIN_WITHDRAWAL_USDT
                     ? ' You can withdraw them with your wallet balance.'
-                    : ` Withdrawals open at ${toMoney(MIN_WITHDRAWAL_NGN)}.`}
+                    : ` Withdrawals open at ${toMoney(MIN_WITHDRAWAL_USDT)}.`}
                 </p>
 
                 <div className="mt-4 grid gap-2 sm:grid-cols-2">

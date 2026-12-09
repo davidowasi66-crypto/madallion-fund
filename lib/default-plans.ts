@@ -1,5 +1,5 @@
 // Public plan terms used when the live catalogue has not loaded yet.
-// Amount bands are denominated in USDT.
+// Amount bands are denominated in USDT, with a 10,000 USDT minimum.
 import type { Plan } from './investment-api'
 
 const plan = (input: {
@@ -26,17 +26,17 @@ const plan = (input: {
   payout_cadence: input.payout,
   referral_reward: input.referralReward,
   lock_period_days: input.days,
-  currency: 'NGN',
+  currency: 'USDT',
   status: 'active',
   featured: input.featured,
 })
 
 export const DEFAULT_PLANS: Plan[] = [
-  plan({ id: -1, name: 'Tester', min: 10, max: 50, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest upfront', description: 'Starter access.', referralReward: 0 }),
-  plan({ id: -2, name: 'Starter', min: 50, max: 150, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest upfront', description: 'Build your base.', referralReward: 10 }),
-  plan({ id: -3, name: 'Bronze', min: 150, max: 500, dailyRate: 0.39, days: 32, simpleInterest: 12.48, payout: 'Interest paid to your wallet upfront; full principal returned at maturity', description: 'A 32-day investment term. The estimated 12.48% simple interest is credited to your wallet at investment start for immediate use; the full principal remains locked and is returned at maturity.', referralReward: 20 }),
-  plan({ id: -4, name: 'Silver', min: 500, max: 1_000, dailyRate: 0.34, days: 90, simpleInterest: 30.6, payout: '2 installments: days 45 and 90', description: 'A 90-day investment term.', referralReward: 35 }),
-  plan({ id: -5, name: 'Gold', min: 1_000, max: 2_500, dailyRate: 0.31, days: 120, simpleInterest: 37.2, payout: '2 installments: days 60 and 120', description: 'A 120-day investment term.', referralReward: 50, featured: true }),
-  plan({ id: -6, name: 'Platinum', min: 2_500, max: 5_000, dailyRate: 0.29, days: 150, simpleInterest: 43.5, payout: 'Days 65, 130, and 150', description: 'A 150-day investment term.', referralReward: 75 }),
-  plan({ id: -7, name: 'Diamond', min: 5_000, max: 0, dailyRate: 0.3, days: 305, simpleInterest: 91.5, payout: 'Four quarterly installments: days 76, 152, 229, and 305', description: 'A 305-day investment term with no upper funding cap.', referralReward: 100 }),
+  plan({ id: -1, name: 'Tester', min: 10_000, max: 50_000, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest upfront', description: 'Starter access.', referralReward: 0 }),
+  plan({ id: -2, name: 'Starter', min: 50_000, max: 150_000, dailyRate: 0.4, days: 30, simpleInterest: 12, payout: 'Interest upfront', description: 'Build your base.', referralReward: 10 }),
+  plan({ id: -3, name: 'Bronze', min: 150_000, max: 500_000, dailyRate: 0.39, days: 32, simpleInterest: 12.48, payout: 'Interest paid to your wallet upfront; full principal returned at maturity', description: 'A 32-day investment term. The estimated 12.48% simple interest is credited to your wallet at investment start for immediate use; the full principal remains locked and is returned at maturity.', referralReward: 20 }),
+  plan({ id: -4, name: 'Silver', min: 500_000, max: 1_000_000, dailyRate: 0.34, days: 90, simpleInterest: 30.6, payout: '2 installments: days 45 and 90', description: 'A 90-day investment term.', referralReward: 35 }),
+  plan({ id: -5, name: 'Gold', min: 1_000_000, max: 2_500_000, dailyRate: 0.31, days: 120, simpleInterest: 37.2, payout: '2 installments: days 60 and 120', description: 'A 120-day investment term.', referralReward: 50, featured: true }),
+  plan({ id: -6, name: 'Platinum', min: 2_500_000, max: 5_000_000, dailyRate: 0.29, days: 150, simpleInterest: 43.5, payout: 'Days 65, 130, and 150', description: 'A 150-day investment term.', referralReward: 75 }),
+  plan({ id: -7, name: 'Diamond', min: 5_000_000, max: 0, dailyRate: 0.3, days: 305, simpleInterest: 91.5, payout: 'Four quarterly installments: days 76, 152, 229, and 305', description: 'A 305-day investment term with no upper funding cap.', referralReward: 100 }),
 ]

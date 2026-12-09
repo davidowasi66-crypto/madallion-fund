@@ -7,7 +7,7 @@ import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
 import { getXanoSession, xanoMe } from '@/lib/xano-auth'
 import { getReferralCredits, getReferralMe } from '@/lib/member-routes'
 import { getReferralLeaderboard, getPlans, PLANS_KEY } from '@/lib/investment-api'
-import { MIN_WITHDRAWAL_NGN } from '@/lib/program-limits'
+import { MIN_WITHDRAWAL_USDT } from '@/lib/program-limits'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
@@ -197,7 +197,7 @@ export default function AffiliatePage() {
               'They fund their wallet and make an investment.',
               `Their plan sets your reward, from ${referralRewardRangeLabel(rewardRange)} per qualified referral.`,
               'The ledger credits the referral payment to your wallet.',
-              `Withdraw it with your balance once you reach the ${money(MIN_WITHDRAWAL_NGN)} minimum.`,
+              `Withdraw it with your balance once you reach the ${money(MIN_WITHDRAWAL_USDT)} minimum.`,
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-[#F3F6F2]">
@@ -308,7 +308,7 @@ export default function AffiliatePage() {
               `Up to ${money(rewardRange.max)} per qualified referral, set by the plan your invitee funds.`,
               'Qualifies after your invitee funds their wallet and makes an investment.',
               'Paid into your wallet and recorded as Referral payment in your transaction history.',
-              `Withdraw with your wallet balance once you reach ${MIN_WITHDRAWAL_NGN.toLocaleString('en-US')} USDT.`,
+              `Withdraw with your wallet balance once you reach ${MIN_WITHDRAWAL_USDT.toLocaleString('en-US')} USDT.`,
             ].map((item) => (
               <li key={item} className="flex gap-2.5">
                 <Check size={14} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />

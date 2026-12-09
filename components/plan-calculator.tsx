@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { MIN_PLAN_NGN } from '@/lib/program-limits'
+import { MIN_PLAN_USDT } from '@/lib/program-limits'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
@@ -18,7 +18,7 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
-  const [amount, setAmount] = useState(MIN_PLAN_NGN)
+  const [amount, setAmount] = useState(MIN_PLAN_USDT)
   const [selected, setSelected] = useState(0)
   const [reinvest, setReinvest] = useState(false)
   const [terms, setTerms] = useState(2)
@@ -33,7 +33,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const theme = planTheme(plan)
   const daily = planDailyRate(plan)
   const days = Math.max(0, Number(plan?.duration_days ?? 0))
-  const minimum = Math.max(MIN_PLAN_NGN, Number(plan?.min_amount ?? MIN_PLAN_NGN))
+  const minimum = Math.max(MIN_PLAN_USDT, Number(plan?.min_amount ?? MIN_PLAN_USDT))
   const maximum = planBandMaximum(plan, minimum)
   const sliderMaximum = maximum ?? Math.max(minimum * 20, minimum + 10_000)
   const amountIsValid = Number.isFinite(amount) && amount >= minimum && (maximum === null || amount <= maximum)
@@ -100,7 +100,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
-    const nextMinimum = Math.max(MIN_PLAN_NGN, Number(nextPlan?.min_amount ?? MIN_PLAN_NGN))
+    const nextMinimum = Math.max(MIN_PLAN_USDT, Number(nextPlan?.min_amount ?? MIN_PLAN_USDT))
     const nextMaximum = planBandMaximum(nextPlan, nextMinimum)
     setSelected(index)
     setAmount((current) => {
@@ -189,8 +189,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                     </span>
                   </span>
                   <span className="mt-0.5 block text-[10px] leading-4" style={metaStyle}>
-                    {span}d · {money(Number(item.min_amount ?? 0))}
-                    {Number(item.max_amount ?? 0) > 0 ? ` – ${money(Number(item.max_amount))}` : '+'}
+                    {span}d · {money(Math.max(MIN_PLAN_USDT, Number(item.min_amount ?? 0)))}
+                    {Number(item.max_amount ?? 0) > 0 ? ` – ${money(Math.max(MIN_PLAN_USDT, Number(item.max_amount)))}` : '+'}
                   </span>
                   <span className="block text-[10px] leading-4" style={metaStyle}>
                     +{(rate * span).toFixed(1)}% over term

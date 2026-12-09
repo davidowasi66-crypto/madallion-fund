@@ -33,6 +33,7 @@ import { PublicStats } from '@/components/public-stats'
 import { DEFAULT_PLANS } from '@/lib/default-plans'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRangeLabel } from '@/lib/referral-rewards'
+import { MIN_PLAN_USDT, USDT_CRYPTO_RAILS_ENABLED, USDT_NETWORK } from '@/lib/program-limits'
 
 const BRAND = 'Madallion fund'
 
@@ -65,7 +66,7 @@ const trustItems = [
   {
     icon: LockKeyhole,
     title: 'Account protection',
-    copy: 'A saved payout destination and clear ledger activity keep withdrawals predictable.',
+    copy: `USDT ${USDT_NETWORK} wallet payouts will be available once crypto rails are configured.`,
   },
 ]
 
@@ -74,14 +75,14 @@ const steps = [
     number: '01',
     icon: UserPlus,
     title: 'Create and fund',
-    copy: 'Set up your account, choose a plan, and add a payout destination.',
+    copy: `Set up your account and choose a plan. USDT ${USDT_NETWORK} funding is not enabled yet.`,
     offset: 'sm:ml-16',
   },
   {
     number: '02',
     icon: Wallet,
     title: 'Fund your wallet',
-    copy: 'Deposit USDT into your wallet. Every movement is recorded in your ledger.',
+    copy: `USDT deposits will use a verified ${USDT_NETWORK} address after crypto rails are configured.`,
     offset: 'sm:ml-8',
   },
   {
@@ -95,7 +96,7 @@ const steps = [
     number: '04',
     icon: TrendingUp,
     title: 'Track to maturity',
-    copy: 'Follow progress and payout dates, then withdraw to your verified bank account.',
+    copy: `Follow progress and payout dates. USDT ${USDT_NETWORK} withdrawals are not enabled yet.`,
     offset: 'sm:ml-12',
   },
 ]
@@ -123,7 +124,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'What do I need to start?',
-    'You need to be an eligible resident and have a valid bank account for payouts. The minimum for each plan is shown on its plan card.',
+    `You need to be an eligible resident and have a compatible USDT ${USDT_NETWORK} wallet for crypto payouts. Funding and payouts are currently unavailable while crypto rails are configured. The minimum for each plan is shown on its plan card.`,
   ],
 ]
 
@@ -161,10 +162,10 @@ export default function Home() {
   const displayPlans = (availablePlans.length ? availablePlans : plans).slice(0, 3)
   const spotlight = displayPlans[0] ?? DEFAULT_PLANS[0]
   const minimums = plans.map((plan) => Number(plan.min_amount ?? 0)).filter((value) => value > 0)
-  const startingMinimum = minimums.length ? Math.min(...minimums) : 10_000
+  const startingMinimum = Math.max(MIN_PLAN_USDT, minimums.length ? Math.min(...minimums) : MIN_PLAN_USDT)
   const spotlightRate = planDailyRate(spotlight)
   const spotlightDays = Math.max(0, Number(spotlight.duration_days ?? 0))
-  const spotlightMinimum = Math.max(0, Number(spotlight.min_amount ?? 0))
+  const spotlightMinimum = Math.max(MIN_PLAN_USDT, Number(spotlight.min_amount ?? MIN_PLAN_USDT))
   const spotlightEarnings =
     spotlightMinimum > 0 && spotlightRate > 0
       ? Math.round(spotlightMinimum * (spotlightRate / 100) * spotlightDays)
@@ -177,7 +178,7 @@ export default function Home() {
       <div className="border-b border-[#C7A566]/15 bg-[#040D0A] text-[#D9E2DE]">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-2 text-center text-[10px] font-semibold tracking-[.08em] sm:text-[11px] lg:px-8">
           <ShieldCheck size={13} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
-          Ledger-backed records · Clear plan terms · Verified payouts
+          Ledger-backed records · Clear plan terms · {USDT_CRYPTO_RAILS_ENABLED ? `USDT ${USDT_NETWORK} rails enabled` : `USDT ${USDT_NETWORK} funding and payouts unavailable`}
           <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion USDT</span>
         </div>
       </div>
@@ -554,10 +555,10 @@ export default function Home() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
             {[
-              { icon: Landmark, title: 'Payout destination', copy: 'Add and verify the bank account where withdrawals should land.' },
+              { icon: Landmark, title: 'Payout destination', copy: `USDT ${USDT_NETWORK} wallet payouts will be enabled after the payment service is configured.` },
               { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
               { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
-              { icon: ShieldCheck, title: 'Payout controls', copy: 'Manage the bank account where withdrawals land.' },
+              { icon: ShieldCheck, title: 'Payout controls', copy: `Withdrawals will use verified USDT ${USDT_NETWORK} wallet addresses once crypto payouts are enabled.` },
             ].map(({ icon: Icon, title, copy }, index) => (
               <article
                 key={title}

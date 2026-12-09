@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { ArrowRight } from 'lucide-react'
 import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, type Plan } from '@/lib/investment-api'
 import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
+import { MIN_PLAN_USDT, USDT_CRYPTO_RAILS_ENABLED, USDT_NETWORK } from '@/lib/program-limits'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
@@ -53,8 +54,9 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
 
   const planId = Number(plan.id)
   const hasPlanId = Number.isFinite(planId) && planId > 0
-  const minimum = Math.max(0, Number(plan.min_amount ?? 0))
-  const maximum = Math.max(0, Number(plan.max_amount ?? 0))
+  const minimum = Math.max(MIN_PLAN_USDT, Number(plan.min_amount ?? 0))
+  const rawMaximum = Math.max(0, Number(plan.max_amount ?? 0))
+  const maximum = rawMaximum > 0 ? Math.max(minimum, rawMaximum) : 0
   const ctaClass =
     variant === 'plan'
       ? 'plan-cta'
@@ -188,8 +190,10 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#EAF2ED]">Close</button>
             </div>
 
-            <p className="mt-4 rounded-xl bg-[#C7A566]/10 px-3 py-2 text-[11px] leading-5 text-[#DDE9E1]">
-              You will fund your wallet first. After the deposit clears, activate this plan from the plan table.
+            <p role="status" className="mt-4 rounded-xl bg-[#C7A566]/10 px-3 py-2 text-[11px] leading-5 text-[#DDE9E1]">
+              {USDT_CRYPTO_RAILS_ENABLED
+                ? 'You will fund your wallet first. After the deposit clears, activate this plan from the plan table.'
+                : `USDT ${USDT_NETWORK} funding is not enabled yet. No deposit or investment request will be submitted.`}
             </p>
 
             <label className="mt-4 block">
@@ -268,11 +272,11 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             </button>
             <button
               type="button"
-              disabled={submitting || Boolean(amountError())}
+              disabled={!USDT_CRYPTO_RAILS_ENABLED || submitting || Boolean(amountError())}
               onClick={() => void investFromWallet()}
               className="plan-inset plan-muted mt-2 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-60"
             >
-              {submitting ? 'Creating investment…' : 'Invest using wallet balance'}
+              {submitting ? 'Creating investment…' : USDT_CRYPTO_RAILS_ENABLED ? 'Invest using wallet balance' : `USDT ${USDT_NETWORK} investment unavailable`}
             </button>
 
             {message && (
