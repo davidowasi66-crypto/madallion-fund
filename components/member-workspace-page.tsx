@@ -45,7 +45,6 @@ import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { DepositNetworkPanel } from '@/components/deposit-network-panel'
 import { PaymentProof } from '@/components/payment-proof'
-import { WithdrawalProofPanel } from '@/components/withdrawal-proof-panel'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
 
 type Section = 'investments' | 'wallet' | 'activity'
@@ -757,8 +756,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </>
               )}
 
-              {mode === 'withdraw' && <WithdrawalProofPanel />}
-
               {mode === 'deposit' && (
                 <>
                   <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
@@ -950,7 +947,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
               )}
               {!loading && !error && section === 'activity' && (
-                <div className="mt-6 divide-y divide-white/10 rounded-2xl border border-white/10 soft-3d-dark px-5">
+                <div className="mt-6 max-h-[70vh] divide-y divide-white/10 overflow-y-auto overscroll-contain rounded-2xl border border-white/10 soft-3d-dark px-5">
                   {rows.length ? (
                     rows.map((row, index) => <Transaction key={row.id ?? index} row={row} memberName={memberName} />)
                   ) : (
