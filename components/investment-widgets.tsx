@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import useSWR, { useSWRConfig } from 'swr'
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarPlus, Lock, PlusCircle, RotateCw } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, Check, Lock, PlusCircle, RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan, type PendingPlan } from '@/lib/plan-links'
 import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
@@ -254,7 +254,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         <div className="mt-5 grid gap-4">
           {active.slice(0, 3).map((investment, index) => (
             <div key={investment.id ?? index} className="space-y-3">
-              <MaturityProgressBar investment={investment} variant="light" />
+              <MaturityTracker investment={investment} />
               <TierMigrationNotice investment={investment} onMigrated={() => void mutate()} />
             </div>
           ))}
@@ -344,6 +344,136 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
 
       {shareInvestment && <InvestmentShareDialog investment={shareInvestment} onClose={() => setShareInvestment(null)} />}
     </section>
+  )
+}
+
+export function MaturityTracker({ investment }: { investment: Investment }) {
+  const plan: Plan = investment.plan ?? { name: investment.plan_name ?? 'Investment', duration_days: 0 }
+  const principal = Number(investment.principal ?? 0)
+  const now = Date.now()
+  const startValue =
+    investment.scheduled_start_at ??
+    investment.cohort_start_at ??
+    investment.started_at ??
+    investment.start_date ??
+    investment.created_at
+  const startMs = toMs(startValue, now)
+  const maturityDate =
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date
+  const planDurationDays = Math.max(0, Number(plan.duration_days ?? 0))
+  const derivedDurationDays = maturityDate
+    ? Math.max(1, Math.round((toMs(maturityDate, startMs) - startMs) / 86_400_000))
+    : 0
+  const durationDays = planDurationDays || derivedDurationDays
+  const hasTerm = durationDays > 0 || maturityDate != null
+  const endMs = maturityDate ? toMs(maturityDate, startMs) : durationDays > 0 ? startMs + durationDays * 86_400_000 : startMs
+  const totalMs = hasTerm ? Math.max(86_400_000, endMs - startMs) : 0
+  const scheduled = startMs > now
+  const elapsedMs = scheduled || !hasTerm ? 0 : Math.max(0, Math.min(totalMs, now - startMs))
+  const computedPercent = hasTerm ? Math.min(100, Math.round((elapsedMs / totalMs) * 100)) : 0
+  const apiProgress = Number(investment.progress)
+  const percent = scheduled
+    ? 0
+    : Number.isFinite(apiProgress) && apiProgress >= 0
+      ? Math.min(100, Math.round(apiProgress <= 1 ? apiProgress * 100 : apiProgress))
+      : hasTerm
+        ? computedPercent
+        : 0
+  const daysLeft = hasTerm ? Math.max(0, Math.ceil((endMs - now) / 86_400_000)) : 0
+  const daysUntilStart = Math.max(0, Math.ceil((startMs - now) / 86_400_000))
+  const matured = hasTerm && !scheduled && (now >= endMs || percent >= 100)
+  const stage = matured ? 2 : scheduled || !hasTerm ? 0 : 1
+  const dueSoon = !matured && !scheduled && hasTerm && daysLeft <= 14
+  const planLabel = investment.plan_name ?? plan.name ?? (investment.plan_id ? `Plan #${investment.plan_id}` : 'Investment')
+  const steps = ['Active', 'Accruing', 'Matured']
+  const statusLabel = matured ? 'Matured' : scheduled ? 'Scheduled' : !hasTerm ? 'Pending' : dueSoon ? 'Due soon' : 'Active'
+  const statusClass = matured
+    ? 'bg-emerald-200 text-emerald-950'
+    : dueSoon
+      ? 'bg-amber-200 text-amber-950'
+      : 'bg-[#eef7eb] text-[#2f7a4a]'
+  const fillClass = matured ? 'bg-emerald-400' : dueSoon ? 'bg-amber-400' : 'bg-[#b9f47f]'
+
+  return (
+    <article className="rounded-2xl border border-[#dfe8e2] bg-[#f7faf6] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c]">Process to maturity</p>
+          <p className="mt-1 truncate text-sm font-semibold text-[#0b4537]">{planLabel}</p>
+          <p className="mt-0.5 text-[11px] text-[#708079]">{money(principal)} principal</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className={`rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.12em] ${statusClass}`}>
+            {statusLabel}
+          </span>
+          <p className="text-xl font-semibold leading-none text-[#0b4537]">
+            {percent}<span className="text-xs">%</span>
+          </p>
+        </div>
+      </div>
+
+      <ol className="mt-4 grid grid-cols-3 gap-2">
+        {steps.map((step, index) => {
+          const done = matured || index < stage
+          const current = !matured && index === stage
+          return (
+            <li key={step} className="flex min-w-0 flex-col items-center text-center">
+              <span
+                className={`flex size-7 items-center justify-center rounded-full border text-[10px] font-bold ${
+                  done
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : current
+                      ? 'border-[#b9f47f] bg-[#b9f47f] text-[#071a18]'
+                      : 'border-[#cbdacf] bg-white text-[#94a69d]'
+                }`}
+              >
+                {done ? <Check size={12} aria-hidden="true" /> : index + 1}
+              </span>
+              <span
+                className={`mt-1.5 text-[10px] font-bold uppercase tracking-[.06em] ${
+                  done || current ? 'text-[#0b4537]' : 'text-[#94a69d]'
+                }`}
+              >
+                {step}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+        <div className={`h-full rounded-full transition-all ${fillClass}`} style={{ width: `${matured ? 100 : percent}%` }} />
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#708079]">
+        <span>{date(startMs)}</span>
+        <span>
+          {matured
+            ? 'Principal returning'
+            : scheduled
+              ? `Starts in ${dayCountLabel(daysUntilStart)}`
+              : hasTerm
+                ? `${dayCountLabel(daysLeft)} left`
+                : 'Term pending'}
+        </span>
+        <span>{date(endMs)}</span>
+      </div>
+
+      {dueSoon && (
+        <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-4 text-amber-700">
+          <AlertTriangle size={11} className="mt-0.5 shrink-0" aria-hidden="true" />
+          Matures soon. Decide whether to reinvest or receive the payout.
+        </p>
+      )}
+
+      <p className="mt-2 text-[11px] leading-5 text-[#40544d]">
+        {matured
+          ? 'Maturity reached. Principal and settled earnings return to your wallet automatically.'
+          : scheduled
+            ? 'Maturity tracking starts when the plan begins.'
+            : 'Principal returns automatically at maturity. No claim step is needed.'}
+      </p>
+    </article>
   )
 }
 
