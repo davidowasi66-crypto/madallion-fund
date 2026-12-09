@@ -326,7 +326,7 @@ export const getMyWallet = async (): Promise<Record<string, any>[]> =>
   (list(await xanoRequest('/api:ledger-api/accounts', {}, { auth: true }), ['accounts', 'items', 'data']) as Record<string, any>[]).map(normalizeLedgerAccount)
 export const getMyCashflow = async (): Promise<Record<string, any>[]> =>
   (list(await xanoRequest('/api:ledger-api/transactions', {}, { auth: true }), ['transactions', 'items', 'data']) as Record<string, any>[]).map(normalizeLedgerTransaction)
-export const initializeDeposit = (payload: { amount: number; currency?: Stablecoin; network?: CryptoNetwork }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
+export const initializeDeposit = (payload: { amount: number; currency?: Stablecoin; network?: CryptoNetwork; idempotency_key?: string }) => xanoPaymentRequest('/deposit/initialize', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type WithdrawalRequest = {
   amount: number
   currency?: Stablecoin

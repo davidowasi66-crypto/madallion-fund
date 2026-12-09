@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link2 } from 'lucide-react'
 import { depositProofError, depositTxHashError, normalizeReceiptUrl, submitDepositProof } from '@/lib/deposit-proof-api'
 import { memberSafeError } from '@/lib/member-routes'
@@ -14,17 +14,46 @@ import {
   type Stablecoin,
 } from '@/lib/stablecoins'
 
-export function DepositProof({ amount }: { amount: number }) {
-  const [asset, setAsset] = useState<Stablecoin>('USDT')
-  const [network, setNetwork] = useState<CryptoNetwork | ''>('')
+export function DepositProof({
+  amount,
+  amountMinor,
+  reference: referenceProp = '',
+  defaultAsset = 'USDT',
+  defaultNetwork = '',
+  expiresAt = '',
+}: {
+  amount: number
+  amountMinor?: number
+  reference?: string
+  defaultAsset?: Stablecoin
+  defaultNetwork?: CryptoNetwork | ''
+  expiresAt?: string
+}) {
+  const [asset, setAsset] = useState<Stablecoin>(defaultAsset)
+  const [network, setNetwork] = useState<CryptoNetwork | ''>(defaultNetwork)
   const [txHash, setTxHash] = useState('')
-  const [reference, setReference] = useState('')
+  const [reference, setReference] = useState(referenceProp)
   const [senderAddress, setSenderAddress] = useState('')
   const [proofUrl, setProofUrl] = useState('')
   const [narration, setNarration] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (referenceProp) setReference(referenceProp)
+  }, [referenceProp])
+
+  useEffect(() => {
+    setAsset(defaultAsset)
+    if (defaultNetwork && isNetworkAllowed(defaultAsset, defaultNetwork)) setNetwork(defaultNetwork)
+  }, [defaultAsset, defaultNetwork])
+
+  const expiryLabel = useMemo(() => {
+    if (!expiresAt) return ''
+    const date = new Date(expiresAt)
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+  }, [expiresAt])
 
   const hashError = txHash ? depositTxHashError(txHash) : ''
   const urlError = depositProofError(proofUrl)
@@ -49,6 +78,10 @@ export function DepositProof({ amount }: { amount: number }) {
       setError(networkError)
       return
     }
+    if (!txHash.trim()) {
+      setError('Enter the on-chain transaction hash from your wallet or explorer.')
+      return
+    }
     const hashValidation = depositTxHashError(txHash)
     if (hashValidation) {
       setError(hashValidation)
@@ -71,7 +104,7 @@ export function DepositProof({ amount }: { amount: number }) {
         network,
         asset,
         reference: reference.trim() || undefined,
-        amount: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : undefined,
+        amount: amountMinor ?? (Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : undefined),
         sender_address: senderAddress.trim() || undefined,
         narration: narration.trim() || undefined,
       })
@@ -114,6 +147,12 @@ export function DepositProof({ amount }: { amount: number }) {
         Paste the transaction hash from your wallet or exchange. Operations will match it to your USDT or USDC deposit.
         Only public chain data is sent — never seed phrases, private keys, or exchange passwords.
       </p>
+      {(reference || expiryLabel) && (
+        <p className="mt-2 rounded-xl border border-[#d7e8c9] bg-[#f4f8f3] p-2.5 text-[11px] leading-5 text-[#40544d]">
+          {reference && <span className="block">Deposit reference: <strong className="font-mono text-[#0b4537]">{reference}</strong></span>}
+          {expiryLabel && <span className="block">Send before: <strong className="text-[#0b4537]">{expiryLabel}</strong></span>}
+        </p>
+      )}
 
       <div className="mt-3 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -165,7 +204,8 @@ export function DepositProof({ amount }: { amount: number }) {
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               autoComplete="off"
-              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm font-normal text-[#101d1a]"
+              placeholder="Auto-filled from your deposit intent"
+              className="mt-1 w-full rounded-xl border border-[#dfe8e2] px-3 py-2.5 font-mono text-sm font-normal text-[#101d1a]"
             />
           </label>
           <label className="block text-xs font-semibold text-[#60716b]">

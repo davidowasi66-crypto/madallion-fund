@@ -114,6 +114,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
+  const [depositReference, setDepositReference] = useState('')
+  const [depositExpiresAt, setDepositExpiresAt] = useState('')
   const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
@@ -401,8 +403,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setSubmitting(true)
     try {
       const minorUnits = Math.round(amountNum * 100)
+      const idempotencyKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`
       const result: any = mode === 'deposit'
-        ? await initializeDeposit({ amount: minorUnits, currency: asset, network: network || undefined })
+        ? await initializeDeposit({ amount: minorUnits, currency: asset, network: network || undefined, idempotency_key: idempotencyKey })
         : await requestWithdrawal({
             amount: minorUnits,
             currency: payoutDestination?.asset ?? asset,
@@ -411,6 +416,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             is_first_withdrawal: firstWithdrawal,
             fee_bps: schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0,
           })
+      if (mode === 'deposit') {
+        const reference = result?.reference ?? result?.data?.reference
+        const expiresAt = result?.expires_at ?? result?.data?.expires_at
+        if (reference) setDepositReference(String(reference))
+        if (expiresAt) setDepositExpiresAt(String(expiresAt))
+      }
       const redirect = result?.checkout_url ?? result?.payment_url ?? result?.authorization_url ?? result?.data?.checkout_url ?? result?.data?.payment_url
       if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
         window.location.assign(redirect)
@@ -433,7 +444,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         })
       }
       setActionMessage(mode === 'deposit'
-        ? 'Deposit request created. A crypto payment checkout will appear here once a provider is connected.'
+        ? `Deposit intent ${depositReference || result?.reference || ''} created. Send ${asset} on ${network || 'the selected network'} and submit the transaction hash below.`
         : 'Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
     } catch (cause) {
@@ -747,7 +758,14 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       update your available balance above.
                     </p>
                   </section>
-                  <DepositProof amount={amountNum} />
+                  <DepositProof
+                    amount={amountNum}
+                    amountMinor={Number.isFinite(amountNum) && amountNum > 0 ? Math.round(amountNum * 100) : undefined}
+                    reference={depositReference}
+                    defaultAsset={asset}
+                    defaultNetwork={network}
+                    expiresAt={depositExpiresAt}
+                  />
                 </>
               )}
 
