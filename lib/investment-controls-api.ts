@@ -194,9 +194,13 @@ const idempotencyKey = (): string | undefined => {
   return crypto.randomUUID()
 }
 
-export async function getFeePolicy(): Promise<InvestmentFeePolicy | null> {
+export async function getFeePolicy(asset?: string, network?: string): Promise<InvestmentFeePolicy | null> {
   try {
-    const body = unwrap(await xanoRequest('/api:ledger-api/fee-policy', { method: 'GET' }, { auth: true }))
+    const query = new URLSearchParams()
+    if (asset) query.set('asset', asset)
+    if (network) query.set('network', network)
+    const path = `/api:ledger-api/fee-policy${query.size ? `?${query.toString()}` : ''}`
+    const body = unwrap(await xanoRequest(path, { method: 'GET' }, { auth: true }))
     if (!Object.keys(body).length) return null
     const withdrawalPct = optionalNumber(body.withdrawal_fee_pct)
     return {
