@@ -44,7 +44,6 @@ import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { DepositNetworkPanel } from '@/components/deposit-network-panel'
-import { OnChainStatus } from '@/components/on-chain-status'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalProofPanel } from '@/components/withdrawal-proof-panel'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
@@ -1058,7 +1057,6 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
           {shareableProof && <PaymentProof transaction={row} memberName={memberName} />}
         </div>
       </div>
-      <OnChainStatus transaction={row} variant="dark" />
     </article>
   )
 }

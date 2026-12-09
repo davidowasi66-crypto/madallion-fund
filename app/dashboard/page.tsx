@@ -23,7 +23,6 @@ import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
-import { OnChainStatus } from '@/components/on-chain-status'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
@@ -455,10 +454,12 @@ export default function DashboardPage() {
                 <ChevronRight size={15} />
               </Link>
             </div>
-            <div className="mt-4 divide-y divide-[#e7eee8]">
-              {transactions.slice(0, 5).map((transaction, index) => (
-                <TransactionRow key={transaction.id ?? transaction.transaction_id ?? index} transaction={transaction} />
-              ))}
+            <div className="mt-4 max-h-[420px] overflow-y-auto overscroll-contain pr-1">
+              <div className="divide-y divide-[#e7eee8]">
+                {transactions.map((transaction, index) => (
+                  <TransactionRow key={transaction.id ?? transaction.transaction_id ?? index} transaction={transaction} />
+                ))}
+              </div>
               {!transactions.length && <Empty text="No transactions recorded yet." />}
             </div>
           </section>
@@ -661,7 +662,6 @@ function TransactionRow({ transaction }: { transaction: Row }) {
           </p>
         </div>
       </div>
-      <OnChainStatus transaction={transaction} />
     </div>
   )
 }
