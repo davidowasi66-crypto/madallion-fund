@@ -176,6 +176,15 @@ export default function AccountSettingsPage() {
                 <li>• Pending deposits and withdrawals must be resolved first.</li>
                 <li>• Your available balance and accrued interest must be zero.</li>
               </ul>
+              <div className="mt-3 rounded-2xl border border-amber-300/25 bg-amber-400/10 p-3 text-[11px] leading-5 text-amber-100">
+                <p className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  Check for pending deposits and withdrawals before deleting.
+                </p>
+                <p className="mt-1">
+                  Pending transfers cannot be recovered after account deletion. There is no claim process for funds left pending.
+                </p>
+              </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <label className="block text-xs font-semibold text-[#f0dada]">
                   Current password
