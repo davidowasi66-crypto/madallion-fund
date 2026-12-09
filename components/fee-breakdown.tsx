@@ -29,7 +29,7 @@ function effectiveLabel(value?: string): string {
 
 export function FeeBreakdown({ investment }: { investment: Investment }) {
   const investmentId = investment.id
-  const { data: policy, isLoading: policyLoading } = useSWR('investment-fee-policy', getFeePolicy, antiThrottleSwrConfig)
+  const { data: policy, isLoading: policyLoading } = useSWR('investment-fee-policy', () => getFeePolicy(), antiThrottleSwrConfig)
   const { data: summary, isLoading: summaryLoading } = useSWR(
     investmentId == null ? null : ['investment-fee-summary', investmentId],
     () => getInvestmentFeeSummary(investmentId!),

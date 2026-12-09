@@ -24,7 +24,6 @@ export function WithdrawalRequestCard({
   firstWithdrawal = true,
 }: { walletBalance?: number; firstWithdrawal?: boolean } = {}) {
   const router = useRouter()
-  const { schedule } = useFeeSchedule()
   const [sessionReady, setSessionReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [amount, setAmount] = useState('')
@@ -65,6 +64,7 @@ export function WithdrawalRequestCard({
   )
 
   const asset = destination?.asset ?? 'USDT'
+  const { schedule } = useFeeSchedule(destination?.asset, destination?.network)
   const balance = liveBalance ?? walletBalance ?? 0
   const parsedAmount = useMemo(() => Number(amount), [amount])
   const minimum = schedule ? withdrawalMinimum(firstWithdrawal, schedule) : null
@@ -104,14 +104,14 @@ export function WithdrawalRequestCard({
         network: destination.network,
         withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
         is_first_withdrawal: firstWithdrawal,
-        fee_bps: feeBps ?? 0,
       })
       const record = (result ?? {}) as Record<string, any>
       if (record.success === false) {
         setError(record.message ?? 'Your withdrawal request was not accepted. Please try again.')
         return
       }
-      const net = Number(record.net_amount ?? record.net_payout ?? submittedQuote.net)
+      const netMinor = record.net_amount ?? record.net_payout
+      const net = netMinor != null ? Number(netMinor) / 100 : submittedQuote.net
       setDone({
         reference: record.reference ?? record.id ?? undefined,
         message:

@@ -7,8 +7,9 @@ import { antiThrottleSwrConfig } from '@/lib/swr'
 
 export const FEE_POLICY_SWR_KEY = 'investment-fee-policy'
 
-export function useFeeSchedule() {
-  const { data, isLoading, error } = useSWR(FEE_POLICY_SWR_KEY, getFeePolicy, antiThrottleSwrConfig)
+export function useFeeSchedule(asset?: string, network?: string) {
+  const key = asset || network ? [FEE_POLICY_SWR_KEY, asset ?? '', network ?? ''] : FEE_POLICY_SWR_KEY
+  const { data, isLoading, error } = useSWR(key, () => getFeePolicy(asset, network), antiThrottleSwrConfig)
   return {
     schedule: data ? buildFeeSchedule(data) : null,
     policy: data ?? null,

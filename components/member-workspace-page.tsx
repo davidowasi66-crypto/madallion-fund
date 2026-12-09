@@ -92,7 +92,6 @@ function authFailure(message: string) {
 
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
-  const { schedule } = useFeeSchedule()
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
   const referralRange = referralRewardRange(referralRewardTiers(catalogue?.plans))
   const [menuOpen, setMenuOpen] = useState(false)
@@ -112,6 +111,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
+  const { schedule } = useFeeSchedule(
+    mode === 'withdraw' ? payoutDestination?.asset : asset,
+    mode === 'withdraw' ? payoutDestination?.network : network || undefined,
+  )
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
   const [depositReference, setDepositReference] = useState('')
@@ -423,7 +426,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             network: payoutDestination?.network ?? (network || undefined),
             withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
             is_first_withdrawal: firstWithdrawal,
-            fee_bps: schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0,
           })
       if (mode === 'deposit') {
         const reference = result?.reference ?? result?.data?.reference

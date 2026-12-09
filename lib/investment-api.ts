@@ -334,7 +334,6 @@ export type WithdrawalRequest = {
   account_id?: number
   withdrawal_type?: 'first' | 'on_demand'
   is_first_withdrawal?: boolean
-  fee_bps?: number
 }
 export const requestWithdrawal = (payload: WithdrawalRequest) => xanoPaymentRequest('/withdrawal/request', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type { PayoutDestinationInput }

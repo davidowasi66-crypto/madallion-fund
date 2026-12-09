@@ -34,6 +34,16 @@ npx tsc --noEmit
 - `/admin/payment-events` — webhook and verification log, manual verify
 - `/admin/reconciliation` — stale payments and exception queue
 
+## Fee settings
+
+- `fee_settings` table stores admin-controlled fee rules by fee type, asset, and network.
+- Resolution order: asset+network, asset+ALL, ALL+network, ALL+ALL. Missing specific rules fall back to `withdrawal`.
+- `payments/resolve_fee` performs the cascade.
+- `ledger-api/fee-policy` reads `fee_settings`; optional `asset` and `network` query params select overrides.
+- `withdrawal/request` ignores client `fee_bps` and reads the server fee rule. The legacy input remains only for old clients.
+- `/admin/fee-settings` sets rate, min/max fee, minimum amount, and enabled/disabled per stablecoin/network.
+- Fee split controls remain separate in `/admin/payment-controls`.
+
 ## Payment automation
 
 - `payment_settings` is a singleton row (id=1) controlling auto-credit, fee split, and sweep automation.
