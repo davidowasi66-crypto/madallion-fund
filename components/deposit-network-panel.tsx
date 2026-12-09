@@ -68,6 +68,19 @@ export function DepositNetworkPanel({ asset, network }: { asset: Stablecoin; net
             </button>
           </div>
           <p className="mt-2 break-all font-mono text-xs leading-5 text-white">{data.address}</p>
+          {data.memo && (
+            <p className="mt-2 rounded-lg border border-white/10 bg-black/20 px-2.5 py-2 text-[10px] leading-4 text-[#dcebe4]">
+              Memo / tag: <span className="font-mono text-white">{data.memo}</span>
+            </p>
+          )}
+          {(data.min_amount || data.max_amount) && (
+            <p className="mt-2 text-[10px] leading-4 text-[#a8c7b8]">
+              {data.min_amount ? `Minimum ${data.min_amount / 100} ${asset}` : ''}
+              {data.min_amount && data.max_amount ? ' · ' : ''}
+              {data.max_amount ? `Maximum ${data.max_amount / 100} ${asset}` : ''}
+            </p>
+          )}
+          {data.instructions && <p className="mt-2 text-[10px] leading-4 text-[#dcebe4]">{data.instructions}</p>}
           <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-4 text-[#a8c7b8]">
             <ShieldCheck size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
             Wait for {confirmations} confirmations before the balance is credited. Sending any other asset or using another network can lose funds.

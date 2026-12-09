@@ -1,0 +1,70 @@
+import { xanoAdminFunctionRequest, xanoPaymentRequest } from '@/lib/xano-auth'
+
+export type PaymentEventRecord = {
+  id: number
+  created_at?: number
+  event_type: string
+  provider?: string | null
+  reference?: string | null
+  tx_hash?: string | null
+  network?: string | null
+  asset?: string | null
+  amount?: number | null
+  status: string
+  message?: string | null
+  processed_at?: number | null
+}
+
+export type DepositVerificationResult = {
+  success?: boolean
+  verified?: boolean
+  reason?: string
+  amount?: number | null
+  amount_minor?: number | null
+  expected_amount?: number | null
+  confirmations?: number
+  required_confirmations?: number
+  network?: string
+  asset?: string
+  event_id?: number
+}
+
+export type ReconciliationResult = {
+  success?: boolean
+  counts?: Record<string, number>
+  stale_deposits?: Record<string, any>[]
+  stale_withdrawals?: Record<string, any>[]
+  missing_payout_refs?: Record<string, any>[]
+  missing_addresses?: Record<string, any>[]
+  payment_exceptions?: PaymentEventRecord[]
+}
+
+const asRecord = (value: unknown): Record<string, any> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : {}
+
+export async function listPaymentEvents(params: { event_type?: string; status?: string; search?: string } = {}): Promise<PaymentEventRecord[]> {
+  const query = new URLSearchParams()
+  if (params.event_type) query.set('event_type', params.event_type)
+  if (params.status) query.set('status', params.status)
+  if (params.search) query.set('search', params.search)
+  const suffix = query.size ? `?${query.toString()}` : ''
+  const response = await xanoAdminFunctionRequest<Record<string, any>>(`/admin/payment-events${suffix}`, { method: 'GET' })
+  const body = asRecord(response)
+  const rows = body.events ?? body.data?.events ?? body.items ?? body.data ?? []
+  return Array.isArray(rows) ? (rows as PaymentEventRecord[]) : []
+}
+
+export async function verifyDeposit(reference: string): Promise<DepositVerificationResult> {
+  const response = await xanoPaymentRequest<Record<string, any>>('payments/verify-deposit', {
+    method: 'POST',
+    body: JSON.stringify({ reference }),
+  }, true)
+  const body = asRecord(response)
+  return asRecord(body.data ?? body) as DepositVerificationResult
+}
+
+export async function getReconciliation(): Promise<ReconciliationResult> {
+  const response = await xanoAdminFunctionRequest<Record<string, any>>('/admin/reconciliation', { method: 'GET' })
+  const body = asRecord(response)
+  return asRecord(body.data ?? body) as ReconciliationResult
+}

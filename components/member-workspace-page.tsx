@@ -395,6 +395,15 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           setError(`The ${asset} deposit address on ${NETWORK_LABELS[network]} is not configured yet. Do not send funds.`)
           return
         }
+        const minor = Math.round(amountNum * 100)
+        if (deposit.min_amount && minor < deposit.min_amount) {
+          setError(`The minimum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(deposit.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
+          return
+        }
+        if (deposit.max_amount && minor > deposit.max_amount) {
+          setError(`The maximum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(deposit.max_amount / 100).toLocaleString('en-US')} ${asset}.`)
+          return
+        }
       } catch {
         setError('Unable to load the deposit address. Do not send funds until it is available.')
         return
