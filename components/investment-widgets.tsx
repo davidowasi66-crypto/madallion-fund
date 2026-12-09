@@ -29,6 +29,7 @@ import {
 } from '@/lib/investment-api'
 
 const money = (n: unknown) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
+const moneyExact = (n: unknown) => `${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
 const date = (v: any) => (v ? new Date(Number(v) < 1e12 ? Number(v) * 1000 : v).toLocaleDateString('en-US') : '—')
 const toMs = (value: unknown, fallback: number) => {
   const numeric = Number(value)
@@ -381,6 +382,20 @@ export function MaturityTracker({ investment }: { investment: Investment }) {
         : 0
   const daysLeft = hasTerm ? Math.max(0, Math.ceil((endMs - now) / 86_400_000)) : 0
   const daysUntilStart = Math.max(0, Math.ceil((startMs - now) / 86_400_000))
+  const daysElapsed = Math.floor(elapsedMs / 86_400_000)
+  const dailyPercent = investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const totalDays = hasTerm ? Math.max(1, Math.round(totalMs / 86_400_000)) : 0
+  const accruedRaw = investment.net_accrued_total ?? investment.accrued_total
+  const accruedSoFar =
+    accruedRaw != null
+      ? Number(accruedRaw)
+      : hasTerm && Number.isFinite(dailyPercent)
+        ? Number((principal * (dailyPercent / 100) * Math.max(0, scheduled ? 0 : daysElapsed)).toFixed(2))
+        : 0
+  const projectedAccrued =
+    hasTerm && Number.isFinite(dailyPercent)
+      ? Number((principal * (dailyPercent / 100) * totalDays).toFixed(2))
+      : null
   const matured = hasTerm && !scheduled && (now >= endMs || percent >= 100)
   const stage = matured ? 2 : scheduled || !hasTerm ? 0 : 1
   const dueSoon = !matured && !scheduled && hasTerm && daysLeft <= 14
@@ -457,6 +472,21 @@ export function MaturityTracker({ investment }: { investment: Investment }) {
                 : 'Term pending'}
         </span>
         <span>{date(endMs)}</span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-[#dfe8e2] bg-white/5 px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#708079]">
+            {accruedRaw != null ? 'Accrued · ledger' : 'Accrued to date'}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-[#0b4537]">{moneyExact(accruedSoFar)}</p>
+        </div>
+        <div className="rounded-xl border border-[#dfe8e2] bg-white/5 px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#708079]">Accrued at maturity</p>
+          <p className="mt-1 text-xs font-semibold text-[#0b4537]">
+            {projectedAccrued == null ? 'Pending' : moneyExact(projectedAccrued)}
+          </p>
+        </div>
       </div>
 
       {dueSoon && (
