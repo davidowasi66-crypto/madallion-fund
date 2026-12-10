@@ -351,6 +351,9 @@ export const getPayoutDestination = async () => {
   }
 }
 
+export const allowlistPayoutDestination = () =>
+  xanoPaymentRequest('/payout-destination/allowlist', { method: 'POST', body: JSON.stringify({}) }, true)
+
 export const savePayoutDestination = async (payload: PayoutDestinationInput) => {
   try {
     return await xanoPaymentRequest<Record<string, any>>('/payout-destination', { method: 'PUT', body: JSON.stringify(payload) }, true)

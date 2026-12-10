@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { BookUser, CheckCircle2, ChevronRight, Clock3, LockKeyhole, PencilLine, ShieldCheck, Trash2 } from 'lucide-react'
-import { savePayoutDestination } from '@/lib/investment-api'
+import { allowlistPayoutDestination, savePayoutDestination } from '@/lib/investment-api'
 import {
   addressBookGuard,
   addressCooldownRemaining,
@@ -139,11 +139,37 @@ export function PayoutDestinationCard({
     setEditing(true)
   }
 
-  function allowlistEntry(entry: AddressBookEntry) {
-    const next = allowlistAddressBookEntry(entry.id)
-    if (!next) return
-    setAddressBook(loadAddressBook())
-    setBookMessage(`${entry.address_masked} allowlisted for withdrawals.`)
+  async function allowlistEntry(entry: AddressBookEntry) {
+    setBookMessage('')
+    setSaveError('')
+    try {
+      const response = await allowlistPayoutDestination()
+      allowlistAddressBookEntry(entry.id)
+      setAddressBook(loadAddressBook())
+      const result = normalizePayoutDestination(response)
+      if (result) await mutate(result, { revalidate: false })
+      else await mutate()
+      setBookMessage(`${entry.address_masked} allowlisted for withdrawals.`)
+    } catch (cause) {
+      setBookMessage(memberSafeError(cause, 'Unable to allowlist this address. Try again after the cooldown.'))
+    }
+  }
+
+  async function allowlistCurrentDestination() {
+    if (!destination) return
+    setSaving(true)
+    setSaveError('')
+    setSavedMessage('')
+    try {
+      const response = await allowlistPayoutDestination()
+      const result = normalizePayoutDestination(response) ?? destination
+      await mutate(result, { revalidate: false })
+      setSavedMessage('Payout address allowlisted. Withdrawals can use this address.')
+    } catch (cause) {
+      setSaveError(memberSafeError(cause, 'Unable to allowlist this address. Try again after the cooldown.'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   function removeEntry(entry: AddressBookEntry) {
@@ -190,6 +216,16 @@ export function PayoutDestinationCard({
               {destinationGuard.allowed ? <ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Clock3 size={13} className="mt-0.5 shrink-0" aria-hidden="true" />}
               {destinationGuard.allowed ? 'This address is allowlisted for withdrawals.' : destinationGuard.message}
             </p>
+          )}
+          {destinationGuard?.needsAllowlist && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void allowlistCurrentDestination()}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#0b4537] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-60"
+            >
+              <ShieldCheck size={12} aria-hidden="true" /> {saving ? 'Allowlisting…' : 'Allowlist this address'}
+            </button>
           )}
         </div>
       ) : (
@@ -295,7 +331,7 @@ export function PayoutDestinationCard({
                       Use
                     </button>
                     {cooldown === 0 && !allowlisted && (
-                      <button type="button" onClick={() => allowlistEntry(entry)} className="inline-flex items-center gap-1 rounded-lg bg-[#0b4537] px-2.5 py-1 text-[10px] font-semibold text-white">
+                      <button type="button" onClick={() => void allowlistEntry(entry)} className="inline-flex items-center gap-1 rounded-lg bg-[#0b4537] px-2.5 py-1 text-[10px] font-semibold text-white">
                         <ShieldCheck size={11} aria-hidden="true" /> Allowlist
                       </button>
                     )}

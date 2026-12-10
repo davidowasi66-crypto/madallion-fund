@@ -115,6 +115,30 @@ export function formatCooldown(ms: number): string {
 
 export function addressBookGuard(destination: PayoutDestination | null): AddressGuard {
   if (!destination) return { allowed: false, message: 'Save a payout wallet before withdrawing.' }
+
+  // Server state is authoritative. A locally cached allowlist cannot override it.
+  if (destination.allowlisted === true) {
+    return { allowed: true, message: 'Allowlisted address.' }
+  }
+  const serverCooldownEndsAt = destination.cooldown_ends_at ? toMs(destination.cooldown_ends_at) : Number.NaN
+  if (Number.isFinite(serverCooldownEndsAt)) {
+    const remaining = serverCooldownEndsAt - Date.now()
+    if (remaining > 0) {
+      return {
+        allowed: false,
+        message: `New ${destination.asset} address on ${NETWORK_LABELS[destination.network]} is cooling down for ${formatCooldown(remaining)}.`,
+        cooldownEndsAt: serverCooldownEndsAt,
+      }
+    }
+  }
+  if (destination.allowlisted === false) {
+    return {
+      allowed: false,
+      message: 'Allowlist this address in your payout wallet card before withdrawing.',
+      needsAllowlist: true,
+    }
+  }
+
   const entry = addressBookEntryForDestination(destination)
   if (entry) {
     const remaining = addressCooldownRemaining(entry)

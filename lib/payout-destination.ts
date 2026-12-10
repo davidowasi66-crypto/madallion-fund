@@ -14,6 +14,9 @@ export type PayoutDestination = {
   address_last4?: string
   memo?: string | null
   updated_at?: string
+  allowlisted_at?: string
+  allowlisted?: boolean
+  cooldown_ends_at?: string
 }
 
 const record = (value: unknown): Record<string, any> | null =>
@@ -38,6 +41,8 @@ export function normalizePayoutDestination(response: unknown): PayoutDestination
   const last4 = String(value.address_last4 ?? value.addressLast4 ?? '').trim()
   if (!masked && !last4 && !address) return null
 
+  const allowlistedAt = value.allowlisted_at == null || value.allowlisted_at === '' ? undefined : String(value.allowlisted_at)
+  const cooldownEndsAt = value.cooldown_ends_at == null || value.cooldown_ends_at === '' ? undefined : String(value.cooldown_ends_at)
   return {
     asset,
     network,
@@ -45,6 +50,9 @@ export function normalizePayoutDestination(response: unknown): PayoutDestination
     address_last4: last4 || (address ? address.slice(-4) : undefined),
     memo: value.memo == null || value.memo === '' ? null : String(value.memo),
     updated_at: value.updated_at == null ? undefined : String(value.updated_at),
+    allowlisted_at: allowlistedAt,
+    allowlisted: value.allowlisted === true || Boolean(allowlistedAt),
+    cooldown_ends_at: cooldownEndsAt,
   }
 }
 
