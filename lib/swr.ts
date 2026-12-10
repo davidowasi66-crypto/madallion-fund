@@ -19,14 +19,19 @@ export const antiThrottleSwrConfig: SWRConfiguration = {
   revalidateOnMount: true,
   refreshInterval: 0,
   dedupingInterval: 60_000,
-  errorRetryCount: 2,
-  errorRetryInterval: 5_000,
+  errorRetryCount: 1,
+  errorRetryInterval: 10_000,
   onErrorRetry(error, _key, config, revalidate, { retryCount }) {
     if (retryCount >= (config.errorRetryCount ?? 2)) return
-    if (statusOf(error) === 429 || statusOf(error) >= 500) {
+    if (statusOf(error) === 429) {
+      // The member screens schedule their own long retry; do not add a second
+      // short retry that would land inside the same Xano rate-limit window.
+      throttleUntil = Date.now() + 70_000
+      return
+    }
+    if (statusOf(error) >= 500) {
       if (Date.now() < throttleUntil) return
       throttleUntil = Date.now() + 30_000
-      if (retryCount >= 1) return
     }
     const timer = setTimeout(
       () => void revalidate({ retryCount: retryCount + 1 }),

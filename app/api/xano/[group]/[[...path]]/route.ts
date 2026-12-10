@@ -17,8 +17,8 @@ function xanoBase(group: string) {
 const SESSION_COOKIE = 'madallion_xano_session'
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])
 
-const READ_CACHE_TTL_MS = 30_000
-const STALE_READ_CACHE_MS = 10 * 60_000
+const READ_CACHE_TTL_MS = 60_000
+const STALE_READ_CACHE_MS = 30 * 60_000
 const READ_CACHE_MAX = 200
 type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
 const readCache = new Map<string, CachedRead>()
@@ -74,7 +74,10 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
     if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`)
 
     const isRead = request.method === 'GET' || request.method === 'HEAD'
-    const key = isRead ? cacheKey(group, target, sessionToken) : ''
+    // Public catalogue reads are identical for every member. Share one cache
+    // entry instead of letting each session token spend a separate Xano call.
+    const isPublicRead = isRead && ['public', 'fee-policy', 'stats', 'activity'].includes(path[0] ?? '')
+    const key = isRead ? cacheKey(group, target, isPublicRead ? 'public' : sessionToken) : ''
     if (isRead) {
       const cached = readCache.get(key)
       if (cached && Date.now() - cached.at < READ_CACHE_TTL_MS) {

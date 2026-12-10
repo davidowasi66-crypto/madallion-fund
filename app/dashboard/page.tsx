@@ -191,10 +191,13 @@ export default function DashboardPage() {
   }, [router, loadAttempt])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || rateLimited) {
+      setShowInvestmentTracking(false)
+      return
+    }
     const timer = window.setTimeout(() => setShowInvestmentTracking(true), 2_000)
     return () => window.clearTimeout(timer)
-  }, [ready])
+  }, [ready, rateLimited])
 
   useEffect(() => {
     if (!rateLimited || autoRetries >= 3) return
@@ -203,7 +206,7 @@ export default function DashboardPage() {
       setShowInvestmentTracking(false)
       setReady(false)
       setLoadAttempt((attempt) => attempt + 1)
-    }, 30_000)
+    }, 70_000)
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetries])
 

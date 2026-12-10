@@ -48,7 +48,7 @@ export function PayoutDestinationCard({
   })
   const [editing, setEditing] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
-  const [network, setNetwork] = useState<CryptoNetwork | ''>('')
+  const [network, setNetwork] = useState<CryptoNetwork | ''>('BEP20')
   const [address, setAddress] = useState('')
   const [memo, setMemo] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -232,7 +232,7 @@ export function PayoutDestinationCard({
       ) : (
         <form className="mt-3 flex flex-col gap-3" onSubmit={submit}>
           <p className="text-xs leading-5 text-[#60716b]">
-            Save the crypto wallet that should receive withdrawals. The full address is never shown after saving.
+            Save the crypto wallet that should receive withdrawals. The full address is never shown after saving. Amounts under 50 USDT default to BEP20; Tron is available from 25 USDT.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#40544d]" htmlFor="payout-asset">

@@ -10,6 +10,8 @@ Next.js 16 frontend with a Xano backend and double-entry ledger.
 - Admin API group: `438767`
 - Admin frontend uses `/api:yYNRHo4K/*` through `xanoAdminFunctionRequest`.
 - Member payment routes use `/api:dKuEO75q/*` through `xanoPaymentRequest`.
+- Xano has no `timestamp_add_days` filter. Use `add_secs_to_timestamp` (for example, `"now"|add_secs_to_timestamp:86400`).
+- `now` inside a JSON object literal is stored as the string `"now"`. Use `"now"|add_secs_to_timestamp:0` when writing a timestamp into `metadata`.
 
 ## Payment rails
 
@@ -64,17 +66,20 @@ npx tsc --noEmit
 
 ## Early exit
 
-- `POST /api:ledger-api/investments/{investment_id}/early-exit` partially or fully exits an active investment before maturity.
-- `amount` is in minor units. Omit it to exit the full remaining principal.
-- The penalty comes from `payments/resolve_fee` with fee key `early_exit` (currently 500 bps = 5%) and applies only to the exited amount. Min/max fee rules are honoured.
-- Ledger entries debit `platform:cash:{ledger_id}` for the exit amount, credit the member principal wallet for the net payout, and credit `platform:early_exit_fee:{ledger_id}` for the penalty.
-- A full exit sets the investment status to `cancelled` and forfeits unpaid accrued interest. A partial exit reduces `principal` and leaves the contract active.
-- Requests accept an `idempotency_key`; replays return `already_processed` with the original transaction.
+- `POST /api:ledger-api/investments/{investment_id}/early-exit` is a **partial** exit. It does not close the position.
+- `amount` is in minor units. It must be at least 10 USDT and at most 30% of `metadata.original_principal`. Omit it to take the maximum allowed.
+- Partial exits open on day 7 and close 7 days before maturity. Trial positions and positions that already used their one partial exit are rejected.
+- The penalty comes from `payments/resolve_fee` with fee key `early_exit` (currently 300 bps = 3%) and applies only to the exited amount. Min/max fee rules are honoured.
+- Unpaid accrued interest on the exited slice is paid with the exit. The rest of the unpaid interest stays attached to the remaining principal.
+- Ledger entries debit `platform:cash:{ledger_id}` for the exit amount, credit the member principal wallet for the net payout, credit `platform:early_exit_fee:{ledger_id}` for the penalty, and debit `platform:interest_expense:{currency}` for any accrued interest paid.
+- A partial exit reduces `principal`, sets `metadata.partial_exit_taken`, and leaves the same rate and original maturity date.
+- Requests use the deterministic key `partial_exit:{investment_id}`; a completed replay returns `already_processed` with the original result.
 - Plan metadata `early_exit_allowed` gates the endpoint and the member UI. All active plans are enabled.
 - Member UI lives in `components/early-exit-card.tsx`, rendered on each active investment row.
 
 ## Ledger request budget
 
-- Xano rate-limits one IP after roughly ten requests per minute. `lib/xano-auth.ts` keeps a rolling seven-request/60s window in `localStorage`, serializes requests, and persists a 65s cooldown after a 429.
-- Never add fallback chains that call several Xano endpoints after a 429. `getPlans` uses the `/api/plans` BFF once and throws so SWR can retry; plan widgets share `antiThrottleSwrConfig`.
+- Xano rate-limits one IP after roughly ten requests per minute. `lib/xano-auth.ts` keeps a rolling five-request/60s window in `localStorage`, serializes requests with a 2s gap, caches GETs for 5 minutes, and persists a 70s cooldown after a 429.
+- Never add fallback chains that call several Xano endpoints after a 429. `getPlans` uses the `/api/plans` BFF once and throws so SWR can retry; plan widgets share `antiThrottleSwrConfig`, which does not add a short 429 retry.
 - The dashboard loads profile, accounts, then transactions, and skips later calls while throttled. Activity feed and referral credits are delayed so they do not compete with the first paint.
+- Do not mount the investment tracking widget while the dashboard is rate-limited; it would spend another request inside the same window.

@@ -157,7 +157,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     const timer = window.setTimeout(() => {
       setAutoRetry((count) => count + 1)
       void mutate()
-    }, 30_000)
+    }, 70_000)
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetry, mutate])
 

@@ -554,9 +554,12 @@ export type EarlyExitResult = {
   investment_id?: string
   amount_exited?: number
   remaining_principal?: number
+  original_principal?: number
   penalty?: number
   penalty_bps?: number
+  accrued_interest_paid?: number
   net_payout?: number
+  remaining_projection?: number
   currency?: string
   transaction_id?: string | number
   reference?: string
@@ -577,7 +580,7 @@ export async function requestEarlyExit(
           body: JSON.stringify({
             amount: Math.max(0, Math.round(amountMinor)),
             reason,
-            forfeit_unpaid_interest: true,
+            forfeit_unpaid_interest: false,
             ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
           }),
         },
@@ -595,9 +598,12 @@ export async function requestEarlyExit(
       investment_id: optionalString(body.investment_id) ?? String(investmentId),
       amount_exited: optionalNumber(body.amount_exited),
       remaining_principal: optionalNumber(body.remaining_principal),
+      original_principal: optionalNumber(body.original_principal),
       penalty: optionalNumber(body.penalty) ?? optionalNumber(body.early_exit_fee),
       penalty_bps: optionalNumber(body.penalty_bps) ?? optionalNumber(body.early_exit_fee_bps),
+      accrued_interest_paid: optionalNumber(body.accrued_interest_paid),
       net_payout: optionalNumber(body.net_payout),
+      remaining_projection: optionalNumber(body.remaining_projection),
       currency: optionalString(body.currency),
       transaction_id: body.transaction_id ?? (body as any).transaction?.id,
       reference: optionalString(body.reference),

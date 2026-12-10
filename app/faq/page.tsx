@@ -16,11 +16,11 @@ const items: Array<[string, string]> = [
   ],
   [
     'How do payouts work?',
-    'Interest accrues daily and settles on the cadence shown on each live plan. Principal returns automatically at maturity with no claim step.',
+    'Interest accrues daily and settles internally on the cadence shown on each live plan: daily for Trial, Starter, Bronze and Silver; monthly for Gold and Platinum; at maturity for Diamond. Principal returns automatically at maturity with no claim step.',
   ],
   [
     'What happens if I need my money early?',
-    'Early exit is not currently available through the app. Positions run to maturity unless the live plan terms say otherwise.',
+    'Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. The penalty is 3% of the amount exited. Unpaid accrued interest on that slice is paid with the exit, and the remaining principal keeps the same rate and maturity date.',
   ],
   [
     'What is growth mode?',
@@ -45,7 +45,7 @@ const items: Array<[string, string]> = [
   ['What fees apply?', feeScheduleText],
   [
     'What are the minimums?',
-    'Wallet and plan minimums follow the live plan catalogue and fee policy. Each plan card shows its minimum and maximum before you invest.',
+    'The headline withdrawal minimum is 10 USDT. Rail minimums are lower: Polygon 5 USDT, BEP20 10 USDT, and TRC20 25 USDT. The first withdrawal is free on Polygon. Each plan card shows its investment minimum and maximum before you invest.',
   ],
   [
     'How do referral payments work?',

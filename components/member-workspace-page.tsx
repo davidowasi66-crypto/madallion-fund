@@ -729,6 +729,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                         ? `Payout wallet: ${payoutDestination.asset} on ${NETWORK_LABELS[payoutDestination.network]} · ${payoutDestination.address_masked ?? 'saved'}`
                         : 'Save a crypto payout wallet above before withdrawing.'}
                     </p>
+                    <p className="mt-1">
+                      First withdrawal is free on Polygon (minimum 5 USDT). Amounts under 50 USDT default to BEP20; Tron is available from 25 USDT.
+                    </p>
                     {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
                   </div>
                 )}
@@ -759,7 +762,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
                   {mode === 'withdraw' && amountNum > 0 && (
                     <p className="mt-1 text-xs text-[#8eaea0]">
-                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
+                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
                     </p>
                   )}
                 </div>
@@ -1050,7 +1053,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             </dl>
             <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#60716b]">
               <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[#65a85c]" aria-hidden="true" />
-              Dates are estimates. The plan term starts when the deposit clears and the plan is activated.
+              Dates are estimates. The plan term starts when the deposit clears and the plan is activated. Newly deposited funds become withdrawable 24 hours after they are credited.
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setDepositConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
@@ -1086,6 +1089,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)}</dd></div>
               <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="font-semibold">You receive</dt><dd className="font-semibold text-[#2f7a4a]">{formatStable(withdrawalQuote?.net ?? 0, displayAsset)}</dd></div>
             </dl>
+            <p className="mt-3 text-[11px] leading-5 text-[#60716b]">
+              Newly deposited funds become withdrawable 24 hours after they are credited. First withdrawals are free on Polygon only.
+            </p>
             <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
               <input type="checkbox" checked={withdrawalConfirmed} onChange={(event) => setWithdrawalConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b4537]" />
               I checked the network, address, and fee. I understand this withdrawal cannot be reversed after broadcast.

@@ -96,6 +96,7 @@ export type Investment = {
   fee_total?: number
   fee_breakdown?: Array<{ type: string; amount: number; currency?: string }>
   progress?: number
+  metadata?: Record<string, unknown>
 }
 
 export const PLANS_KEY = 'madallion-plans'
