@@ -19,7 +19,7 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
-  const { schedule } = useFeeSchedule()
+  const { schedule, policy } = useFeeSchedule()
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
   const [amount, setAmount] = useState(0)
   const [selected, setSelected] = useState(0)
@@ -95,7 +95,13 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const openedLabel = useMemo(() => new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }), [])
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
-  const earlyExitText = 'Early exit is not available through the app.'
+  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExitText =
+    plan?.early_exit_allowed !== true
+      ? 'Early exit is not available on this plan.'
+      : earlyExitBps != null
+        ? `Partial early exit is available with a ${formatFeePct(earlyExitBps)} penalty on the amount you exit.`
+        : 'Early exit terms follow the ledger fee policy.'
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]

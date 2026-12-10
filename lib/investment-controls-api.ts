@@ -552,16 +552,21 @@ export type EarlyExitResult = {
   status?: string
   message?: string
   investment_id?: string
+  amount_exited?: number
+  remaining_principal?: number
   penalty?: number
   penalty_bps?: number
   net_payout?: number
   currency?: string
+  transaction_id?: string | number
+  reference?: string
 }
 
 export async function requestEarlyExit(
   investmentId: string | number,
+  amountMinor: number,
   reason = 'member_request',
-  penaltyBps = 500,
+  idempotencyKey?: string,
 ): Promise<EarlyExitResult | null> {
   try {
     const body = unwrap(
@@ -569,7 +574,12 @@ export async function requestEarlyExit(
         investmentPath(investmentId, '/early-exit'),
         {
           method: 'POST',
-          body: JSON.stringify({ reason, penalty_bps: penaltyBps, forfeit_unpaid_interest: true }),
+          body: JSON.stringify({
+            amount: Math.max(0, Math.round(amountMinor)),
+            reason,
+            forfeit_unpaid_interest: true,
+            ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+          }),
         },
         { auth: true },
       ),
@@ -583,10 +593,14 @@ export async function requestEarlyExit(
       status: optionalString(body.status) ?? (success === false ? 'failed' : 'recorded'),
       message: optionalString(body.message),
       investment_id: optionalString(body.investment_id) ?? String(investmentId),
+      amount_exited: optionalNumber(body.amount_exited),
+      remaining_principal: optionalNumber(body.remaining_principal),
       penalty: optionalNumber(body.penalty) ?? optionalNumber(body.early_exit_fee),
       penalty_bps: optionalNumber(body.penalty_bps) ?? optionalNumber(body.early_exit_fee_bps),
       net_payout: optionalNumber(body.net_payout),
       currency: optionalString(body.currency),
+      transaction_id: body.transaction_id ?? (body as any).transaction?.id,
+      reference: optionalString(body.reference),
     }
   } catch (cause) {
     if (isPendingRoute(cause)) return null

@@ -288,7 +288,7 @@ export const PRODUCT_FEATURE_BACKEND_STATUS = {
   topUp: 'live',
   lockBoost: 'live',
   maturityResolution: 'live',
-  earlyExit: 'contract-defined',
+  earlyExit: 'live',
   feePolicy: 'live',
   feeSchedule: 'contract-defined',
   referralPolicy: 'not-in-current-api',

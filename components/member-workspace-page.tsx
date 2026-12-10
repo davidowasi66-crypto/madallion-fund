@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
-import { normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
+import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import { getDepositAddress } from '@/lib/deposit-address'
 import type { AddressGuard } from '@/lib/address-book'
@@ -41,6 +41,7 @@ import { isNetworkAllowed, NETWORK_LABELS, NETWORK_SELECT_LABELS, networksForAss
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { toTimestamp } from '@/lib/pending-route'
 import { MaturityActions } from '@/components/maturity-actions'
+import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { DepositNetworkPanel } from '@/components/deposit-network-panel'
@@ -943,6 +944,29 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                             }
                           />
                           <MaturityActions investment={investment} />
+                          <EarlyExitCard
+                            investment={investment}
+                            plan={catalogue?.plans.find(
+                              (item) =>
+                                String(item.id) === String(investment.plan_id) ||
+                                item.name === investment.plan_name,
+                            )}
+                            onExited={(result) =>
+                              setRows((current) =>
+                                current.map((row) => {
+                                  if (String(row.id) !== String(investment.id)) return row
+                                  if (result.status === 'full_exit') return { ...row, status: 'cancelled', principal: 0 }
+                                  return {
+                                    ...row,
+                                    principal:
+                                      result.remaining_principal == null
+                                        ? row.principal
+                                        : fromMinorUnits(result.remaining_principal),
+                                  }
+                                }),
+                              )
+                            }
+                          />
                           <InvestmentTopUpCard
                             investment={investment}
                             onUpdated={(principal) =>

@@ -19,6 +19,7 @@ const FEE_ROWS = [
   ['withdrawal_fee_bps', 'Withdrawal fee'],
   ['deposit_fee_bps', 'Deposit fee'],
   ['rollover_fee_bps', 'Rollover fee'],
+  ['early_exit_fee_bps', 'Early exit penalty'],
 ] as const
 
 function effectiveLabel(value?: string): string {

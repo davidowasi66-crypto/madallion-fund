@@ -12,7 +12,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
 
 export function PlanCard({ plan, className = '' }: { plan: Plan; className?: string }) {
-  const { schedule } = useFeeSchedule()
+  const { schedule, policy } = useFeeSchedule()
   const soldOut = plan.sold_out === true || plan.availability_status === 'sold_out'
   const paused = planIsPaused(plan)
   const unavailable = soldOut || paused
@@ -24,6 +24,12 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
       ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit`
       : `${formatFeePct(schedule.scheduled_settlement.feeBps)} · min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}`
     : 'Fee schedule unavailable'
+  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExit = plan.early_exit_allowed !== true
+    ? 'Not available'
+    : earlyExitBps != null
+      ? `Partial, ${formatFeePct(earlyExitBps)} penalty`
+      : 'Terms follow ledger policy'
   const withdrawalFee = schedule
     ? `First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}). Maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}.`
     : 'Fee schedule unavailable until the ledger responds.'
@@ -46,10 +52,10 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
           <div className="flex justify-between gap-4"><dt className="plan-muted">Principal lock</dt><dd className="font-semibold">Until maturity ({plan.lock_period_days ?? plan.duration_days} days)</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Settlement</dt><dd className="max-w-[65%] text-right font-semibold">{cadenceLabel(plan)}<span className="mt-0.5 block text-[10px] font-normal leading-4 plan-muted">{payoutDescription}</span></dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Payout fee</dt><dd className="max-w-[65%] text-right font-semibold">{payoutFee}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="plan-muted">Early exit</dt><dd className="max-w-[65%] text-right font-semibold">Not available</dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Early exit</dt><dd className="max-w-[65%] text-right font-semibold">{earlyExit}</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Maturity</dt><dd className="font-semibold">{plan.principal_returned === false ? 'Yield only' : 'Principal auto-returns'}</dd></div>
         </dl>
-        {planPayoutMode(plan) === 'upfront' && <p className="plan-muted mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3 text-xs leading-5">Interest is paid at deposit. Your full principal stays locked until maturity, and early exit is not available on this plan.</p>}
+        {planPayoutMode(plan) === 'upfront' && <p className="plan-muted mt-3 rounded-xl border border-white/10 bg-white/[.04] p-3 text-xs leading-5">Interest is paid at deposit. Your full principal stays locked until maturity. {plan.early_exit_allowed !== true ? 'Early exit is not available on this plan.' : earlyExitBps != null ? `Partial early exit is available with a ${formatFeePct(earlyExitBps)} penalty.` : 'Early exit terms follow the ledger fee policy.'}</p>}
         <p className="plan-muted mt-3 text-[10px] leading-4">
           {withdrawalFee}
         </p>

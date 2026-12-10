@@ -61,3 +61,14 @@ npx tsc --noEmit
 - Wallet hero order: Available → status strip (locked principal + accrued with dates) → CTAs → stats strip → activity → ledger row.
 - The ledger row opens a sheet ordered Principal held → Accrued interest → Available; it is an internal view, not a set of member-facing balance cards.
 - Certificates live on the investments/profile path, not the wallet.
+
+## Early exit
+
+- `POST /api:ledger-api/investments/{investment_id}/early-exit` partially or fully exits an active investment before maturity.
+- `amount` is in minor units. Omit it to exit the full remaining principal.
+- The penalty comes from `payments/resolve_fee` with fee key `early_exit` (currently 500 bps = 5%) and applies only to the exited amount. Min/max fee rules are honoured.
+- Ledger entries debit `platform:cash:{ledger_id}` for the exit amount, credit the member principal wallet for the net payout, and credit `platform:early_exit_fee:{ledger_id}` for the penalty.
+- A full exit sets the investment status to `cancelled` and forfeits unpaid accrued interest. A partial exit reduces `principal` and leaves the contract active.
+- Requests accept an `idempotency_key`; replays return `already_processed` with the original transaction.
+- Plan metadata `early_exit_allowed` gates the endpoint and the member UI. All active plans are enabled.
+- Member UI lives in `components/early-exit-card.tsx`, rendered on each active investment row.
