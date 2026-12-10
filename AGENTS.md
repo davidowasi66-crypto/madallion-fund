@@ -57,9 +57,24 @@ npx tsc --noEmit
 - `/admin/wallet-sweeps` records broadcast hashes and completion.
 - `/api/cron/payment-ops` runs the fee split daily.
 
+## Crypto Chief
+
+- Workspace `170283`, branch `v1`, Crypto Chief project `1933`.
+- API group "Crypto Chief" id `442747`, canonical slug `5JVNGXFd`, base URL `https://x8ki-letl-twmt.n7.xano.io/api:5JVNGXFd`.
+- Tables: `crypto_chief_settings` `921512` (singleton id 1), `crypto_chief_events` `921513`, `crypto_chief_wallets` `921514`.
+- APIs: `POST /webhook` `4148994` (HMAC verified), `POST /wallet-sign` `4148998` (Ed25519-verified signing callback), `settings` `4148999` (admin auth `910697`), `POST /wallet-challenge` `4149005`, `POST /wallet-register` `4149006`.
+- Workspace functions: `crypto_chief_status` `365833`, `crypto_chief_list_wallets` `365829`, `crypto_chief_wallet_info` `365832`, `crypto_chief_freeze_wallet` `365834`, `crypto_chief_create_static_evm` `365831`, `crypto_chief_create_static_tron` `365839`, `crypto_chief_request_external_challenge` `365835`, `crypto_chief_complete_external_registration` `365836`, `crypto_chief_register_external_evm` `365830`.
+- External wallet registration: `POST /wallet-challenge` with `chain_family` and `address`; sign SHA-256 of the decoded `message_hex` with ECDSA (secp256k1, 33-byte compressed public key, 64-byte `r+s`, low-S); then `POST /wallet-register` with `challenge_id`, `public_key_hex`, `signature_hex`, `address`, `chain_family`.
+- Never use `personal_sign` for the registration challenge; it adds an EIP-191 prefix. MetaMask `eth_sign` signs the raw digest when enabled in Advanced settings.
+- Wallet roles: external master = user cold wallet; internal static = Crypto Chief deposit wallet with `callback_url` set to `/webhook`.
+- Current state: generated placeholder master/static wallets are frozen. User EVM `0x09417bc372cF3F77c901393F2840bDb50C9CA7e2` and TRON `TZ7uikcN7EXv4DPCGSUqBwienWGdmtu1tH` are stored as `pending_registration`. `crypto_chief_settings.wallet_address` and `wallet_private_key` stay empty until the user's EVM wallet is registered.
+- `crypto_chief_create_static_evm` reads `crypto_chief_settings.wallet_address`; `crypto_chief_create_static_tron` takes the TRON master address explicitly.
+- `/wallet-sign` signs only when `crypto_chief_settings.wallet_private_key` is set. External cold wallets keep no key in Xano, so spending from them needs an external signer.
+- The project is on testnets. Switch Crypto Chief to mainnet/production before real funds. Rotate the API key after setup.
+
 ## Member wallet
 
-- Withdrawal minimum is 2 USDT (200 minor units) in `fee_settings` and `lib/program-limits.ts`.
+- Withdrawal minimums in `lib/program-limits.ts`: first withdrawal 5 USDT, standard 10 USDT. Rail minimums are Polygon 5, BEP20 10, TRC20 25; the first Polygon withdrawal is free.
 - Wallet hero order: Available → status strip (locked principal + accrued with dates) → CTAs → stats strip → activity → ledger row.
 - The ledger row opens a sheet ordered Principal held → Accrued interest → Available; it is an internal view, not a set of member-facing balance cards.
 - Certificates live on the investments/profile path, not the wallet.
