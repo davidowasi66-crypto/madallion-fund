@@ -14,6 +14,16 @@ export const NETWORK_LABELS: Record<CryptoNetwork, string> = {
 }
 
 /** Conservative finality thresholds shown to members before they send funds. */
+/** Compact labels for select controls, where long chain names would truncate. */
+export const NETWORK_SELECT_LABELS: Record<CryptoNetwork, string> = {
+  TRC20: 'TRC20 · Tron',
+  ERC20: 'ERC20 · Ethereum',
+  BEP20: 'BEP20 · BNB Chain',
+  SOLANA: 'SOLANA · Solana',
+  POLYGON: 'POLYGON · Polygon',
+  BASE: 'BASE · Base',
+}
+
 export const NETWORK_CONFIRMATIONS: Record<CryptoNetwork, number> = {
   TRC20: 19,
   ERC20: 12,

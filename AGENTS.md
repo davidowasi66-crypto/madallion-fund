@@ -54,3 +54,10 @@ npx tsc --noEmit
 - `/admin/payment-controls` controls the switches and targets.
 - `/admin/wallet-sweeps` records broadcast hashes and completion.
 - `/api/cron/payment-ops` runs the fee split daily.
+
+## Member wallet
+
+- Withdrawal minimum is 2 USDT (200 minor units) in `fee_settings` and `lib/program-limits.ts`.
+- Wallet hero order: Available → status strip (locked principal + accrued with dates) → CTAs → stats strip → activity → ledger row.
+- The ledger row opens a sheet ordered Principal held → Accrued interest → Available; it is an internal view, not a set of member-facing balance cards.
+- Certificates live on the investments/profile path, not the wallet.

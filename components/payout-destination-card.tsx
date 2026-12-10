@@ -26,6 +26,7 @@ import {
   isNetworkAllowed,
   maskCryptoAddress,
   NETWORK_LABELS,
+  NETWORK_SELECT_LABELS,
   networksForAsset,
   STABLECOINS,
   validateCryptoAddress,
@@ -233,8 +234,8 @@ export function PayoutDestinationCard({
           <p className="text-xs leading-5 text-[#60716b]">
             Save the crypto wallet that should receive withdrawals. The full address is never shown after saving.
           </p>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs font-medium text-[#40544d]" htmlFor="payout-asset">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#40544d]" htmlFor="payout-asset">
               Asset
               <select
                 id="payout-asset"
@@ -244,22 +245,22 @@ export function PayoutDestinationCard({
                   setAsset(next)
                   if (network && !isNetworkAllowed(next, network)) setNetwork('')
                 }}
-                className="rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm text-[#172d25] outline-none focus:border-[#65a85c] focus:ring-2 focus:ring-[#65a85c]/20"
+                className="w-full min-w-0 rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm text-[#172d25] outline-none focus:border-[#65a85c] focus:ring-2 focus:ring-[#65a85c]/20"
               >
                 {STABLECOINS.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-[#40544d]" htmlFor="payout-network">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#40544d]" htmlFor="payout-network">
               Network
               <select
                 id="payout-network"
                 required
                 value={network}
                 onChange={(event) => setNetwork(event.target.value as CryptoNetwork | '')}
-                className="rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm text-[#172d25] outline-none focus:border-[#65a85c] focus:ring-2 focus:ring-[#65a85c]/20"
+                className="w-full min-w-0 rounded-xl border border-[#dfe8e2] px-3 py-2.5 text-sm text-[#172d25] outline-none focus:border-[#65a85c] focus:ring-2 focus:ring-[#65a85c]/20"
               >
                 <option value="">Select network</option>
-                {networkOptions.map((option) => <option key={option} value={option}>{NETWORK_LABELS[option]}</option>)}
+                {networkOptions.map((option) => <option key={option} value={option}>{NETWORK_SELECT_LABELS[option]}</option>)}
               </select>
             </label>
           </div>

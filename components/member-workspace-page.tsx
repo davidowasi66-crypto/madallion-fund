@@ -27,29 +27,25 @@ import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdr
 import { getDepositAddress } from '@/lib/deposit-address'
 import type { AddressGuard } from '@/lib/address-book'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
-import { investmentProjectedValue } from '@/lib/plan-tiers'
 import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT, WITHDRAWAL_PRESETS } from '@/lib/program-limits'
 import { calculateWithdrawal, formatFeePct, formatStable, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
-import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
 import { InvestmentCertificate } from '@/components/investment-certificate'
-import { InvestmentCertificateCard } from '@/components/investment-certificate-card'
-import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import type { PayoutDestination } from '@/lib/payout-destination'
-import { isNetworkAllowed, NETWORK_LABELS, networksForAsset, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { isNetworkAllowed, NETWORK_LABELS, NETWORK_SELECT_LABELS, networksForAsset, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { FeeBreakdown } from '@/components/fee-breakdown'
+import { toTimestamp } from '@/lib/pending-route'
 import { MaturityActions } from '@/components/maturity-actions'
 import { MaturityNudges } from '@/components/maturity-nudges'
 import { DepositProof } from '@/components/deposit-proof'
 import { DepositNetworkPanel } from '@/components/deposit-network-panel'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
-import { WithdrawalCertificateCard } from '@/components/withdrawal-certificate-card'
 
 type Section = 'investments' | 'wallet' | 'activity'
 type Row = Record<string, any>
@@ -63,6 +59,12 @@ const navigation = [
   { href: '/affiliate', label: 'Referrals' },
   { href: '/dashboard/account', label: 'Account' },
 ]
+
+const shortDate = (value: number | null): string =>
+  value ? new Date(value).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) : '—'
+
+const settlementDate = (value: number | null): string =>
+  value ? new Date(value).toLocaleString('en-NG', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 
 function referralTransactionRecorded(response: any): boolean {
   return rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data').some((row) =>
@@ -95,7 +97,6 @@ function authFailure(message: string) {
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
-  const referralRange = referralRewardRange(referralRewardTiers(catalogue?.plans))
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
@@ -108,6 +109,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [actionMessage, setActionMessage] = useState('')
   const [payoutReady, setPayoutReady] = useState(false)
   const [payoutDestination, setPayoutDestination] = useState<PayoutDestination | null>(null)
+  const [ledgerOpen, setLedgerOpen] = useState(false)
   const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
   const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
   const [depositConfirmOpen, setDepositConfirmOpen] = useState(false)
@@ -124,8 +126,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [depositReference, setDepositReference] = useState('')
   const [depositExpiresAt, setDepositExpiresAt] = useState('')
   const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
-  const [recentWithdrawal, setRecentWithdrawal] = useState<WithdrawalShareDetails | null>(null)
-  const [investmentShare, setInvestmentShare] = useState<Investment | null>(null)
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
@@ -231,8 +231,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const walletBalance = useMemo(
     () =>
       section === 'wallet'
-        ? rows.reduce((sum, row) => sum + toNumeric(row.balance ?? row.current_balance ?? row.amount), 0) +
-          (referralAccountIncluded || referralPosted ? 0 : referralAvailable)
+        ? rows.reduce((sum, row) => {
+            const text = [row.name, row.account_name, row.account_number, row.type].filter(Boolean).join(' ').toLowerCase()
+            if (/accru|interest|earning|yield/.test(text)) return sum
+            return sum + toNumeric(row.balance ?? row.current_balance ?? row.amount)
+          }, 0) + (referralAccountIncluded || referralPosted ? 0 : referralAvailable)
         : 0,
     [rows, section, referralAccountIncluded, referralPosted, referralAvailable],
   )
@@ -304,47 +307,32 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     return Math.max(investmentAccrued + settledEarnings, accountEarnings)
   }, [walletInvestments, investmentAccrued, settledEarnings, accountEarnings])
 
-  const projectedValue = useMemo(
-    () => activeInvestments.reduce((sum, investment) => sum + investmentProjectedValue(investment), 0),
-    [activeInvestments],
-  )
-
-  const projectedPrincipal = useMemo(
+  const lockedPrincipal = useMemo(
     () => activeInvestments.reduce((sum, investment) => sum + toNumeric(investment.principal), 0),
     [activeInvestments],
   )
 
-  const projectedEarnings = Math.max(0, projectedValue - projectedPrincipal)
+  const earliestMaturity = useMemo(() => {
+    const dates = activeInvestments
+      .map((investment) => toTimestamp(investment.maturity_at ?? investment.ends_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date))
+      .filter((value): value is number => value != null)
+      .sort((a, b) => a - b)
+    return dates[0] ?? null
+  }, [activeInvestments])
 
-  const latestInvestment = useMemo(() => {
-    return [...walletInvestments]
-      .sort((a, b) => toNumeric(b.created_at ?? b.started_at) - toNumeric(a.created_at ?? a.started_at))
-      .at(0) ?? null
-  }, [walletInvestments])
+  const nextSettlement = useMemo(() => {
+    const dates = activeInvestments
+      .map((investment) => toTimestamp(investment.next_payout_at ?? investment.next_payout_date))
+      .filter((value): value is number => value != null)
+      .sort((a, b) => a - b)
+    return dates[0] ?? earliestMaturity
+  }, [activeInvestments, earliestMaturity])
 
-  const latestWithdrawal = useMemo<WithdrawalShareDetails | null>(() => {
-    const row = [...walletTransactions]
-      .sort((a, b) => toNumeric(b.created_at ?? b.createdAt) - toNumeric(a.created_at ?? a.createdAt))
-      .find((transaction) => {
-        const amount = toNumeric(transaction.amount ?? transaction.total_amount ?? transaction.value)
-        const text = [transaction.description, transaction.narration, transaction.reference, transaction.type, transaction.kind, transaction.category]
-          .filter(Boolean)
-          .join(' ')
-        return amount < 0 || /withdraw|cash.?out|payout|disbur/i.test(text)
-      })
-    if (!row) return null
-    return {
-      id: row.withdrawal_id ?? row.withdrawalId ?? row.id,
-      amount: Math.abs(toNumeric(row.amount ?? row.total_amount ?? row.value)),
-      currency: String(row.currency ?? row.payout_asset ?? 'USDT'),
-      network: row.payout_network ?? row.network,
-      status: row.status != null ? String(row.status) : undefined,
-      reference: row.reference != null ? String(row.reference) : undefined,
-      createdAt: row.created_at ?? row.createdAt,
-    }
-  }, [walletTransactions])
-
-  const certificateWithdrawal = recentWithdrawal ?? latestWithdrawal
+  const settlementLabel = nextSettlement
+    ? nextSettlement === earliestMaturity
+      ? `settles at maturity ${shortDate(earliestMaturity)}`
+      : `settles ${settlementDate(nextSettlement)}`
+    : 'no settlement scheduled'
 
   const depositPlan = useMemo(() => {
     if (!planContext) return null
@@ -519,7 +507,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           reference: reference != null ? String(reference) : undefined,
           createdAt: body?.created_at ?? result?.created_at,
         }
-        setRecentWithdrawal(shareDetails)
         setWithdrawalShare(shareDetails)
       }
       setActionMessage(mode === 'deposit'
@@ -559,7 +546,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex items-center justify-between rounded-xl px-3 py-3 text-sm transition ${
+                className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm transition ${
                   active ? 'bg-white/10 text-white' : 'text-[#aac1b7] hover:bg-white/5 hover:text-white'
                 }`}
               >
@@ -603,83 +590,74 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </Link>
                 </div>
 
-                <div className="mt-5 grid gap-3 lg:grid-cols-[1.1fr_.9fr] lg:items-stretch">
-                  <div className="rounded-3xl border border-white/10 bg-black/25 p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available</p>
-                        <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
-                        <p className="mt-2 text-xs text-[#8eaea0]">Settled stablecoins · ready to withdraw or reinvest</p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[#b9f47f]">
-                        USDT / USDC
-                      </span>
+                <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available</p>
+                      <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        aria-pressed={mode === 'deposit'}
-                        onClick={() => switchMode('deposit')}
-                        className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
-                          mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
-                        }`}
-                      >
-                        <ArrowDownLeft size={16} />
-                        Deposit
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={mode === 'withdraw'}
-                        onClick={() => switchMode('withdraw')}
-                        className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
-                          mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
-                        }`}
-                      >
-                        <ArrowUpRight size={16} />
-                        Withdraw
-                      </button>
-                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[#b9f47f]">
+                      USDT / USDC
+                    </span>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Accrued</p>
-                      <p className="mt-2 text-lg font-semibold text-[#b9f47f]">{toMoney(accruedEarnings)}</p>
-                      <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">Earned, not yet settled · moves to Available when paid</p>
-                    </div>
-                    <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Total earned</p>
-                      <p className="mt-2 text-lg font-semibold text-[#f0dfb0]">{toMoney(totalEarned)}</p>
-                      <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">Lifetime investment interest · settled + accruing</p>
-                    </div>
+                  <div className="mt-4 space-y-1.5 border-t border-white/10 pt-3 text-[11px] leading-5 text-[#a8c7b8]">
+                    <p>
+                      <span className="font-semibold text-white">{toMoney(lockedPrincipal)}</span> locked in {activeInvestments.length}{' '}
+                      {activeInvestments.length === 1 ? 'plan' : 'plans'}
+                      <span className="text-[#6f8d80]"> · </span>earliest {shortDate(earliestMaturity)}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-white">{toMoney(accruedEarnings)}</span> accrued
+                      <span className="text-[#6f8d80]"> · </span>
+                      {settlementLabel}
+                    </p>
+                  </div>
 
-                    {activeInvestments.length > 0 && (
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8fbfa8]">Projected at maturity</p>
-                            <p className="mt-1 text-lg font-semibold text-[#f0dfb0]">{toMoney(projectedValue)}</p>
-                          </div>
-                          <Link
-                            href="/dashboard/investments"
-                            className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#b9f47f] underline underline-offset-2"
-                          >
-                            Maturity tracker <ArrowRight size={12} />
-                          </Link>
-                        </div>
-                        <p className="mt-1 text-[10px] leading-4 text-[#8eaea0]">
-                          Includes about {toMoney(projectedEarnings)} in projected earnings across {activeInvestments.length}{' '}
-                          active {activeInvestments.length === 1 ? 'position' : 'positions'}. This is an illustration, not the maturity tracker.
-                        </p>
-                      </div>
-                    )}
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      aria-pressed={mode === 'deposit'}
+                      onClick={() => switchMode('deposit')}
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                        mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
+                      }`}
+                    >
+                      <ArrowDownLeft size={16} />
+                      Deposit
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={mode === 'withdraw'}
+                      onClick={() => switchMode('withdraw')}
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                        mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
+                      }`}
+                    >
+                      <ArrowUpRight size={16} />
+                      Withdraw
+                    </button>
                   </div>
                 </div>
               </div>
             </header>
 
             <div className="mx-auto max-w-5xl px-5 pb-8 sm:px-8">
-              <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)] lg:items-start lg:gap-4">
+              <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-white/[.035] p-3">
+                <div>
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Total earned</p>
+                  <p className="mt-1 text-sm font-semibold text-[#f0dfb0]">{toMoney(totalEarned)}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referral earnings</p>
+                  <p className="mt-1 text-sm font-semibold text-[#b9f47f]">{toMoney(referralAvailable)}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referrals</p>
+                  <p className="mt-1 text-sm font-semibold text-white">{toNumeric(referralCredits?.referrals ?? 0).toLocaleString('en-NG')}</p>
+                </div>
+              </div>
+              <div className="mt-4 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)] lg:items-start lg:gap-4">
                 <div className="space-y-4">
                   {mode === 'withdraw' && (
                     <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} onGuard={handlePayoutGuard} />
@@ -711,8 +689,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 )}
 
                 {mode === 'deposit' && (
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <label className="flex flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-asset">
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-asset">
                       Asset
                       <select
                         id="wallet-asset"
@@ -722,21 +700,21 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           setAsset(next)
                           if (network && !isNetworkAllowed(next, network)) setNetwork('')
                         }}
-                        className="rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
+                        className="w-full min-w-0 rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
                       >
                         {STABLECOINS.map((option) => <option key={option} value={option}>{option}</option>)}
                       </select>
                     </label>
-                    <label className="flex flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-network">
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-network">
                       Network
                       <select
                         id="wallet-network"
                         value={network}
                         onChange={(event) => setNetwork(event.target.value as CryptoNetwork | '')}
-                        className="rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
+                        className="w-full min-w-0 rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
                       >
                         <option value="">Select network</option>
-                        {networksForAsset(asset).map((option) => <option key={option} value={option}>{NETWORK_LABELS[option]}</option>)}
+                        {networksForAsset(asset).map((option) => <option key={option} value={option}>{NETWORK_SELECT_LABELS[option]}</option>)}
                       </select>
                     </label>
                   </div>
@@ -856,99 +834,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               )}
                 </div>
 
-                <div className="space-y-4">
-                  <section className="space-y-3" aria-label="Your certificates">
-                    <div className="flex items-end justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Certificates</p>
-                        <h2 className="mt-1 text-lg font-semibold text-white">Your proof of participation</h2>
-                      </div>
-                      <span className="text-[10px] text-[#94A69D]">Preview &amp; share</span>
-                    </div>
-
-                    <InvestmentCertificateCard
-                      investment={latestInvestment}
-                      memberName={memberName}
-                      onPreview={latestInvestment ? () => setInvestmentShare(latestInvestment) : undefined}
-                    />
-
-                    <WithdrawalCertificateCard
-                      withdrawal={certificateWithdrawal}
-                      memberName={memberName}
-                      onPreview={certificateWithdrawal ? () => setWithdrawalShare(certificateWithdrawal) : undefined}
-                    />
-                  </section>
-
-                  <section className="relative mt-6 overflow-hidden rounded-3xl border border-[#d7e8c9] bg-[radial-gradient(circle_at_top_right,_rgba(199,165,102,.24),_transparent_46%),linear-gradient(145deg,#0b4537_0%,#071a18_72%,#0a2b23_100%)] p-5 text-white shadow-[0_18px_36px_rgba(4,24,20,.18)]">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#b9f47f]">Referral earnings</p>
-                    <p className="mt-2 text-3xl font-semibold tracking-tight">{toMoney(referralAvailable)}</p>
-                    <p className="mt-1 text-xs text-[#a8c7b8]">Available to withdraw</p>
-                  </div>
-                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 text-[#b9f47f]">
-                    <Users size={20} />
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-                    <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Lifetime earned</p>
-                    <p className="mt-1 text-sm font-semibold">{toMoney(referralCredits?.lifetime ?? 0)}</p>
-                  </div>
-                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-                    <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referrals</p>
-                    <p className="mt-1 text-sm font-semibold">{toNumeric(referralCredits?.referrals ?? 0).toLocaleString('en-NG')}</p>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs leading-5 text-[#a8c7b8]">
-                  Earn {referralRewardRangeLabel(referralRange)} for each qualified referral, set by the plan your invitee funds.
-                  Referral payouts are added to your wallet and recorded as{' '}
-                  <span className="font-semibold text-white">Referral payment</span> in transaction history.
-                  {referralAvailable > 0 ? ' Your available referral balance is included in your wallet total.' : ''}
-                  {referralAvailable >= withdrawalMin
-                    ? ' You can withdraw them with your wallet balance.'
-                    : ` Withdrawals open at ${toMoney(withdrawalMin)}.`}
-                </p>
-
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  <Link
-                    href="/affiliate"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#b9f47f] px-4 text-sm font-semibold text-[#071a18] transition hover:brightness-105"
-                  >
-                    Invite &amp; earn <ArrowRight size={16} />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('withdraw')}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 text-sm font-semibold text-[#eaf2ed] transition hover:bg-white/10"
-                  >
-                    Withdraw earnings
-                  </button>
-                </div>
-                  </section>
-
-                  <section className="rounded-3xl border border-white/10 bg-white/[.035] p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Ledger accounts</p>
-                        <h2 className="mt-1 text-sm font-semibold text-white">Where your money sits</h2>
-                      </div>
-                      <span className="text-[10px] text-[#94A69D]">{rows.length} accounts</span>
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      {rows.slice(0, 6).map((account, index) => (
-                        <WalletAccountRow key={account.id ?? index} account={account} />
-                      ))}
-                      {!rows.length && (
-                        <p className="rounded-xl border border-dashed border-white/15 px-3 py-4 text-center text-xs text-[#94A69D]">
-                          No ledger accounts returned yet.
-                        </p>
-                      )}
-                    </div>
-                  </section>
-
+                  <div className="space-y-4">
                   <section className="rounded-3xl border border-white/10 bg-white/[.035] p-4">
                     <div className="flex items-center justify-between gap-3">
                       <div>
@@ -968,6 +854,18 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       )}
                     </div>
                   </section>
+
+                  <button
+                    type="button"
+                    onClick={() => setLedgerOpen(true)}
+                    className="flex w-full items-center justify-between gap-3 rounded-3xl border border-white/10 bg-white/[.035] px-4 py-3.5 text-left transition hover:bg-white/[.06]"
+                  >
+                    <span>
+                      <span className="block text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Ledger accounts</span>
+                      <span className="mt-0.5 block text-sm font-semibold text-white">Principal held · Accrued · Available</span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0 text-[#94A69D]" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -1187,6 +1085,45 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         </div>
       )}
 
+      {ledgerOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ledger-sheet-title"
+          onClick={() => setLedgerOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0a211e] p-5 text-[#eaf2ed] shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Ledger accounts</p>
+                <h2 id="ledger-sheet-title" className="mt-1 text-lg font-semibold text-white">Where your money sits</h2>
+              </div>
+              <button type="button" onClick={() => setLedgerOpen(false)} className="rounded-lg p-2 text-[#94A69D] hover:bg-white/5" aria-label="Close ledger accounts">×</button>
+            </div>
+            <div className="mt-4 space-y-2">
+              <LedgerViewRow
+                label="Principal held"
+                detail={`${activeInvestments.length} active ${activeInvestments.length === 1 ? 'plan' : 'plans'} · earliest ${shortDate(earliestMaturity)}`}
+                value={toMoney(lockedPrincipal)}
+              />
+              <LedgerViewRow
+                label="Accrued interest"
+                detail={settlementLabel}
+                value={toMoney(accruedEarnings)}
+              />
+              <LedgerViewRow label="Available" detail="Ready to withdraw" value={toMoney(walletBalance)} />
+            </div>
+            <p className="mt-3 text-[10px] leading-4 text-[#829088]">
+              Internal ledger view. Principal held comes from active positions; available and accrued reconcile to the member ledger.
+            </p>
+          </div>
+        </div>
+      )}
+
       <InviteEarnPopup />
       <MemberTabBar />
       <WithdrawalShareDialog
@@ -1194,27 +1131,18 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         memberName={memberName}
         onClose={() => setWithdrawalShare(null)}
       />
-      <InvestmentShareDialog
-        investment={investmentShare}
-        memberName={memberName}
-        onClose={() => setInvestmentShare(null)}
-      />
     </main>
   )
 }
 
-function WalletAccountRow({ account }: { account: Row }) {
-  const name = String(account.name ?? account.account_name ?? account.type ?? 'Ledger account')
-  const balance = toNumeric(account.balance ?? account.current_balance ?? account.amount)
+function LedgerViewRow({ label, detail, value }: { label: string; detail: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[.03] px-3 py-2.5">
       <div className="min-w-0">
-        <p className="truncate text-xs font-semibold text-white">{toTitleCase(name)}</p>
-        <p className="mt-0.5 text-[10px] uppercase tracking-[.12em] text-[#94A69D]">
-          {String(account.type ?? account.account_type ?? 'ledger')}
-        </p>
+        <p className="text-xs font-semibold text-white">{label}</p>
+        <p className="mt-0.5 text-[10px] leading-4 text-[#94A69D]">{detail}</p>
       </div>
-      <p className="shrink-0 text-xs font-semibold text-[#b9f47f]">{toMoney(balance)}</p>
+      <p className="shrink-0 text-xs font-semibold text-[#b9f47f]">{value}</p>
     </div>
   )
 }

@@ -246,7 +246,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
               void mutate()
             }}
             disabled={isValidating}
-            className="rounded-xl border border-rose-200 bg-white px-4 py-2 font-semibold text-rose-800 transition hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60"
+            className="rounded-xl bg-rose-600 px-4 py-2 font-semibold text-white transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60"
           >
             {isValidating ? 'Retrying…' : 'Retry now'}
           </button>

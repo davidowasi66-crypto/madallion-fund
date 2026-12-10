@@ -309,7 +309,7 @@ export default function DashboardPage() {
             <Link
               key={href}
               href={href}
-              className="flex items-center justify-between rounded-xl px-3 py-3 text-sm text-[#aac1b7] hover:bg-white/5 hover:text-white"
+              className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm text-[#aac1b7] hover:bg-white/5 hover:text-white"
             >
               {label}
               <ChevronRight size={15} />
@@ -416,7 +416,7 @@ export default function DashboardPage() {
                   setReady(false)
                   setLoadAttempt((attempt) => attempt + 1)
                 }}
-                className="rounded-lg px-2 py-1 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
+                className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700"
               >
                 Retry now
               </button>

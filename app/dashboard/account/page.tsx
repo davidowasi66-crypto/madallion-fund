@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Award, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { clearXanoSession, getXanoSession, xanoDeleteAccount, xanoMe, xanoRequestReset } from '@/lib/xano-auth'
 import { memberSafeError } from '@/lib/member-routes'
@@ -122,6 +122,21 @@ export default function AccountSettingsPage() {
               <dd className="mt-1 break-all text-sm text-white">{email || 'Unavailable'}</dd>
             </div>
           </dl>
+        </section>
+
+        <section className="mt-4 rounded-3xl border border-white/10 bg-[#0a211e] p-5" aria-labelledby="certificates-title">
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#b9f47f]/10 text-[#b9f47f]">
+              <Award size={18} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="certificates-title" className="text-sm font-semibold text-white">Certificates</h2>
+              <p className="mt-1 text-xs leading-5 text-[#a8c7b8]">Proof-of-participation cards live with your investments, not your wallet balance.</p>
+              <Link href="/dashboard/investments" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#b9f47f] underline underline-offset-2">
+                View investment certificates
+              </Link>
+            </div>
+          </div>
         </section>
 
         <section className="mt-4 rounded-3xl border border-white/10 bg-[#0a211e] p-5" aria-labelledby="recovery-title">
