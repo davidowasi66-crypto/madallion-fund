@@ -280,6 +280,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">{cadenceLabel(plan)}</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">{cadenceDescription(plan)}</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Early exit: not available</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">One active position per tier. Additional deposits in the same tier are blocked until it matures.</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Principal returns automatically at maturity. No claim step.</p>
             </div>
 
