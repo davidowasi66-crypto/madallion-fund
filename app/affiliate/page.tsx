@@ -18,17 +18,28 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
+import { ReferralBountyTable } from '@/components/referral-bounty-table'
+import { ReferralSampleLedger } from '@/components/referral-sample-ledger'
 import { ReferralDownlinePanel } from '@/components/referral-downline-panel'
 import { ReferralShareActions } from '@/components/referral-share-actions'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
 
-const money = (value: unknown) => `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US')} USDT`
+const money = (value: unknown) =>
+  `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} USDT`
 
 export default function AffiliatePage() {
   const { schedule } = useFeeSchedule()
   const [hasSession, setHasSession] = useState<boolean | null>(null)
+  const [mounted, setMounted] = useState(false)
   const [userId, setUserId] = useState('')
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     const session = getXanoSession()
@@ -51,8 +62,8 @@ export default function AffiliatePage() {
     getReferralCredits,
   )
   const { data, isLoading } = useSWR(hasSession ? 'referral-leaderboard' : null, getReferralLeaderboard)
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
-  const rewardTiers = useMemo(() => referralRewardTiers(catalogue?.plans), [catalogue])
+  const { data: catalogue, isLoading: catalogueLoading } = useSWR(PLANS_KEY, getPlans)
+  const rewardTiers = useMemo(() => referralRewardTiers(mounted ? catalogue?.plans : undefined), [catalogue, mounted])
   const rewardRange = useMemo(() => referralRewardRange(rewardTiers), [rewardTiers])
 
   const inviteCode = useMemo(() => {
@@ -98,7 +109,7 @@ export default function AffiliatePage() {
 
   const inviteDisplay =
     !hasSession
-      ? 'Sign in to check referral access'
+      ? `${mounted ? referralSiteOrigin() : 'https://madallion-fund.vercel.app'}/?ref=YOUR-CODE`
       : referralInfoLoading
         ? 'Preparing your invite link…'
         : inviteUrl || 'Unable to issue invite link — check that your account is signed in'
@@ -119,7 +130,7 @@ export default function AffiliatePage() {
             </Link>
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#C7A566]">Referrals</p>
             <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-[#dcebe4]">
-              {myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}
+              {myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : hasSession ? '—' : 'Preview'}
             </span>
           </div>
           <h1 className="mt-6 text-3xl font-semibold tracking-tight">Invite & earn</h1>
@@ -133,7 +144,14 @@ export default function AffiliatePage() {
 
       <div className="mx-auto max-w-lg px-5 sm:px-8">
         <section className="-mt-5 rounded-3xl border border-white/10 soft-3d p-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
+            {!hasSession && (
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] text-[#A8C7B8]">
+                Sample
+              </span>
+            )}
+          </div>
           <p className="mt-3 break-all rounded-2xl bg-white/[.045] px-4 py-3 font-mono text-xs leading-5 text-[#F3F6F2]">
             {inviteDisplay}
           </p>
@@ -186,18 +204,13 @@ export default function AffiliatePage() {
             ))}
           </ol>
 
-          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[.025] px-4 py-2">
-            <dl className="divide-y divide-white/10">
-              {rewardTiers.map(({ plan, amount }) => (
-                <div key={plan} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                  <dt className="text-[#A8C7B8]">{plan}</dt>
-                  <dd className="font-semibold text-[#F3F6F2]">
-                    {amount > 0 ? money(amount) : 'No referral reward'}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Live bounty table</p>
+            <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] text-emerald-200">
+              Live
+            </span>
           </div>
+          <ReferralBountyTable plans={mounted ? catalogue?.plans : undefined} loading={!mounted || catalogueLoading} />
 
           <p className="mt-4 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
             A signup alone does not earn a referral payment. The invitee must fund their wallet and make an investment,
@@ -207,61 +220,65 @@ export default function AffiliatePage() {
 
         {hasSession && <ReferralShareActions inviteUrl={inviteUrl} code={inviteCode} />}
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-white/10 soft-3d-dark p-4 text-white">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Referral earnings</p>
-            <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}</p>
-          </div>
-          <div className="rounded-2xl border border-white/10 soft-3d p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C7A566]">Referrals</p>
-            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
-          </div>
-          <div className="rounded-2xl border border-white/10 soft-3d p-4">
-            <div className="flex items-center gap-2 text-[#C7A566]">
-              <Users size={14} />
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Active</p>
-            </div>
-            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
-          </div>
-          <div className="rounded-2xl border border-white/10 soft-3d p-4">
-            <div className="flex items-center gap-2 text-[#C7A566]">
-              <TrendingUp size={14} />
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Rank</p>
-            </div>
-            <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.rank ?? '—'}</p>
-          </div>
-        </div>
-
-        <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-credit-title">
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral ledger</p>
-          <h2 id="referral-credit-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral wallet</h2>
+        {hasSession && (
           <div className="mt-4 grid grid-cols-2 gap-3">
-            {[
-              ['Available to withdraw', credits?.available],
-              ['Pending hold', credits?.pending_hold],
-              ['Lifetime credited', credits?.lifetime],
-              ['Per-member cap', credits?.cap],
-            ].map(([label, amount]) => (
-              <div key={label} className="rounded-2xl border border-white/10 soft-3d-soft p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
-                <p className="mt-2 text-sm font-semibold text-[#A8C7B8]">
-                  {!hasSession ? 'Sign in' : creditsLoading ? 'Loading…' : credits ? money(amount) : 'Unavailable'}
-                </p>
+            <div className="rounded-2xl border border-white/10 soft-3d-dark p-4 text-white">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Referral earnings</p>
+              <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C7A566]">Referrals</p>
+              <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+              <div className="flex items-center gap-2 text-[#C7A566]">
+                <Users size={14} />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Active</p>
               </div>
-            ))}
+              <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+              <div className="flex items-center gap-2 text-[#C7A566]">
+                <TrendingUp size={14} />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Rank</p>
+              </div>
+              <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.rank ?? '—'}</p>
+            </div>
           </div>
-          <p role="status" className="mt-4 text-xs leading-5 text-[#94A69D]">
-            {!hasSession
-              ? 'Sign in to view your referral credit balance.'
-              : creditsLoading
+        )}
+
+        {!hasSession ? (
+          <ReferralSampleLedger tiers={mounted ? rewardTiers : []} />
+        ) : (
+          <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-credit-title">
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral ledger</p>
+            <h2 id="referral-credit-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral wallet</h2>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              {[
+                ['Available to withdraw', credits?.available],
+                ['Pending hold', credits?.pending_hold],
+                ['Lifetime credited', credits?.lifetime],
+                ['Per-member cap', credits?.cap],
+              ].map(([label, amount]) => (
+                <div key={label} className="rounded-2xl border border-white/10 soft-3d-soft p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
+                  <p className="mt-2 text-sm font-semibold text-[#A8C7B8]">
+                    {creditsLoading ? 'Loading…' : credits ? money(amount) : 'Unavailable'}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p role="status" className="mt-4 text-xs leading-5 text-[#94A69D]">
+              {creditsLoading
                 ? 'Loading your latest ledger credits.'
                 : credits
                   ? credits.lifetime > 0 || credits.available > 0 || credits.pending_hold > 0
                     ? 'Referral payments are credited to your wallet and update as qualified invites are recorded.'
                     : 'No referral payment yet. Your first payment appears after an invited member funds their wallet and makes an investment.'
                   : 'Referral payment details are temporarily unavailable. Your invite link remains ready to share.'}
-          </p>
-        </section>
+            </p>
+          </section>
+        )}
 
         {hasSession && (
           <>

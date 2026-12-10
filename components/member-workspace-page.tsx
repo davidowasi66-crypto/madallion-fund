@@ -10,6 +10,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
+  CalendarDays,
+  CheckCircle2,
   ChevronRight,
   Clock3,
   FileText,
@@ -108,6 +110,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [payoutDestination, setPayoutDestination] = useState<PayoutDestination | null>(null)
   const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
   const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
+  const [depositConfirmOpen, setDepositConfirmOpen] = useState(false)
+  const [depositConfirmOpenedAt, setDepositConfirmOpenedAt] = useState<number | null>(null)
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
@@ -342,6 +346,30 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   const certificateWithdrawal = recentWithdrawal ?? latestWithdrawal
 
+  const depositPlan = useMemo(() => {
+    if (!planContext) return null
+    const needle = planContext.toLowerCase()
+    return catalogue?.plans.find((plan) => String(plan.id) === planContext || plan.name.toLowerCase() === needle) ?? null
+  }, [catalogue, planContext])
+
+  const firstDeposit = useMemo(() => {
+    if (section !== 'wallet') return false
+    return !walletTransactions.some((row) => {
+      const text = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return /deposit|fund|credit/.test(text) && !/withdraw|payout|interest|referral|commission/.test(text)
+    })
+  }, [section, walletTransactions])
+
+  const depositSettlementDate = depositConfirmOpenedAt ? new Date(depositConfirmOpenedAt) : null
+  const depositMaturityDate = depositSettlementDate && depositPlan
+    ? new Date(depositSettlementDate.getTime() + Math.max(0, Number(depositPlan.duration_days ?? 0)) * 86_400_000)
+    : null
+  const formatConfirmDate = (date: Date | null) =>
+    date ? date.toLocaleDateString('en-US', { dateStyle: 'long' }) : 'Not set'
+
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
   const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
   const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule) : 0
@@ -354,6 +382,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setActionMessage('')
     setWithdrawalConfirmOpen(false)
     setWithdrawalConfirmed(false)
+    setDepositConfirmOpen(false)
   }
   const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
   const networkError = !network
@@ -443,6 +472,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         setError('Unable to load the deposit address. Do not send funds until it is available.')
         return
       }
+    }
+    if (mode === 'deposit' && firstDeposit && !confirmed) {
+      setDepositConfirmOpenedAt(Date.now())
+      setDepositConfirmOpen(true)
+      return
     }
     setSubmitting(true)
     try {
@@ -1070,6 +1104,49 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           </>
         )}
       </div>
+
+      {depositConfirmOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="deposit-confirm-title">
+          <div className="w-full max-w-md rounded-3xl border border-[#dfe8e2] bg-[#f4f8f3] p-5 text-[#0b4537] shadow-2xl">
+            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">
+              <CalendarDays size={13} aria-hidden="true" /> First deposit
+            </p>
+            <h2 id="deposit-confirm-title" className="mt-1 text-xl font-semibold">Confirm your first deposit</h2>
+            <p className="mt-1 text-xs leading-5 text-[#60716b]">
+              Check the amount, network, and dates before you continue. Your deposit is credited after the network confirms the transfer.
+            </p>
+            <dl className="mt-4 space-y-2 rounded-2xl border border-[#dfe8e2] bg-white p-4 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(amountNum, displayAsset)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Asset</dt><dd className="font-semibold">{asset}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{network ? NETWORK_LABELS[network] : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Settlement date</dt><dd className="text-right font-semibold">{formatConfirmDate(depositSettlementDate)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Maturity date</dt><dd className="text-right font-semibold">{depositPlan ? formatConfirmDate(depositMaturityDate) : 'Set when you activate a plan'}</dd></div>
+              {depositPlan && (
+                <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="text-[#60716b]">Plan</dt><dd className="font-semibold">{depositPlan.name}</dd></div>
+              )}
+            </dl>
+            <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#60716b]">
+              <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[#65a85c]" aria-hidden="true" />
+              Dates are estimates. The plan term starts when the deposit clears and the plan is activated.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setDepositConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositConfirmOpen(false)
+                  void submitWalletAction(true)
+                }}
+                className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white"
+              >
+                Confirm deposit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {withdrawalConfirmOpen && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title">
