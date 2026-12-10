@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { Layers } from 'lucide-react'
 import { PlanCard } from '@/components/plan-card'
 import { PlanCalculator } from '@/components/investment-widgets'
@@ -16,7 +17,7 @@ export default function PlansPage() {
   useEffect(() => {
     setHasSession(Boolean(getXanoSession()?.authenticated))
   }, [])
-  const { data: catalogue, isLoading } = useSWR(PLANS_KEY, getPlans)
+  const { data: catalogue, isLoading } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const plans = catalogue?.plans ?? []
   const sourceNote =
     catalogue?.source === 'live'

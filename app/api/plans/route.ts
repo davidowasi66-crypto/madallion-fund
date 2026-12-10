@@ -23,8 +23,17 @@ async function fetchPlans(url: string): Promise<Plan[]> {
 
 export const dynamic = 'force-dynamic'
 
+const PUBLIC_PLANS_TTL_MS = 60_000
 const SERVICE_PLANS_TTL_MS = 5 * 60_000
+let publicPlans: { at: number; plans: Plan[] } | null = null
 let servicePlans: { at: number; plans: Plan[] } | null = null
+
+async function publicCatalogue(url: string): Promise<Plan[]> {
+  if (publicPlans && Date.now() - publicPlans.at < PUBLIC_PLANS_TTL_MS) return publicPlans.plans
+  const plans = await fetchPlans(url)
+  if (plans.length) publicPlans = { at: Date.now(), plans }
+  return plans
+}
 
 async function serviceCatalogue(): Promise<Plan[]> {
   if (servicePlans && Date.now() - servicePlans.at < SERVICE_PLANS_TTL_MS) return servicePlans.plans
@@ -42,11 +51,11 @@ export async function GET() {
   const publicUrl = publicPlansUrl()
   if (publicUrl) {
     try {
-      const plans = await fetchPlans(publicUrl)
+      const plans = await publicCatalogue(publicUrl)
       if (plans.length) {
         return NextResponse.json(
           { plans, source: 'live', updated_at: new Date().toISOString() },
-          { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } },
+          { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } },
         )
       }
     } catch {}
@@ -56,7 +65,7 @@ export async function GET() {
   if (plans.length) {
     return NextResponse.json(
       { plans, source: 'live', updated_at: new Date().toISOString() },
-      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } },
+      { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } },
     )
   }
 

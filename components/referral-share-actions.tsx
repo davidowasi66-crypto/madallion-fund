@@ -1,6 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 
@@ -17,7 +18,7 @@ function shareText(inviteUrl: string, code: string | undefined, rewardLabel: str
 
 export function ReferralShareActions({ inviteUrl, code }: { inviteUrl: string; code?: string }) {
   const [copied, setCopied] = useState(false)
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const range = referralRewardRange(referralRewardTiers(catalogue?.plans))
   const rewardLabel = range.max > 0 ? referralRewardRangeLabel(range) : null
   const text = shareText(inviteUrl, code, rewardLabel)

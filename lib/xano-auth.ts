@@ -19,7 +19,41 @@ const STORAGE_KEYS = { authToken: "madallion_auth_token", authenticated: "madall
 
 const readCache = new Map<string, { at: number; promise: Promise<unknown> }>()
 const valueCache = new Map<string, { at: number; value: unknown }>()
+const RATE_LIMIT_STORAGE_KEY = 'madallion_xano_rate_limit'
 let throttleUntil = 0
+let requestStarts: number[] = []
+
+function readRateLimitState(): { starts: number[]; throttleUntil: number } {
+  if (typeof window === 'undefined') return { starts: [], throttleUntil: 0 }
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(RATE_LIMIT_STORAGE_KEY) ?? 'null')
+    const starts = Array.isArray(parsed?.starts)
+      ? parsed.starts.filter((value: unknown) => typeof value === 'number' && Number.isFinite(value))
+      : []
+    const until = typeof parsed?.throttleUntil === 'number' && Number.isFinite(parsed.throttleUntil) ? parsed.throttleUntil : 0
+    return { starts, throttleUntil: until }
+  } catch {
+    return { starts: [], throttleUntil: 0 }
+  }
+}
+
+function persistRateLimitState() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(RATE_LIMIT_STORAGE_KEY, JSON.stringify({ starts: requestStarts, throttleUntil }))
+  } catch {}
+}
+
+function syncRateLimitState() {
+  if (typeof window === 'undefined') return
+  const stored = readRateLimitState()
+  if (stored.starts.length) requestStarts = Array.from(new Set([...requestStarts, ...stored.starts]))
+  if (stored.throttleUntil > throttleUntil) throttleUntil = stored.throttleUntil
+}
+
+const initialRateLimit = readRateLimitState()
+requestStarts = initialRateLimit.starts
+throttleUntil = initialRateLimit.throttleUntil
 
 const API_GROUPS: Record<string, string> = {
   "r2YmAApr": XANO_AUTH_URL,
@@ -126,7 +160,6 @@ export function saveXanoSession(data: { authenticated: true; user_id?: string })
   if (typeof window === "undefined") return
   readCache.clear()
   valueCache.clear()
-  throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   sessionStorage.removeItem(STORAGE_KEYS.authToken)
   localStorage.setItem(STORAGE_KEYS.authenticated, 'true')
@@ -141,7 +174,6 @@ export function clearXanoSession() {
   if (typeof window === "undefined") return
   readCache.clear()
   valueCache.clear()
-  throttleUntil = 0
   localStorage.removeItem(STORAGE_KEYS.authToken)
   localStorage.removeItem(STORAGE_KEYS.authenticated)
   localStorage.removeItem(STORAGE_KEYS.userId)
@@ -183,12 +215,14 @@ export function xanoAdminFunctionRequest<T = any>(path: string, init: RequestIni
  * that needs to smooth request bursts and recover from throttling.
  */
 const MAX_CONCURRENT_REQUESTS = 1
-const MIN_REQUEST_GAP_MS = 2_500
+const MIN_REQUEST_GAP_MS = 1_200
+const RATE_LIMIT_WINDOW_MS = 60_000
+const RATE_LIMIT_MAX_REQUESTS = 7
 const MAX_RETRIES = 4
-const MAX_429_RETRIES = 2
-const MAX_RETRY_DELAY_MS = 60_000
-const RETRY_DEADLINE_MS = 120_000
-const THROTTLE_COOLDOWN_MS = 25_000
+const MAX_429_RETRIES = 1
+const MAX_RETRY_DELAY_MS = 90_000
+const RETRY_DEADLINE_MS = 180_000
+const THROTTLE_COOLDOWN_MS = 65_000
 const READ_CACHE_MS = 2 * 60_000
 const STALE_CACHE_MS = 60 * 60_000
 const RETRIABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -205,14 +239,21 @@ async function acquireRequestSlot() {
   } else {
     activeRequests += 1
   }
-  // Re-check the throttle on every wake-up so a 429 raised by another request
-  // pauses the whole queue instead of only the request that saw it.
+  // Xano allows roughly ten requests per minute from one IP. Keep a rolling
+  // window across tabs and reloads so a dashboard refresh cannot burst past it.
   while (true) {
+    syncRateLimitState()
     const now = Date.now()
-    const wait = Math.max(nextRequestStart - now, throttleUntil - now)
+    requestStarts = requestStarts.filter((start) => now - start < RATE_LIMIT_WINDOW_MS)
+    const windowWait = requestStarts.length >= RATE_LIMIT_MAX_REQUESTS
+      ? Math.max(0, requestStarts[0] + RATE_LIMIT_WINDOW_MS - now)
+      : 0
+    const wait = Math.max(nextRequestStart - now, throttleUntil - now, windowWait)
     if (wait <= 0) break
     await sleep(wait)
   }
+  requestStarts.push(Date.now())
+  persistRateLimitState()
   nextRequestStart = Math.max(Date.now(), nextRequestStart) + MIN_REQUEST_GAP_MS
 }
 
@@ -307,6 +348,8 @@ async function executeRequest<T>(
         MAX_RETRY_DELAY_MS,
       )
       throttleUntil = Math.max(throttleUntil, Date.now() + cooldown)
+      requestStarts = []
+      persistRateLimitState()
       const fallback = stale?.()
       if (fallback !== undefined) return fallback
       lastError = new Error('429: The ledger is busy. Please retry shortly.')

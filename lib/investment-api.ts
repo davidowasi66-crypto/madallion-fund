@@ -224,34 +224,39 @@ export const normalizePlan = (row: any): Plan | null => {
   }
 }
 
+const rateLimitOrAuth = (cause: unknown) =>
+  /(?:^|\D)(401|403|429)(?:\D|$)|rate limit|too many requests/i.test(
+    cause instanceof Error ? cause.message : String(cause ?? ''),
+  )
+
 export const getPlans = async (): Promise<PlanCatalogue> => {
   if (typeof window !== 'undefined') {
+    let bffAnswered = false
     try {
       const payload: any = await getPublicPlans()
+      bffAnswered = true
       const plans = list(payload, ['plans', 'items', 'data'])
         .map(normalizePlan)
         .filter((plan): plan is Plan => plan !== null)
       if (plans.length && payload?.source === 'live') return { plans, source: 'live' }
-    } catch {}
+      if (payload?.source === 'unavailable') throw new Error('503: plan catalogue unavailable')
+    } catch (cause) {
+      if (bffAnswered) throw cause
+    }
+    // The BFF already tried the public URL and the service token. Only try the
+    // direct endpoint when the BFF itself failed, never when it reported that
+    // the ledger is unavailable.
+    if (!bffAnswered) {
+      try {
+        const plans = list(await xanoRequest('/api:ledger-api/public/plans', { method: 'GET' }), ['plans', 'items', 'data'])
+          .map(normalizePlan)
+          .filter((plan): plan is Plan => plan !== null)
+        if (plans.length) return { plans, source: 'live' }
+      } catch (cause) {
+        if (rateLimitOrAuth(cause)) throw cause
+      }
+    }
   }
-  try {
-    const plans = list(await xanoRequest('/api:ledger-api/public/plans', { method: 'GET' }), ['plans', 'items', 'data'])
-      .map(normalizePlan)
-      .filter((plan): plan is Plan => plan !== null)
-    if (plans.length) return { plans, source: 'live' }
-  } catch {}
-  try {
-    const plans = list(await xanoAdminFunctionRequest('/fn_admin_plans'), ['plans', 'items', 'data'])
-      .map(normalizePlan)
-      .filter((plan): plan is Plan => plan !== null)
-    if (plans.length) return { plans, source: 'live' }
-  } catch {}
-  try {
-    const plans = list(await xanoRequest('/api:ledger-api/plans', { method: 'GET' }), ['plans', 'items', 'data'])
-      .map(normalizePlan)
-      .filter((plan): plan is Plan => plan !== null)
-    if (plans.length) return { plans, source: 'live' }
-  } catch {}
   return { plans: [], source: 'unavailable' }
 }
 

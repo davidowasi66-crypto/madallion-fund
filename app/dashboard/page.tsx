@@ -53,6 +53,10 @@ function expiredSession(message: string) {
   return /(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(message)
 }
 
+function isRateLimited(message: string) {
+  return /(?:^|\D)429(?:\D|$)|rate limit|too many requests/i.test(message)
+}
+
 export default function DashboardPage() {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -96,6 +100,12 @@ export default function DashboardPage() {
           router.replace('/login?next=/dashboard')
           return
         }
+        if (isRateLimited(message)) {
+          setRateLimited(true)
+          setError('The ledger is busy right now. Retrying automatically…')
+          setReady(true)
+          return
+        }
         setProfile({ name: 'Member', role: 'member' })
         user = { role: 'member' }
       }
@@ -106,42 +116,51 @@ export default function DashboardPage() {
         return
       }
 
-      const settled = await Promise.allSettled([getMemberAccounts(), getMemberTransactions()])
-      if (!mounted) return
-
-      const [accountResult, transactionResult] = settled
       let softNotice = ''
+      let limited = false
+      let accountFailed = false
 
-      if (accountResult.status === 'fulfilled') {
-        const accountRows = rowsFrom(accountResult.value, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
+      try {
+        const accountValue = await getMemberAccounts()
+        if (!mounted) return
+        const accountRows = rowsFrom(accountValue, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
         setAccounts(accountRows)
         setStatementAccount(String(accountRows[0]?.id ?? accountRows[0]?.account_id ?? ''))
-      } else {
-        const msg = accountResult.reason instanceof Error ? accountResult.reason.message : 'Accounts unavailable'
+      } catch (cause) {
+        if (!mounted) return
+        const msg = cause instanceof Error ? cause.message : 'Accounts unavailable'
         if (expiredSession(msg)) {
           clearXanoSession()
           router.replace('/login?next=/dashboard')
           return
         }
+        accountFailed = true
         softNotice = msg
+        limited = isRateLimited(msg)
       }
 
-      if (transactionResult.status === 'fulfilled') {
-        setTransactions(rowsFrom(transactionResult.value, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
-      } else {
-        const msg = transactionResult.reason instanceof Error ? transactionResult.reason.message : 'Transactions unavailable'
-        if (expiredSession(msg)) {
-          clearXanoSession()
-          router.replace('/login?next=/dashboard')
-          return
+      // Do not spend another request on activity while the ledger is already
+      // refusing the account call.
+      if (!accountFailed) {
+        try {
+          const transactionValue = await getMemberTransactions()
+          if (!mounted) return
+          setTransactions(rowsFrom(transactionValue, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
+        } catch (cause) {
+          if (!mounted) return
+          const msg = cause instanceof Error ? cause.message : 'Transactions unavailable'
+          if (expiredSession(msg)) {
+            clearXanoSession()
+            router.replace('/login?next=/dashboard')
+            return
+          }
+          softNotice = msg
+          limited = isRateLimited(msg)
         }
-        softNotice = softNotice || msg
       }
 
-      const allFailed = accountResult.status === 'rejected' && transactionResult.status === 'rejected'
-      const limited = allFailed && /(?:^|\D)429(?:\D|$)|rate limit/i.test(softNotice)
       setRateLimited(limited)
-      if (allFailed && softNotice) {
+      if (accountFailed && softNotice) {
         setError(
           limited
             ? 'The ledger is busy right now. Retrying automatically…'
@@ -149,9 +168,11 @@ export default function DashboardPage() {
         )
       } else {
         setError('')
-        setAutoRetries(0)
+        if (!limited) setAutoRetries(0)
       }
       setReady(true)
+
+      if (accountFailed || limited) return
 
       // Referral credits are secondary; let the account snapshot paint first so
       // it does not compete with the initial ledger burst.

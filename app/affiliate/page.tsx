@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
 import { getXanoSession, xanoMe } from '@/lib/xano-auth'
@@ -62,7 +63,7 @@ export default function AffiliatePage() {
     getReferralCredits,
   )
   const { data, isLoading } = useSWR(hasSession ? 'referral-leaderboard' : null, getReferralLeaderboard)
-  const { data: catalogue, isLoading: catalogueLoading } = useSWR(PLANS_KEY, getPlans)
+  const { data: catalogue, isLoading: catalogueLoading } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const rewardTiers = useMemo(() => referralRewardTiers(mounted ? catalogue?.plans : undefined), [catalogue, mounted])
   const rewardRange = useMemo(() => referralRewardRange(rewardTiers), [rewardTiers])
 

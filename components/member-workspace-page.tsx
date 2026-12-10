@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -97,7 +98,7 @@ function authFailure(message: string) {
 
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])

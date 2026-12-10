@@ -20,7 +20,7 @@ export async function apiRequest<T = unknown>(endpoint: string, options: Request
 
 /** Same-origin route that reads NEXT_PUBLIC_XANO_PUBLIC_PLANS_URL on the server. */
 export async function getPublicPlans<T = unknown>(): Promise<T> {
-  const response = await fetch('/api/plans', { cache: 'no-store', credentials: 'same-origin' })
+  const response = await fetch('/api/plans', { cache: 'default', credentials: 'same-origin' })
   if (!response.ok) throw new Error(`${response.status}: unable to load the plan catalogue`)
   return (await response.json()) as T
 }

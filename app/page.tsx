@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import {
   ArrowRight,
   BarChart3,
@@ -152,7 +153,7 @@ function TrustItem({ icon: Icon, title, copy }: { icon: typeof ShieldCheck; titl
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [openFaq, setOpenFaq] = useState(0)
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
 
   const plans = catalogue?.plans ?? []
   const availablePlans = plans.filter((plan) => !planIsPaused(plan) && plan.sold_out !== true)

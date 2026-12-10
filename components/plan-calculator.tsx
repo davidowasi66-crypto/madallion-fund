@@ -1,6 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
 import { planDepositHref } from '@/lib/plan-links'
@@ -18,7 +19,7 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 }
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans)
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const { schedule, policy } = useFeeSchedule()
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
   const [amount, setAmount] = useState(0)

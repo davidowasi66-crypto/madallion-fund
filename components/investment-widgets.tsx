@@ -117,7 +117,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     getMyInvestments,
     { ...antiThrottleSwrConfig, revalidateOnFocus: false },
   )
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
+  const { data: catalogue } = useSWR(pendingPlan ? PLANS_KEY : null, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
 
   const active = (investments ?? []).filter((inv) => {
     const status = String(inv.status ?? 'active').toLowerCase()
@@ -1251,7 +1251,7 @@ export function TierMigrationNotice({
   const projectedValue = investmentProjectedValue(investment)
   const crossed = cap > 0 && currentValue > cap
   const projectedCross = cap > 0 && !crossed && projectedValue > cap
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const target = cap > 0 ? nextPlanForValue(catalogue?.plans ?? [], plan, crossed ? currentValue : projectedValue) : null
   const targetFits = target ? planFitsAmount(target, crossed ? currentValue : projectedValue) : false
   const targetCanMigrate = Boolean(target && Number(target.id) > 0 && targetFits)

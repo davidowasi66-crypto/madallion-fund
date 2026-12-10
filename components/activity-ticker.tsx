@@ -331,7 +331,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
     setMounted(true)
   }, [])
 
-  const { data: liveItems = [] } = useSWR<ActivityItem[]>(
+  const { data: liveItems = [], mutate: refreshActivity } = useSWR<ActivityItem[]>(
     'public-usdt-activity-feed',
     async () => {
       try {
@@ -346,8 +346,13 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
         return []
       }
     },
-    { ...antiThrottleSwrConfig, refreshInterval: 120_000, revalidateOnFocus: false },
+    { ...antiThrottleSwrConfig, refreshInterval: 120_000, revalidateOnFocus: false, revalidateOnMount: false },
   )
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refreshActivity() }, 6_000)
+    return () => window.clearTimeout(timer)
+  }, [refreshActivity])
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 12_000)

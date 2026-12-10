@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
+import { antiThrottleSwrConfig } from '@/lib/swr'
 import { ArrowRight } from 'lucide-react'
 import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, type Plan } from '@/lib/investment-api'
 import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
@@ -36,7 +37,7 @@ function createdInvestment(result: unknown, plan: Plan, amount: number): Investm
 export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant?: 'light' | 'dark' | 'gold' | 'plan' }) {
   const router = useRouter()
   const { mutate } = useSWRConfig()
-  const { data: planCatalogue } = useSWR(PLANS_KEY, getPlans, { revalidateOnFocus: false })
+  const { data: planCatalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')

@@ -72,3 +72,9 @@ npx tsc --noEmit
 - Requests accept an `idempotency_key`; replays return `already_processed` with the original transaction.
 - Plan metadata `early_exit_allowed` gates the endpoint and the member UI. All active plans are enabled.
 - Member UI lives in `components/early-exit-card.tsx`, rendered on each active investment row.
+
+## Ledger request budget
+
+- Xano rate-limits one IP after roughly ten requests per minute. `lib/xano-auth.ts` keeps a rolling seven-request/60s window in `localStorage`, serializes requests, and persists a 65s cooldown after a 429.
+- Never add fallback chains that call several Xano endpoints after a 429. `getPlans` uses the `/api/plans` BFF once and throws so SWR can retry; plan widgets share `antiThrottleSwrConfig`.
+- The dashboard loads profile, accounts, then transactions, and skips later calls while throttled. Activity feed and referral credits are delayed so they do not compete with the first paint.
