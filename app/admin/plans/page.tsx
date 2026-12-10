@@ -109,7 +109,6 @@ export default function PlansAdminPage() {
             }),
         ...cadence,
         ...controls,
-        ...(referralReward !== undefined ? { referral_reward: referralReward } : {}),
         featured: Boolean(draft.featured),
       }
       const payload = {

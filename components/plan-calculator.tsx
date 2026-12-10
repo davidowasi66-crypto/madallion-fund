@@ -11,7 +11,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
 
-/** Upper funding band for a plan; null means the plan has no cap (Diamond). */
+/** Upper funding band for a plan; null means the plan has no cap. */
 const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: number): number | null => {
   const raw = Number(target?.max_amount ?? 0)
   return Number.isFinite(raw) && raw > 0 ? Math.max(minimum + 1, raw) : null

@@ -46,6 +46,9 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     ? (() => { try { return JSON.parse(plan.metadata as string) } catch { return null } })()
     : plan.metadata
   const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata) ? rawMetadata : {}
+  const cleanMetadata = { ...metadata }
+  delete cleanMetadata.referral_reward
+  delete cleanMetadata.referral_reward_ngn
   const cents = (value: unknown) => {
     const parsed = Number(value)
     return Number.isFinite(parsed) && parsed >= 0 ? parsed / 100 : undefined
@@ -66,7 +69,7 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
   }
   return {
     ...plan,
-    metadata,
+    metadata: cleanMetadata,
     min_amount: cap(plan.min_amount ?? (plan as any).minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
     max_amount: cap(plan.max_amount ?? (plan as any).maximum_amount, metadata.max_amount ?? metadata.maximum_amount, metadata.max_deposit_cents),
     featured: plan.featured ?? (metadata.featured == null ? undefined : Boolean(metadata.featured)),
