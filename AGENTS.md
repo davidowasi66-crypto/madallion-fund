@@ -67,7 +67,8 @@ npx tsc --noEmit
 - External wallet registration: `POST /wallet-challenge` with `chain_family` and `address`; sign SHA-256 of the decoded `message_hex` with ECDSA (secp256k1, 33-byte compressed public key, 64-byte `r+s`, low-S); then `POST /wallet-register` with `challenge_id`, `public_key_hex`, `signature_hex`, `address`, `chain_family`.
 - Never use `personal_sign` for the registration challenge; it adds an EIP-191 prefix. MetaMask `eth_sign` signs the raw digest when enabled in Advanced settings.
 - Wallet roles: external master = user cold wallet; internal static = Crypto Chief deposit wallet with `callback_url` set to `/webhook`.
-- Current state: generated placeholder master/static wallets are frozen. User EVM `0x09417bc372cF3F77c901393F2840bDb50C9CA7e2` and TRON `TZ7uikcN7EXv4DPCGSUqBwienWGdmtu1tH` are stored as `pending_registration`. `crypto_chief_settings.wallet_address` and `wallet_private_key` stay empty until the user's EVM wallet is registered.
+- Current state: external wallet registration was abandoned. `crypto_chief_wallets` is empty; `crypto_chief_settings.wallet_address` and `wallet_private_key` are empty. Frozen placeholder/test wallets remain in Crypto Chief but are disabled; Crypto Chief has no wallet-delete endpoint, so only support can remove them.
+- Trust Wallet disables raw `eth_sign` and only supports `personal_sign`, which Crypto Chief rejects. A Trust Wallet external wallet needs a raw-signing tool or a different wallet.
 - `crypto_chief_create_static_evm` reads `crypto_chief_settings.wallet_address`; `crypto_chief_create_static_tron` takes the TRON master address explicitly.
 - `/wallet-sign` signs only when `crypto_chief_settings.wallet_private_key` is set. External cold wallets keep no key in Xano, so spending from them needs an external signer.
 - The project is on testnets. Switch Crypto Chief to mainnet/production before real funds. Rotate the API key after setup.
