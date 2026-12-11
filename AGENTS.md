@@ -61,6 +61,12 @@ npx tsc --noEmit
 
 - Removed on 2026-12-01. The API group, tables, and workspace functions were deleted; no merchant credentials remain in Xano. The external Crypto Chief account itself is not deletable from Xano and must be closed on crypto-chief.com.
 
+## Admin-only ledger endpoints
+
+- `POST /api:ledger-api/admin/seed`, `POST /api:ledger-api/transactions/{id}/reverse`, `POST /api:ledger-api/accrual/run`, and `POST /api:ledger-api/bank/sync` require a user token and an admin/superadmin role.
+- `/api/cron/accrual-run` authenticates with `getXanoServiceToken()`; do not call `/accrual/run` without a token.
+- `POST /api:dKuEO75q/webhook` is still public and does not verify a gateway signature. Add signature verification before exposing it publicly.
+
 ## Member wallet
 
 - Withdrawal minimums in `lib/program-limits.ts`: first withdrawal 5 USDT, standard 10 USDT. Rail minimums are Polygon 5, BEP20 10, TRC20 25; the first Polygon withdrawal is free.

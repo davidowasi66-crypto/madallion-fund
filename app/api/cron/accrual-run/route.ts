@@ -1,15 +1,16 @@
 import { handleSchedule } from '@vercel/schedules'
 import { claimNotice, releaseNotice } from '@/lib/cron-dedupe'
-import { xanoServerRequest } from '@/lib/xano-server'
+import { getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 async function runAccrual(ledgerId: number) {
+  const token = await getXanoServiceToken()
   return xanoServerRequest<Record<string, unknown>>(
     'ledger-api',
     '/accrual/run',
-    '',
+    token,
     { method: 'POST', body: JSON.stringify({ ledger_id: ledgerId }) },
   )
 }
