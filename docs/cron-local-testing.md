@@ -105,6 +105,7 @@ trigger a run from the schedule detail page ("Run now").
 
 ## Notes
 
+- `accrual-run` authenticates to Xano with `getXanoServiceToken()`. Set `XANO_CRON_TOKEN`, or `XANO_CRON_EMAIL` + `XANO_CRON_PASSWORD`, before running it locally.
 - `maxDuration = 60` seconds per execution; maturity notices paginate up to 50 pages × 100 items.
 - Failures throw so Vercel marks the execution as failed and applies its retry policy.
 - Never commit the `SKIP_SCHEDULE_AUTH` bypass from Option A.
