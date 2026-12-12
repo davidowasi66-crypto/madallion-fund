@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
-import { APPROVAL_REASONS, approvalErrorMessage, submitApprovalDecision, type ApprovalDecision, type ApprovalKind } from '@/lib/approval-review-api'
+import { APPROVAL_REASONS, approvalErrorMessage, payWithdrawal, submitApprovalDecision, type ApprovalDecision, type ApprovalKind } from '@/lib/approval-review-api'
 
-type PendingItem = { id: string | number; reference?: string }
+type PendingItem = { id: string | number; reference?: string; channel?: string }
 
 export function ApprovalDecisionForm({
   kind,
@@ -65,6 +65,39 @@ export function ApprovalDecisionForm({
     }
   }
 
+  async function payViaCryptoChief() {
+    if (!reason) {
+      setError('Pick a reason before recording a decision.')
+      return
+    }
+    setBusy('pay')
+    setError('')
+    setMessage('')
+    try {
+      const reasonLabel = APPROVAL_REASONS.find((option) => option.value === reason)?.label ?? reason
+      const result = await payWithdrawal({
+        withdrawalId: item.id,
+        reason: [reasonLabel, note.trim()].filter(Boolean).join(' — '),
+      })
+      if (result.status === 'paid') {
+        setMessage('Paid via Crypto Chief. The ledger is settled and the fee is retained.')
+      } else if (result.status === 'queued_for_topup') {
+        setMessage(`Queued for top-up. Vault balance ${result.plan?.vaultBalance ?? '—'} ${result.plan?.asset ?? ''} is below the net payout; an admin alert was stored.`)
+      } else {
+        setMessage(`Payout status: ${result.status}`)
+      }
+      setReason('')
+      setNote('')
+      await onRecorded()
+    } catch (cause) {
+      setError(approvalErrorMessage(cause))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const isCryptoWithdrawal = kind === 'withdrawals' && String(item.channel ?? '').toLowerCase() === 'crypto'
+
   return (
     <div className="min-w-[15rem] space-y-2">
       <select
@@ -89,14 +122,25 @@ export function ApprovalDecisionForm({
         className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200"
       />
       <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy != null || !reason}
-          onClick={() => void decide('approve')}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-xs text-emerald-300 disabled:opacity-50"
-        >
-          <Check size={13} aria-hidden="true" /> {busy === 'approve' ? 'Saving…' : 'Approve'}
-        </button>
+        {isCryptoWithdrawal ? (
+          <button
+            type="button"
+            disabled={busy != null || !reason}
+            onClick={() => void payViaCryptoChief()}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-xs text-emerald-300 disabled:opacity-50"
+          >
+            <Check size={13} aria-hidden="true" /> {busy === 'pay' ? 'Paying…' : 'Pay via Crypto Chief'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy != null || !reason}
+            onClick={() => void decide('approve')}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-xs text-emerald-300 disabled:opacity-50"
+          >
+            <Check size={13} aria-hidden="true" /> {busy === 'approve' ? 'Saving…' : 'Approve'}
+          </button>
+        )}
         <button
           type="button"
           disabled={busy != null || !reason}

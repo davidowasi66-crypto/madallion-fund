@@ -1,0 +1,160 @@
+import { NextResponse } from 'next/server'
+import ledgerCore from '../../../../../ledger-core.js'
+import cryptoChiefClientModule from '../../../../../crypto-chief-client.js'
+import adminAlertModule from '../../../../../admin-alert.js'
+
+const { getConfig, vaultAddressFor, cryptoChiefNetworkFor, usdtContractFor } = ledgerCore
+const { createCryptoChiefClient } = cryptoChiefClientModule
+const { buildTopupAlert, storeAdminAlert } = adminAlertModule
+
+const SESSION_COOKIE = 'madallion_xano_session'
+
+function adminBase() {
+  return String(process.env.XANO_ADMIN_URL || '').trim().replace(/\/+$/, '')
+}
+
+function sessionToken(request) {
+  const cookie = request.cookies?.get?.(SESSION_COOKIE)?.value
+  if (cookie) return cookie
+  return (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
+}
+
+async function xano(path, token, body) {
+  const base = adminBase()
+  if (!base) throw new Error('XANO_ADMIN_URL is not configured')
+  const res = await fetch(`${base}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+  })
+  const text = await res.text()
+  let payload = null
+  try { payload = text ? JSON.parse(text) : null } catch { payload = text }
+  if (!res.ok) {
+    const message = payload?.message || payload?.error || `Xano ${res.status}`
+    const error = new Error(message)
+    error.status = res.status
+    error.payload = payload
+    throw error
+  }
+  return payload
+}
+
+function maskAddress(address) {
+  const value = String(address || '')
+  return value.length > 12 ? `${value.slice(0, 6)}…${value.slice(-4)}` : value
+}
+
+export async function POST(request) {
+  const token = sessionToken(request)
+  if (!token) return NextResponse.json({ error: 'Admin session required' }, { status: 401 })
+
+  let input = {}
+  try { input = await request.json() } catch { input = {} }
+  const withdrawalId = Number(input.withdrawalId ?? input.withdrawal_id)
+  if (!Number.isFinite(withdrawalId)) {
+    return NextResponse.json({ error: 'withdrawalId is required' }, { status: 400 })
+  }
+  if (input.confirm !== true && input.dryRun !== true) {
+    return NextResponse.json({ error: 'Set confirm: true to execute the payout', status: 'confirmation_required' }, { status: 409 })
+  }
+
+  try {
+    const context = await xano(`/admin/withdrawal-payout-context/${withdrawalId}`, token)
+    const withdrawal = context?.withdrawal ?? {}
+    const destination = context?.payout_destination ?? {}
+    const net = Number(context?.net_amount ?? withdrawal.amount ?? 0)
+    const fee = Number(context?.fee_amount ?? 0)
+    const network = String(context?.network ?? withdrawal.partner_name ?? destination.network ?? '')
+    const address = String(destination.address ?? '')
+    const status = String(withdrawal.status ?? '').toLowerCase()
+
+    if (status !== 'pending') {
+      return NextResponse.json({ error: 'Withdrawal is not pending', status }, { status: 409 })
+    }
+    if (!(net > 0)) {
+      return NextResponse.json({ error: 'Net payout amount is missing' }, { status: 400 })
+    }
+    if (!address) {
+      return NextResponse.json({ error: 'Saved payout destination is missing' }, { status: 400 })
+    }
+
+    const cfg = getConfig()
+    const vaultAddress = vaultAddressFor(cfg, network)
+    const chain = cryptoChiefNetworkFor(cfg, network)
+    const contract = usdtContractFor(cfg, network)
+    if (!vaultAddress || !chain) {
+      return NextResponse.json({ error: `No Crypto Chief vault configured for ${network}` }, { status: 400 })
+    }
+
+    const client = createCryptoChiefClient(cfg)
+    const vaultBalance = Number(await client.getBalance({ address: vaultAddress, chain, contract }))
+    const plan = {
+      withdrawalId,
+      reference: withdrawal.reference,
+      asset: withdrawal.currency,
+      network,
+      net,
+      fee,
+      vaultBalance,
+      destination: maskAddress(address),
+    }
+
+    if (vaultBalance < net) {
+      if (input.dryRun !== true) {
+        await storeAdminAlert(buildTopupAlert({
+          requestId: withdrawal.reference,
+          userId: withdrawal.user_id,
+          asset: withdrawal.currency,
+          network,
+          net,
+          fee,
+          vaultBalance,
+        }))
+      }
+      return NextResponse.json({ ok: true, status: 'queued_for_topup', plan })
+    }
+
+    if (input.dryRun === true) {
+      return NextResponse.json({ ok: true, status: 'ready', plan })
+    }
+
+    const payout = await client.executePayout({
+      network: chain,
+      coin: cfg.cryptoChief.coin,
+      amount: net.toString(),
+      toAddress: address,
+      orderId: withdrawal.reference,
+    })
+
+    const payoutRef =
+      payout?.txid ?? payout?.tx_id ?? payout?.transaction_id ?? payout?.id ??
+      payout?.data?.txid ?? payout?.data?.tx_id ?? payout?.data?.transaction_id ?? payout?.data?.id ??
+      withdrawal.reference
+
+    let ledger = null
+    try {
+      ledger = await xano('/fn_approval_decision', token, {
+        p_item_id: withdrawalId,
+        p_kind: 'withdrawal',
+        p_decision: 'pay',
+        p_reason: String(input.reason || 'Crypto Chief payout executed'),
+        p_ref: String(payoutRef),
+      })
+    } catch (error) {
+      return NextResponse.json({
+        ok: false,
+        status: 'payout_sent_ledger_pending',
+        plan,
+        payout,
+        error: error instanceof Error ? error.message : String(error),
+      }, { status: 502 })
+    }
+
+    return NextResponse.json({ ok: true, status: 'paid', plan, payout, ledger })
+  } catch (error) {
+    const status = Number(error?.status) || 502
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to execute payout' }, { status })
+  }
+}

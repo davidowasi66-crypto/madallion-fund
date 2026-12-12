@@ -125,3 +125,39 @@ export async function submitApprovalDecision(input: ApprovalReviewInput): Promis
     throw cause
   }
 }
+
+export type WithdrawalPayoutResult = {
+  ok: boolean
+  status: string
+  plan?: Record<string, unknown>
+  payout?: Record<string, unknown>
+  ledger?: unknown
+  error?: string
+}
+
+export async function payWithdrawal(input: {
+  withdrawalId: string | number
+  reason?: string
+  confirm?: boolean
+  dryRun?: boolean
+}): Promise<WithdrawalPayoutResult> {
+  const withdrawalId = Number(input.withdrawalId)
+  if (!Number.isFinite(withdrawalId)) throw new Error('This withdrawal has no numeric id.')
+  const response = await fetch('/api/admin/withdrawals/pay', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      withdrawalId,
+      confirm: input.confirm ?? true,
+      dryRun: input.dryRun === true,
+      reason: input.reason,
+    }),
+  })
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    const message = payload?.error || payload?.message || `Payout failed (${response.status})`
+    throw new Error(message)
+  }
+  return payload as WithdrawalPayoutResult
+}

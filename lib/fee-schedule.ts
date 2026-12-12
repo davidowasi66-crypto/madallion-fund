@@ -3,6 +3,7 @@ export type FeeChannel =
   | 'scheduled_settlement'
   | 'first_withdrawal'
   | 'on_demand_withdrawal'
+  | 'early_exit'
 
 export type FeeRule = {
   channel: FeeChannel
@@ -31,6 +32,10 @@ export type FeePolicyLike = {
   on_demand_withdrawal_min_amount?: number
   on_demand_withdrawal_min_fee?: number
   on_demand_withdrawal_max_fee?: number
+  early_exit_fee_bps?: number
+  early_exit_min_amount?: number
+  early_exit_min_fee?: number
+  early_exit_max_fee?: number
   withdrawal_fee_bps?: number
   min_withdrawal_fee?: number
   max_withdrawal_fee?: number
@@ -119,6 +124,15 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
       numberOrZero(source.on_demand_withdrawal_max_fee ?? defaultMaxFee),
       'Later wallet withdrawals follow the published fee rate and minimum.',
     ),
+    early_exit: rule(
+      'early_exit',
+      'Early exit penalty',
+      numberOrZero(source.early_exit_fee_bps),
+      numberOrZero(source.early_exit_min_amount),
+      numberOrZero(source.early_exit_min_fee),
+      numberOrZero(source.early_exit_max_fee),
+      'Withdrawing before your lock period ends follows the early exit penalty.',
+    ),
   }
 }
 
@@ -127,6 +141,7 @@ export const feeScheduleRows = (schedule: FeeSchedule): FeeRule[] => [
   schedule.scheduled_settlement,
   schedule.first_withdrawal,
   schedule.on_demand_withdrawal,
+  schedule.early_exit,
 ]
 
 export type FeeCalculation = {
@@ -154,8 +169,8 @@ export function calculateFee(amount: number, channel: FeeChannel, schedule: FeeS
   }
 }
 
-export const calculateWithdrawal = (amount: number, firstWithdrawal: boolean, schedule: FeeSchedule): FeeCalculation =>
-  calculateFee(amount, firstWithdrawal ? 'first_withdrawal' : 'on_demand_withdrawal', schedule)
+export const calculateWithdrawal = (amount: number, firstWithdrawal: boolean, schedule: FeeSchedule, isEarly = false): FeeCalculation =>
+  calculateFee(amount, isEarly ? 'early_exit' : firstWithdrawal ? 'first_withdrawal' : 'on_demand_withdrawal', schedule)
 
 export const calculateSettlement = (amount: number, schedule: FeeSchedule): FeeCalculation =>
   calculateFee(amount, 'scheduled_settlement', schedule)
@@ -163,11 +178,19 @@ export const calculateSettlement = (amount: number, schedule: FeeSchedule): FeeC
 export const calculateMaturityReturn = (amount: number, schedule: FeeSchedule): FeeCalculation =>
   calculateFee(amount, 'maturity_principal', schedule)
 
-export const withdrawalMinimum = (firstWithdrawal: boolean, schedule: FeeSchedule): number =>
-  firstWithdrawal ? schedule.first_withdrawal.minimumAmount : schedule.on_demand_withdrawal.minimumAmount
+export const withdrawalMinimum = (firstWithdrawal: boolean, schedule: FeeSchedule, isEarly = false): number =>
+  isEarly
+    ? schedule.early_exit.minimumAmount
+    : firstWithdrawal
+      ? schedule.first_withdrawal.minimumAmount
+      : schedule.on_demand_withdrawal.minimumAmount
 
-export const withdrawalFeeBps = (firstWithdrawal: boolean, schedule: FeeSchedule): number =>
-  firstWithdrawal ? schedule.first_withdrawal.feeBps : schedule.on_demand_withdrawal.feeBps
+export const withdrawalFeeBps = (firstWithdrawal: boolean, schedule: FeeSchedule, isEarly = false): number =>
+  isEarly
+    ? schedule.early_exit.feeBps
+    : firstWithdrawal
+      ? schedule.first_withdrawal.feeBps
+      : schedule.on_demand_withdrawal.feeBps
 
 /** A failed or reversed request does not consume the member's free first withdrawal. */
 export function hasPriorWithdrawal(rows: Array<Record<string, any>> | null | undefined): boolean {

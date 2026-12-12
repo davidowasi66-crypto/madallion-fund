@@ -12,6 +12,9 @@ export type InvestmentFeePolicy = {
   rollover_fee_bps?: number
   early_exit_fee_bps?: number
   early_exit_penalty_pct?: number
+  early_exit_min_amount?: number
+  early_exit_min_fee?: number
+  early_exit_max_fee?: number
   min_withdrawal_fee?: number
   max_withdrawal_fee?: number
   maturity_principal_fee_bps?: number
@@ -199,8 +202,9 @@ export async function getFeePolicy(asset?: string, network?: string): Promise<In
     const query = new URLSearchParams()
     if (asset) query.set('asset', asset)
     if (network) query.set('network', network)
-    const path = `/api:ledger-api/fee-policy${query.size ? `?${query.toString()}` : ''}`
-    const body = unwrap(await xanoRequest(path, { method: 'GET' }, { auth: true }))
+    const response = await fetch(`/api/fee-policy${query.size ? `?${query.toString()}` : ''}`, { cache: 'no-store' })
+    if (!response.ok) return null
+    const body = unwrap(await response.json())
     if (!Object.keys(body).length) return null
     const withdrawalPct = optionalNumber(body.withdrawal_fee_pct)
     return {
@@ -216,6 +220,9 @@ export async function getFeePolicy(asset?: string, network?: string): Promise<In
       early_exit_fee_bps:
         optionalNumber(body.early_exit_fee_bps) ?? optionalNumber(body.early_exit_penalty_bps),
       early_exit_penalty_pct: optionalNumber(body.early_exit_penalty_pct),
+      early_exit_min_amount: optionalNumber(body.early_exit_min_amount),
+      early_exit_min_fee: optionalNumber(body.early_exit_min_fee),
+      early_exit_max_fee: optionalNumber(body.early_exit_max_fee),
       min_withdrawal_fee: optionalNumber(body.min_withdrawal_fee),
       max_withdrawal_fee: optionalNumber(body.max_withdrawal_fee),
       maturity_principal_fee_bps: optionalNumber(body.maturity_principal_fee_bps),

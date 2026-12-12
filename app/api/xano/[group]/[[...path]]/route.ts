@@ -115,7 +115,8 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
       if (token) {
         const safePayload = payload && typeof payload === 'object' ? { ...(withoutTokens(payload) as Record<string, unknown>), authenticated: true } : { authenticated: true }
         const result = NextResponse.json(safePayload, { status: response.status, headers: responseHeaders })
-        result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/xano', maxAge: 60 * 60 * 24 * 30 })
+        result.cookies.set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/xano', maxAge: 0 })
+        result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api', maxAge: 60 * 60 * 24 * 30 })
         return result
       }
       return NextResponse.json({ message: 'Authentication service did not return a session.' }, { status: 502 })

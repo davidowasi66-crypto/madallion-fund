@@ -1,0 +1,252 @@
+'use strict'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const round6 = (value) => Number(Number(value).toFixed(6))
+
+function envNumber(env, key, fallback) {
+  const raw = env[key]
+  if (raw == null || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n)) throw new Error(`${key} must be a number, got ${JSON.stringify(raw)}`)
+  return n
+}
+
+function getConfig(env = process.env) {
+  const feeRate = envNumber(env, 'EARLY_WITHDRAWAL_FEE_RATE', 0.05)
+  const lockDays = envNumber(env, 'LOCK_PERIOD_DAYS', 30)
+  if (feeRate < 0 || feeRate >= 1) throw new Error('EARLY_WITHDRAWAL_FEE_RATE must be in [0, 1)')
+  if (lockDays < 0) throw new Error('LOCK_PERIOD_DAYS must be >= 0')
+  return {
+    feeRate,
+    lockDays,
+    cryptoChief: {
+      merchantId: env.CRYPTO_CHIEF_MERCHANT_ID,
+      apiKey: env.CRYPTO_CHIEF_API_KEY,
+      baseUrl: (env.CRYPTO_CHIEF_BASE_URL || 'https://api-processing.crypto-chief.com').replace(/\/+$/, ''),
+      coin: env.CRYPTO_CHIEF_COIN || 'USDT',
+      networkByNetwork: {
+        BSC: env.CRYPTO_CHIEF_NETWORK_BSC || 'BSC_MAINNET',
+        TRON: env.CRYPTO_CHIEF_NETWORK_TRON || 'TRON_MAINNET',
+      },
+      usdtContractByNetwork: {
+        BSC: env.CRYPTO_CHIEF_USDT_CONTRACT_BSC || '0x55d398326f99059fF775485246999027B3197955',
+        TRON: env.CRYPTO_CHIEF_USDT_CONTRACT_TRON || 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      },
+      walletAddress: env.WALLET_ADDRESS,
+      vaultAddress: env.CC_VAULT_ADDRESS,
+      vaultAddressByNetwork: {
+        BSC: env.CC_VAULT_ADDRESS_BSC,
+        TRON: env.CC_VAULT_ADDRESS_TRON,
+      },
+    },
+    cryptapi: {
+      baseUrl: (env.CRYPTAPI_BASE_URL || 'https://api.cryptapi.io').replace(/\/+$/, ''),
+      callbackUrl: env.CRYPTAPI_CALLBACK_URL,
+      confirmations: envNumber(env, 'CRYPTAPI_CONFIRMATIONS', 3),
+      creditField: env.CRYPTAPI_CREDIT_FIELD || 'value_forwarded_coin',
+      publicKey: env.CRYPTAPI_PUBLIC_KEY,
+      coldWalletAddress: env.CRYPTAPI_COLD_WALLET_ADDRESS,
+      coldWalletByNetwork: {
+        BSC: env.CRYPTAPI_COLD_WALLET_BSC,
+        TRON: env.CRYPTAPI_COLD_WALLET_TRON,
+      },
+      hotWalletByNetwork: {
+        BSC: env.CRYPTAPI_HOT_WALLET_BSC || env.CC_VAULT_ADDRESS_BSC,
+        TRON: env.CRYPTAPI_HOT_WALLET_TRON || env.CC_VAULT_ADDRESS_TRON,
+      },
+      coldSplit: envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8),
+      hotSplit: envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2),
+      tickerByNetwork: {
+        BSC: env.CRYPTAPI_TICKER_BSC || 'bep20/usdt',
+        TRON: env.CRYPTAPI_TICKER_TRON || 'trc20/usdt',
+      },
+    },
+    xano: {
+      baseUrl: env.XANO_BASE_URL,
+      serviceToken: env.XANO_SERVICE_TOKEN,
+    },
+    adminAlertWebhook: env.ADMIN_ALERT_WEBHOOK,
+  }
+}
+
+function requireConfig(value, name) {
+  if (value == null || value === '') throw new Error(`${name} is not configured`)
+  return value
+}
+
+const NETWORK_KEYS = {
+  BSC: 'BSC',
+  BEP20: 'BSC',
+  BNB: 'BSC',
+  TRON: 'TRON',
+  TRC20: 'TRON',
+}
+
+function networkKey(network) {
+  if (!network) return null
+  const key = String(network).toUpperCase()
+  return NETWORK_KEYS[key] ?? key
+}
+
+function vaultAddressFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptoChief.vaultAddressByNetwork ?? {}
+  return (key && byNetwork[key]) || cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress || null
+}
+
+function coldWalletAddressFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptapi.coldWalletByNetwork ?? {}
+  return (key && byNetwork[key]) || cfg.cryptapi.coldWalletAddress || null
+}
+
+function hotWalletAddressFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptapi.hotWalletByNetwork ?? {}
+  return (key && byNetwork[key]) || cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress || null
+}
+
+function cryptapiPayoutAddress(cfg, network) {
+  const cold = coldWalletAddressFor(cfg, network)
+  const hot = hotWalletAddressFor(cfg, network)
+  if (cold && hot && cold !== hot) {
+    const coldSplit = Number(cfg.cryptapi.coldSplit ?? 0.8)
+    const hotSplit = Number(cfg.cryptapi.hotSplit ?? 0.2)
+    return `${coldSplit}@${cold}|${hotSplit}@${hot}`
+  }
+  return cold || hot || vaultAddressFor(cfg, network)
+}
+
+function cryptapiTickerFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptapi.tickerByNetwork ?? {}
+  return (key && byNetwork[key]) || null
+}
+
+function cryptoChiefNetworkFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptoChief.networkByNetwork ?? {}
+  return (key && byNetwork[key]) || null
+}
+
+function usdtContractFor(cfg, network) {
+  const key = networkKey(network)
+  const byNetwork = cfg.cryptoChief.usdtContractByNetwork ?? {}
+  return (key && byNetwork[key]) || null
+}
+
+function computeLockUntil(nowMs, lockDays) {
+  return new Date(nowMs + lockDays * DAY_MS)
+}
+
+function lockMs(lockUntil) {
+  if (lockUntil == null || lockUntil === '') return null
+  const t = lockUntil instanceof Date ? lockUntil.getTime() : new Date(lockUntil).getTime()
+  return Number.isFinite(t) ? t : null
+}
+
+/**
+ * The lock runs to the plan's maturity. Prefer an explicit maturity timestamp,
+ * then the plan duration, and fall back to LOCK_PERIOD_DAYS only when the
+ * deposit carries no plan information.
+ */
+function resolveLockUntil(payload = {}, nowMs, lockDays) {
+  const maturity = lockMs(payload.maturity_at ?? payload.matures_at ?? payload.plan_maturity_at ?? payload.ends_at)
+  if (maturity != null && maturity > nowMs) return new Date(maturity)
+
+  const durationDays = Number(payload.duration_days ?? payload.plan_duration_days ?? payload.term_days)
+  if (Number.isFinite(durationDays) && durationDays > 0) return new Date(nowMs + durationDays * DAY_MS)
+
+  return computeLockUntil(nowMs, lockDays)
+}
+
+function normalizeTranche(t) {
+  return {
+    id: t.id ?? t.tranche_id ?? null,
+    amount: round6(t.amount_remaining ?? t.remaining ?? t.amount ?? 0),
+    lockUntil: lockMs(t.lock_until ?? t.lockUntil),
+  }
+}
+
+/**
+ * Two lock models, selected by whether the user carries tranches.
+ *
+ * - No tranches: one lock on the whole balance. Missing lock_until means the
+ *   position is not locked, so no early fee. The fee is charged on the full
+ *   requested amount, matching the withdrawal spec.
+ * - Tranches: each principal slice has its own lock. Slices are drawn FIFO
+ *   (earliest lock first) and the fee is charged only on slices still locked.
+ *   Any remainder beyond the tranches comes from accrued interest, which is
+ *   not locked and carries no fee.
+ */
+function computeWithdrawal({ requestedAmount, nowMs, lockUntil, tranches, accrued = 0, feeRate }) {
+  const requested = round6(requestedAmount)
+  const slices = []
+
+  if (Array.isArray(tranches) && tranches.length > 0) {
+    const sources = tranches
+      .map(normalizeTranche)
+      .filter((t) => t.amount > 0)
+      .sort((a, b) => (a.lockUntil ?? Infinity) - (b.lockUntil ?? Infinity))
+
+    let left = requested
+    let rawFee = 0
+    for (const t of sources) {
+      if (left <= 0) break
+      const take = round6(Math.min(t.amount, left))
+      const early = t.lockUntil != null && nowMs < t.lockUntil
+      const sliceFee = early ? take * feeRate : 0
+      rawFee += sliceFee
+      slices.push({ source: 'principal', tranche_id: t.id, amount: take, isEarly: early, fee: round6(sliceFee) })
+      left = round6(left - take)
+    }
+
+    const fromAccrued = round6(Math.min(round6(accrued), left))
+    if (fromAccrued > 0) {
+      slices.push({ source: 'accrued', tranche_id: null, amount: fromAccrued, isEarly: false, fee: 0 })
+      left = round6(left - fromAccrued)
+    }
+
+    const fee = round6(rawFee)
+    return {
+      requested,
+      isEarly: fee > 0,
+      fee,
+      net: round6(requested - fee),
+      slices,
+      shortfall: left > 0 ? left : 0,
+    }
+  }
+
+  const until = lockMs(lockUntil)
+  const isEarly = until != null && nowMs < until
+  const fee = isEarly ? round6(requested * feeRate) : 0
+  slices.push({ source: 'balance', tranche_id: null, amount: requested, isEarly, fee })
+  return { requested, isEarly, fee, net: round6(requested - fee), slices, shortfall: 0 }
+}
+
+function buildWithdrawalRows(net, fee) {
+  const rows = [{ type: 'withdrawal', amount: round6(-net) }]
+  if (fee > 0) rows.push({ type: 'early_withdrawal_fee', amount: round6(-fee) })
+  return rows
+}
+
+module.exports = {
+  DAY_MS,
+  round6,
+  getConfig,
+  requireConfig,
+  computeLockUntil,
+  resolveLockUntil,
+  networkKey,
+  vaultAddressFor,
+  coldWalletAddressFor,
+  hotWalletAddressFor,
+  cryptapiPayoutAddress,
+  cryptapiTickerFor,
+  cryptoChiefNetworkFor,
+  usdtContractFor,
+  computeWithdrawal,
+  buildWithdrawalRows,
+}

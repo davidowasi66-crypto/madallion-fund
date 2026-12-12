@@ -48,6 +48,7 @@ import { DepositProof } from '@/components/deposit-proof'
 import { DepositNetworkPanel } from '@/components/deposit-network-panel'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
+import { CryptoCheckout } from '@/components/crypto-checkout'
 
 type Section = 'investments' | 'wallet' | 'activity'
 type Row = Record<string, any>
@@ -92,6 +93,14 @@ function profileNameFrom(response: any): string {
   return String(user?.name ?? user?.full_name ?? user?.display_name ?? '').trim()
 }
 
+function lockUntilFrom(response: any): number | null {
+  const user = response?.user ?? response?.data?.user ?? response?.data ?? response
+  const raw = user?.lock_until ?? user?.lockUntil
+  if (raw == null || raw === '') return null
+  const ms = new Date(raw).getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+
 function authFailure(message: string) {
   return /(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(message)
 }
@@ -125,6 +134,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   )
   const [planContext, setPlanContext] = useState('')
   const [memberName, setMemberName] = useState('')
+  const [lockUntil, setLockUntil] = useState<number | null>(null)
+  const [memberId, setMemberId] = useState('')
   const [depositReference, setDepositReference] = useState('')
   const [depositExpiresAt, setDepositExpiresAt] = useState('')
   const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
@@ -153,15 +164,21 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   useEffect(() => {
     let mounted = true
     async function load() {
-      if (!getXanoSession()?.authenticated) {
+      const session = getXanoSession()
+      if (!session?.authenticated) {
         clearXanoSession()
         const next = `/dashboard/${section}${window.location.search}`
         router.replace(`/login?next=${encodeURIComponent(next)}`)
         return
       }
+      setMemberId(session.user_id ?? '')
       try {
         void getLedgerProfile()
-          .then((profile) => { if (mounted) setMemberName(profileNameFrom(profile)) })
+          .then((profile) => {
+            if (!mounted) return
+            setMemberName(profileNameFrom(profile))
+            setLockUntil(lockUntilFrom(profile))
+          })
           .catch(() => undefined)
         if (section === 'investments') {
           const investments = await getMyInvestments()
@@ -362,8 +379,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
   const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
-  const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule) : 0
-  const withdrawalQuote = schedule && mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal, schedule) : null
+  const isEarly = lockUntil != null && Date.now() < lockUntil
+  const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule, isEarly) : 0
+  const withdrawalQuote = schedule && mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal, schedule, isEarly) : null
 
   function switchMode(next: 'deposit' | 'withdraw') {
     setMode(next)
@@ -722,6 +740,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </div>
                 )}
                 {mode === 'deposit' && network && <DepositNetworkPanel asset={asset} network={network} />}
+                {mode === 'deposit' && asset === 'USDT' && (network === 'TRC20' || network === 'BEP20') && memberId && (
+                  <div className="mt-4">
+                    <CryptoCheckout userId={memberId} defaultNetwork={network} />
+                  </div>
+                )}
                 {mode === 'withdraw' && (
                   <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
                     <p>
@@ -730,7 +753,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                         : 'Save a crypto payout wallet above before withdrawing.'}
                     </p>
                     <p className="mt-1">
-                      First withdrawal is free on Polygon (minimum 5 USDT). Amounts under 50 USDT default to BEP20; Tron is available from 25 USDT.
+                      {isEarly && lockUntil != null
+                        ? `Early withdrawal: ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} fee and ${formatStable(withdrawalMin, displayAsset)} minimum until ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
+                        : 'First withdrawal is free on Polygon (minimum 5 USDT). Amounts under 50 USDT default to BEP20; Tron is available from 25 USDT.'}
                     </p>
                     {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
                   </div>
@@ -762,7 +787,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
                   {mode === 'withdraw' && amountNum > 0 && (
                     <p className="mt-1 text-xs text-[#8eaea0]">
-                      {firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
+                      {isEarly ? 'Early withdrawal' : firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
                     </p>
                   )}
                 </div>
@@ -1086,11 +1111,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(amountNum, displayAsset)}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{payoutDestination ? NETWORK_LABELS[payoutDestination.network] : '—'}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Destination</dt><dd className="max-w-[60%] break-all text-right font-mono text-xs font-semibold">{payoutDestination?.address_masked ?? '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule) : 0)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)}</dd></div>
               <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="font-semibold">You receive</dt><dd className="font-semibold text-[#2f7a4a]">{formatStable(withdrawalQuote?.net ?? 0, displayAsset)}</dd></div>
             </dl>
             <p className="mt-3 text-[11px] leading-5 text-[#60716b]">
-              Newly deposited funds become withdrawable 24 hours after they are credited. First withdrawals are free on Polygon only.
+              {isEarly && lockUntil != null
+                ? `An early withdrawal fee of ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} applies because your lock period ends ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
+                : 'Newly deposited funds become withdrawable 24 hours after they are credited. First withdrawals are free on Polygon only.'}
             </p>
             <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
               <input type="checkbox" checked={withdrawalConfirmed} onChange={(event) => setWithdrawalConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b4537]" />
