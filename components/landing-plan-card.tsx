@@ -13,7 +13,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 const money = (value: number) => `${Number(value).toLocaleString('en-NG')} USDT`
 
 export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
-  const { schedule } = useFeeSchedule()
+  const { schedule, policy } = useFeeSchedule()
   const rate = planDailyRate(plan)
   const days = Math.max(0, Number(plan.duration_days ?? 0))
   const minimum = Math.max(0, Number(plan.min_amount ?? 0))
@@ -23,8 +23,14 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
   const principalLabel =
     plan.principal_returned == null ? 'Per plan terms' : plan.principal_returned ? 'Returned at maturity' : 'Not returned'
   const theme = planTheme(plan)
+  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExit = plan.early_exit_allowed !== true
+    ? 'Not available'
+    : earlyExitBps != null
+      ? `Partial, ${formatFeePct(earlyExitBps)} penalty`
+      : 'Terms follow ledger policy'
   const feeText = schedule
-    ? `Payout fee: ${planPayoutMode(plan) === 'upfront' ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit` : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}. First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}).`
+    ? `Payout fee: ${planPayoutMode(plan) === 'upfront' ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit` : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}. First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}). Maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}.`
     : 'Fee schedule unavailable until the ledger responds.'
 
   return (
@@ -72,12 +78,15 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
         ))}
       </dl>
 
+      <p className="plan-muted relative mt-3 text-[10px] leading-4">
+        Principal locked until maturity ({plan.lock_period_days ?? days} days).
+      </p>
       {maximum > 0 && (
         <p className="plan-muted relative mt-3 text-[10px] leading-4">
           Positions that grow past {money(maximum)} are reviewed for the next active tier automatically.
         </p>
       )}
-      <p className="plan-muted relative mt-2 text-[10px] leading-4">Early exit: not available</p>
+      <p className="plan-muted relative mt-2 text-[10px] leading-4">Early exit: {earlyExit}</p>
 
       <div className="plan-inset relative mt-4 rounded-2xl border p-4">
         <p className="plan-muted text-[9px] font-bold uppercase tracking-[.16em]">Illustrative at minimum</p>

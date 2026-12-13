@@ -157,8 +157,8 @@ export default function Home() {
 
   const plans = catalogue?.plans ?? []
   const availablePlans = plans.filter((plan) => !planIsPaused(plan) && plan.sold_out !== true)
-  const displayPlans = (availablePlans.length ? availablePlans : plans).slice(0, 3)
-  const spotlight = displayPlans[0]
+  const displayPlans = availablePlans.length ? availablePlans : plans
+  const spotlight = displayPlans.find((plan) => plan.featured === true) ?? displayPlans[0]
   const minimums = plans.map((plan) => Number(plan.min_amount ?? 0)).filter((value) => value > 0)
   const startingMinimum = minimums.length ? Math.min(...minimums) : null
   const spotlightRate = planDailyRate(spotlight)
@@ -432,11 +432,9 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="mt-12 grid items-start gap-5 lg:grid-cols-3">
+          <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {displayPlans.map((plan, index) => (
-              <div key={plan.id ?? index} className={index === 1 ? 'lg:mt-10' : index === 2 ? 'lg:mt-4' : ''}>
-                <LandingPlanCard plan={plan} featured={plan.featured === true} />
-              </div>
+              <LandingPlanCard key={plan.id ?? index} plan={plan} featured={plan.featured === true} />
             ))}
           </div>
 
