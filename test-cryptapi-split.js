@@ -21,8 +21,8 @@ const baseEnv = {
 const cfg = getConfig(baseEnv)
 assert.equal(coldWalletAddressFor(cfg, 'BEP20'), '0xCOLDBSC')
 assert.equal(hotWalletAddressFor(cfg, 'BEP20'), '0xHOTBSC')
-assert.equal(cryptapiPayoutAddress(cfg, 'BEP20'), '0.8@0xCOLDBSC|0.2@0xHOTBSC')
-assert.equal(cryptapiPayoutAddress(cfg, 'TRC20'), '0.8@TCOLDTRON|0.2@THOTTRON')
+assert.equal(cryptapiPayoutAddress(cfg, 'BEP20'), '0.8000@0xCOLDBSC|0.2000@0xHOTBSC')
+assert.equal(cryptapiPayoutAddress(cfg, 'TRC20'), '0.8000@TCOLDTRON|0.2000@THOTTRON')
 console.log('PASS split address built from cold/hot env')
 
 const noCold = getConfig({ ...baseEnv, CRYPTAPI_COLD_WALLET_BSC: '', CRYPTAPI_COLD_WALLET_TRON: '' })
@@ -55,7 +55,7 @@ const created = await client.createDepositAddress({
   nonce: 'abc',
   callbackUrl: 'https://example.com/cb',
 })
-assert.ok(captured.includes(encodeURIComponent('0.8@0xCOLDBSC|0.2@0xHOTBSC')), captured)
+assert.ok(captured.includes(encodeURIComponent('0.8000@0xCOLDBSC|0.2000@0xHOTBSC')), captured)
 assert.equal(created.address_in, '0xIN')
 console.log('PASS CryptAPI create receives the 80/20 split')
 

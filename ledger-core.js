@@ -111,8 +111,8 @@ function cryptapiPayoutAddress(cfg, network) {
   const cold = coldWalletAddressFor(cfg, network)
   const hot = hotWalletAddressFor(cfg, network)
   if (cold && hot && cold !== hot) {
-    const coldSplit = Number(cfg.cryptapi.coldSplit ?? 0.8)
-    const hotSplit = Number(cfg.cryptapi.hotSplit ?? 0.2)
+    const coldSplit = Number(cfg.cryptapi.coldSplit ?? 0.8).toFixed(4)
+    const hotSplit = Number(cfg.cryptapi.hotSplit ?? 0.2).toFixed(4)
     return `${coldSplit}@${cold}|${hotSplit}@${hot}`
   }
   return cold || hot || vaultAddressFor(cfg, network)
