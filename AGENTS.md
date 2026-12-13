@@ -126,9 +126,9 @@ npx tsc --noEmit
 - Payout: `POST /v1/payout/execute` body `{order_id, amount, network, coin, to_address}`; networks `BSC_MAINNET`/`TRON_MAINNET`, coin `USDT`.
 - Balance: `POST /v1/blockchain/wallet/balance` body `{chain, addresses:[vault], contracts:[usdt]}`; read `human_value`.
 - Crypto Chief holds the internal hot wallet; CryptAPI deposits land directly in the per-network vault.
-- `crypto-orders.js` uses Xano when `XANO_BASE_URL`/`XANO_SERVICE_TOKEN` are set, else an in-memory store (not durable/serverless). A live Node test returned `mode xano`.
-- Xano order endpoints (Ledger group, admin/superadmin auth): `POST /api:ledger-api/crypto-orders`, `GET /api:ledger-api/crypto-orders/{order_id}`, `POST /api:ledger-api/crypto-orders/{order_id}/status`.
-- `XANO_SERVICE_TOKEN` must be a durable admin user token; the Metadata API JWT (`XANO_MCP_TOKEN`) is rejected by the Ledger API.
+- `crypto-orders.js` uses Xano when `XANO_BASE_URL` and a usable token/login are set, else an in-memory store (not durable/serverless). It normalizes quoted/`Bearer ` values and tries `XANO_SERVICE_TOKEN`, `XANO_ADMIN_TOKEN`, then `XANO_CRON_TOKEN`; on 401 it logs in with `XANO_SERVICE_EMAIL`/`XANO_ADMIN_EMAIL`/`XANO_CRON_EMAIL` plus the matching password and retries. A live Node test returned `mode xano`.
+- Xano order endpoints (Ledger group, user auth): `POST /api:ledger-api/crypto-orders`, `GET /api:ledger-api/crypto-orders/{order_id}`, `POST /api:ledger-api/crypto-orders/{order_id}/status`.
+- `XANO_SERVICE_TOKEN` must be a Xano **user login token** from `POST /api:r2YmAApr/auth/login` (or another token carrying a user ID). The Metadata API JWT (`XANO_MCP_TOKEN`, `aud: xano:meta`) and workspace/dev API tokens are rejected by the Ledger API with 401. Login tokens expire; setting `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` lets the order store refresh automatically.
 - Service admin: `service.openhands@madallion.fund` (user 61, role admin). `XANO_SERVICE_TOKEN` and `XANO_ADMIN_TOKEN` are its login token; `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` are in `.env`. Rotate by logging in again and replacing the tokens.
 - `test-ledger-flow.js` verifies the Crypto Chief signing vector and the CryptAPI RSA callback path offline.
 
