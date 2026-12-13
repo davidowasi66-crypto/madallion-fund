@@ -154,6 +154,7 @@ export function AdminProjectedYieldChart({ summaries, loading = false }: { summa
               <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 11 }} tickLine={false} axisLine={{ stroke: '#334155' }} />
               <YAxis
+                domain={mode === 'share' ? [0, 100] : [0, 'auto']}
                 tickFormatter={axisFormatter}
                 tick={{ fill: '#94a3b8', fontSize: 11 }}
                 tickLine={false}
