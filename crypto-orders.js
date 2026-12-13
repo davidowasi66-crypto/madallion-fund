@@ -29,7 +29,13 @@ function createOrderStore(env = process.env) {
   }
 
   async function createOrder(order) {
-    const record = { ...order, status: 'pending', created_at: new Date().toISOString() }
+    const record = {
+      ...order,
+      asset: order.asset ?? order.currency ?? 'USDT',
+      amount: order.amount ?? order.expected_amount ?? null,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    }
     if (useXano) return xano('POST', createPath, record)
     memory.set(record.order_id, record)
     return record
