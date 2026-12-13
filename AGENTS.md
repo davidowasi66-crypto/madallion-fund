@@ -158,3 +158,22 @@ npx tsc --noEmit
 - `CRYPTAPI_COLD_WALLET_BSC` / `CRYPTAPI_COLD_WALLET_TRON` hold the cold addresses. `CC_VAULT_ADDRESS_BSC` / `CC_VAULT_ADDRESS_TRON` hold the internal hot masters.
 - CryptAPI address string is `0.8@cold|0.2@hot` (`CRYPTAPI_COLD_SPLIT=0.8`, `CRYPTAPI_HOT_SPLIT=0.2`). It falls back to 100% hot if the cold address is missing or equal to hot.
 - Crypto Chief wallet discovery: `POST /v1/wallets/list` with an empty JSON body. Generation: `POST /v1/wallets/generate` with `{wallet_type, chain_family, label}`.
+
+## Public stats and sample activity (2026-12-13)
+
+- `/api/stats` reads `fn_admin_dashboard`, `ledger/admin/dashboard`, and `fn_admin_plan_accruals`; `getXanoServiceToken()` prefers `XANO_SERVICE_TOKEN`, then `XANO_CRON_TOKEN`/`XANO_ADMIN_TOKEN`, then `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD`.
+- When live figures are unavailable, `seededPublicStats()` serves a launch baseline. The UI labels it `Launch baseline` and says live ledger totals replace it; do not call seeded figures ledger-reported.
+- `ActivityTicker` shows sample rows only when the live feed is empty. The header and section display a `Sample` label, and live and sample rows are never mixed.
+
+## Static deposit claim risk (2026-12-13)
+
+- A shared `payment_endpoints` address cannot identify the sender. `/api/crypto/verify` forwards a member-supplied hash to `payments/verify-deposit`, which credits the authenticated member. The first member to claim a public tx hash wins.
+- Until the CryptAPI callback domain is verified, require admin review for static deposits or match the tx amount/recipient to a pending order before crediting. The long-term fix is a unique address per order.
+- The public proof page shows user 58's test deposits as live proof cards. Mark or remove test deposits before launch.
+
+## Ledger cleanup (2026-12-13)
+
+- Investment #1 (user 1, plan 8) was orphaned test data: user 1 does not exist and plan 8 is not in the live catalogue. It was marked `cancelled`.
+- Transaction 18 (`INT-1-2026-12-10`, 1,250 cents) was reversed with transaction 27. Ledger 22 now nets to zero.
+- The admin dashboard no longer reports a capital reserve deficit. The remaining warning is a zero surplus buffer (assets = liabilities), not a deficit.
+- Ledger 33 (user 58) is fully backed: 185 cents of `platform:cash` against 185 cents of principal.
