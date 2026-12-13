@@ -52,13 +52,22 @@ export async function POST(request) {
     })
 
     const client = createCryptApiClient(cfg)
-    const created = await client.createDepositAddress({
-      network,
-      userId: String(userId),
-      nonce,
-      callbackUrl,
-      payoutAddress: cryptapiPayoutAddress(cfg, network),
-    })
+    let created
+    try {
+      created = await client.createDepositAddress({
+        network,
+        userId: String(userId),
+        nonce,
+        callbackUrl,
+        payoutAddress: cryptapiPayoutAddress(cfg, network),
+      })
+    } catch (error) {
+      await store.updateOrder(orderId, {
+        status: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      }).catch(() => {})
+      throw error
+    }
 
     await store.updateOrder(orderId, {
       address_in: created.address_in,

@@ -15,7 +15,11 @@ function createCryptApiClient(cfg, fetchImpl = fetch) {
     } catch {
       payload = text
     }
-    if (!res.ok) throw new Error(`CryptAPI ${path} failed: ${res.status}`)
+    if (!res.ok) {
+      const detail = payload && typeof payload === 'object' && payload.error ? payload.error : text
+      const safePath = path.split('?')[0]
+      throw new Error(`CryptAPI ${safePath} failed: ${res.status}${detail ? `: ${String(detail).slice(0, 300)}` : ''}`)
+    }
     if (payload && payload.status === 'error') throw new Error(`CryptAPI error: ${payload.error}`)
     return payload
   }
