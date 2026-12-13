@@ -32,19 +32,25 @@ function xanoServiceToken() {
   return String(process.env.XANO_SERVICE_TOKEN || process.env.XANO_ADMIN_TOKEN || '').trim().replace(/^Bearer\s+/i, '')
 }
 
+let staticEndpointCache = { at: 0, rows: [] }
+
 async function activeStaticEndpoint(network) {
   const origin = xanoOrigin()
   const token = xanoServiceToken()
   if (!origin || !token) return null
-  const res = await fetch(`${origin}/api:yYNRHo4K/admin/payment-endpoints`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  })
-  if (!res.ok) return null
-  const body = await res.json().catch(() => null)
-  const rows = body?.endpoints ?? body?.data?.endpoints ?? body?.items ?? body?.data ?? []
-  if (!Array.isArray(rows)) return null
-  return rows.find((row) =>
+  const now = Date.now()
+  if (now - staticEndpointCache.at > 60_000) {
+    const res = await fetch(`${origin}/api:yYNRHo4K/admin/payment-endpoints`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+    if (!res.ok) return null
+    const body = await res.json().catch(() => null)
+    const rows = body?.endpoints ?? body?.data?.endpoints ?? body?.items ?? body?.data ?? []
+    if (!Array.isArray(rows)) return null
+    staticEndpointCache = { at: now, rows }
+  }
+  return staticEndpointCache.rows.find((row) =>
     String(row?.asset ?? '').toUpperCase() === 'USDT' &&
     String(row?.network ?? '').toUpperCase() === STATIC_NETWORK[network] &&
     String(row?.status ?? '').toLowerCase() === 'active' &&
@@ -114,6 +120,7 @@ export async function POST(request) {
               provider: 'static',
               asset: 'USDT',
               network,
+              address_in: endpoint.address,
               instructions: endpoint.instructions ?? null,
               confirmations: endpoint.confirmations ?? null,
               memo: endpoint.memo ?? null,
@@ -143,7 +150,7 @@ export async function POST(request) {
     await store.updateOrder(orderId, {
       address_in: created.address_in,
       minimum: created.minimum_transaction_coin,
-      metadata: { provider: 'cryptapi' },
+      metadata: { provider: 'cryptapi', address_in: created.address_in },
     })
 
     return NextResponse.json({
