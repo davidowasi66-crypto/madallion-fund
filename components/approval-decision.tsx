@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { APPROVAL_REASONS, approvalErrorMessage, payWithdrawal, submitApprovalDecision, type ApprovalDecision, type ApprovalKind } from '@/lib/approval-review-api'
 
-type PendingItem = { id: string | number; reference?: string; channel?: string }
+type PendingItem = { id: string | number; reference?: string; channel?: string | null }
 
 export function ApprovalDecisionForm({
   kind,
