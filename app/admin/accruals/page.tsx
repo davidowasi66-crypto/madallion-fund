@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
+import { AdminProjectedYieldChart } from '@/components/admin-projected-yield-chart'
 import { getAdminInvestments, type AdminInvestmentsResponse } from '@/lib/xano-admin'
 import { getAdminPlanAccruals, reportNumber, reportRows, type ReportPayload } from '@/lib/admin-reports-api'
 import { runAccrual } from '@/lib/admin-ops-api'
 import { toTimestamp } from '@/lib/pending-route'
-import { Bell, CalendarClock, Coins, Inbox, Play, Search, TrendingUp, Wallet } from 'lucide-react'
+import { BarChart3, Bell, CalendarClock, Coins, Inbox, Play, Search, TrendingUp, Wallet } from 'lucide-react'
 
 type Investment = AdminInvestmentsResponse['items'][number]
 
@@ -190,6 +191,12 @@ export default function AccrualsPage() {
         <Metric label="Accrued to date" value={money(totals.accrued)} detail="Posted by the ledger" icon={Coins} />
         <Metric label="Projected yield" value={money(totals.projected)} detail="At each plan's maturity" icon={TrendingUp} />
         <Metric label="Due in 7 days" value={String(totals.dueSoon)} detail="Active contracts maturing soon" tone="warn" icon={Bell} />
+      </div>
+
+      <div className="mt-6">
+        <SectionCard title="Projected yield by duration" action="Grouped by plan duration" icon={BarChart3}>
+          <AdminProjectedYieldChart summaries={effectiveSummaries} loading={isLoading} />
+        </SectionCard>
       </div>
 
       {error && (
