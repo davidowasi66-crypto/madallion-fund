@@ -16,6 +16,47 @@ function webhookSecretFor(orderId) {
   return crypto.createHmac('sha256', secret).update(orderId).digest('hex')
 }
 
+const STATIC_NETWORK = {
+  BSC: 'BEP20',
+  BNB: 'BEP20',
+  BEP20: 'BEP20',
+  TRON: 'TRC20',
+  TRC20: 'TRC20',
+}
+
+function xanoOrigin() {
+  return String(process.env.XANO_BASE_URL || '').trim().replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
+}
+
+function xanoServiceToken() {
+  return String(process.env.XANO_SERVICE_TOKEN || process.env.XANO_ADMIN_TOKEN || '').trim().replace(/^Bearer\s+/i, '')
+}
+
+async function activeStaticEndpoint(network) {
+  const origin = xanoOrigin()
+  const token = xanoServiceToken()
+  if (!origin || !token) return null
+  const res = await fetch(`${origin}/api:yYNRHo4K/admin/payment-endpoints`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  if (!res.ok) return null
+  const body = await res.json().catch(() => null)
+  const rows = body?.endpoints ?? body?.data?.endpoints ?? body?.items ?? body?.data ?? []
+  if (!Array.isArray(rows)) return null
+  return rows.find((row) =>
+    String(row?.asset ?? '').toUpperCase() === 'USDT' &&
+    String(row?.network ?? '').toUpperCase() === STATIC_NETWORK[network] &&
+    String(row?.status ?? '').toLowerCase() === 'active' &&
+    Boolean(row?.address)
+  ) ?? null
+}
+
+function isDomainVerificationError(error) {
+  const message = error instanceof Error ? error.message : String(error)
+  return /verify your domain/i.test(message)
+}
+
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}))
@@ -62,6 +103,36 @@ export async function POST(request) {
         payoutAddress: cryptapiPayoutAddress(cfg, network),
       })
     } catch (error) {
+      if (isDomainVerificationError(error)) {
+        const endpoint = await activeStaticEndpoint(network).catch(() => null)
+        if (endpoint) {
+          const minimum = endpoint.min_amount != null ? String(Number(endpoint.min_amount) / 100) : undefined
+          await store.updateOrder(orderId, {
+            status: 'pending',
+            address_in: endpoint.address,
+            metadata: {
+              provider: 'static',
+              asset: 'USDT',
+              network,
+              instructions: endpoint.instructions ?? null,
+              confirmations: endpoint.confirmations ?? null,
+              memo: endpoint.memo ?? null,
+            },
+          }).catch(() => {})
+          return NextResponse.json({
+            order_id: orderId,
+            network,
+            currency: 'USDT',
+            address_in: endpoint.address,
+            minimum,
+            amount,
+            order_status: 'pending',
+            provider: 'static',
+            instructions: endpoint.instructions ?? null,
+            confirmations: endpoint.confirmations ?? null,
+          })
+        }
+      }
       await store.updateOrder(orderId, {
         status: 'failed',
         error: error instanceof Error ? error.message : String(error),
@@ -72,6 +143,7 @@ export async function POST(request) {
     await store.updateOrder(orderId, {
       address_in: created.address_in,
       minimum: created.minimum_transaction_coin,
+      metadata: { provider: 'cryptapi' },
     })
 
     return NextResponse.json({

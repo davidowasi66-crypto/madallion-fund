@@ -64,6 +64,18 @@ export async function verifyDeposit(reference: string): Promise<DepositVerificat
   return asRecord(body.data ?? body) as DepositVerificationResult
 }
 
+export async function verifyCryptoOrder(orderId: string, txHash: string): Promise<DepositVerificationResult & { credited?: boolean }> {
+  const response = await fetch('/api/crypto/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId, txHash }),
+    credentials: 'include',
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(body?.error || 'Verification failed')
+  return (body ?? {}) as DepositVerificationResult & { credited?: boolean }
+}
+
 export async function getReconciliation(): Promise<ReconciliationResult> {
   const response = await xanoAdminFunctionRequest<Record<string, any>>('/admin/reconciliation', { method: 'GET' })
   const body = asRecord(response)

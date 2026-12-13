@@ -132,6 +132,15 @@ npx tsc --noEmit
 - Service admin: `service.openhands@madallion.fund` (user 61, role admin). `XANO_SERVICE_TOKEN` and `XANO_ADMIN_TOKEN` are its login token; `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` are in `.env`. Rotate by logging in again and replacing the tokens.
 - `test-ledger-flow.js` verifies the Crypto Chief signing vector and the CryptAPI RSA callback path offline.
 
+### Static deposit fallback while the callback domain is unverified
+
+- CryptAPI returns `400 Please verify your domain` for new addresses until the callback host is verified at https://cryptapi.io/verify_domain.
+- `POST /api/crypto/create-payment` catches that error and falls back to the active `payment_endpoints` row for USDT on the requested network.
+- The fallback response sets `provider: "static"`; the member sends USDT to the configured address and submits the transaction hash in the checkout.
+- `POST /api/crypto/verify` forwards the hash to `payments/verify-deposit` with the member's Xano session cookie, then marks the `crypto_orders` row paid with the service token.
+- Active static endpoints: USDT BEP20 `0x09417bc372cF3F77c901393F2840bDb50C9CA7e2` (min 10 USDT), USDT TRC20 `TZ7uikcN7EXv4DPCGSUqBwienWGdmtu1tH` (min 25 USDT).
+- When the callback domain is verified, the dynamic CryptAPI address flow resumes automatically; the static path only triggers on the domain-verification error.
+
 ### Xano wallet credit for confirmed deposits
 
 - A confirmed CryptAPI deposit credits the member wallet through the existing admin functions:
