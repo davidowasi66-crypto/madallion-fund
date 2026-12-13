@@ -41,10 +41,10 @@ function UpdatedAt({ stats, light }: { stats: PublicStats | undefined; light: bo
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.14em] ${badge}`}>
         <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
-        {live ? 'Live platform totals' : 'Platform totals'}
+        {live ? 'Live platform totals' : 'Launch baseline'}
       </span>
       <p className={`text-[10px] ${tone}`}>
-        {live ? 'Ledger-reported figures' : 'Updated from platform reporting'}
+        {live ? 'Ledger-reported figures' : 'Illustrative figures; live ledger totals replace them'}
       </p>
     </div>
   )
@@ -57,11 +57,12 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
   })
   const items = useItems(data)
   const loading = !data
+  const live = data?.source === 'live' || data?.source === 'partial'
 
   if (variant === 'proof') {
     return (
       <section className="mt-10 rounded-[2rem] border border-[#dfe8e2] bg-white p-5 shadow-sm sm:p-6" aria-label="Platform totals">
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">Assets under management</p>
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">{live ? 'Assets under management' : 'Illustrative platform totals'}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {items.map(({ icon: Icon, label, value, hint }) => (
             <div key={label} className="rounded-2xl border border-[#dfe8e2] bg-[#f7faf8] p-4">
@@ -95,7 +96,9 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
               {loading ? '—' : usdt(data?.tvl ?? null)}
             </p>
             <p className="mt-3 max-w-sm text-xs leading-5 text-[#91A39B]">
-              Assets under management across live plans. TVL = active principal + accrued yield, as reported by the ledger.
+              {live
+                ? 'Assets under management across live plans. TVL = active principal + accrued yield, as reported by the ledger.'
+                : 'Illustrative launch figures. Live ledger totals replace these once the platform reports activity.'}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">

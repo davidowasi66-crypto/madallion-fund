@@ -362,7 +362,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   const usingLive = liveItems.length > 0
   const showSample = !usingLive
   const items = useMemo(() => {
-    if (isHeader) return usingLive ? [...liveItems.slice(0, 8), ...sampleItems.slice(0, 8)] : sampleItems
+    if (isHeader) return usingLive ? liveItems.slice(0, 12) : sampleItems
     return usingLive ? liveItems.slice(0, MAX_LIVE) : showSample ? sampleItems : []
   }, [isHeader, liveItems, sampleItems, showSample, usingLive])
   const half = useMemo(() => repeatToFill(items), [items])
@@ -371,11 +371,14 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
     return (
       <div
         className="sticky top-0 z-40 overflow-hidden border-b border-white/10 bg-[#06130F]/95 py-2 shadow-[0_10px_30px_rgba(0,0,0,.28)] backdrop-blur-md"
-        aria-label="Recent member activity"
+        aria-label={usingLive ? 'Recent member activity' : 'Sample member activity'}
       >
         <div className="relative overflow-hidden activity-marquee-mask">
+          {!usingLive && (
+            <span className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#C7A566]/30 bg-[#06130F]/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[.12em] text-[#C7A566]">Sample</span>
+          )}
           {mounted ? (
-            <div className="activity-marquee flex w-max" style={{ animationDuration: `${Math.max(32, half.length * 3.2)}s` }}>
+            <div className={`activity-marquee flex w-max ${usingLive ? '' : 'pl-16'}`} style={{ animationDuration: `${Math.max(32, half.length * 3.2)}s` }}>
               {[0, 1].map((copy) => (
                 <div key={copy} className="flex shrink-0 items-center gap-6 pr-6" aria-hidden={copy === 1 ? true : undefined}>
                   {half.map((item, index) => (
@@ -400,7 +403,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
 
   return (
     <section
-      aria-label="Live USDT activity"
+      aria-label={usingLive ? 'Live USDT activity' : 'Sample USDT activity'}
       className="soft-3d-dark rounded-2xl border border-white/10 p-4 sm:p-5"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -409,7 +412,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
             className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]"
           >
             <Activity size={12} aria-hidden="true" />
-            Live USDT activity
+            {usingLive ? 'Live USDT activity' : 'Sample USDT activity'}
           </p>
           <h2 className="mt-0.5 text-base font-semibold sm:text-lg text-[#EDF5F0]">
             USDT payouts · deposits · withdrawals
@@ -419,8 +422,8 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
           role="status"
           className="inline-flex items-center gap-1.5 rounded-full border border-[#C7A566]/25 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]"
         >
-          <span className="size-1.5 animate-pulse rounded-full bg-[#B9F47F]" aria-hidden="true" />
-          Live
+          <span className={`size-1.5 rounded-full ${usingLive ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#C7A566]'}`} aria-hidden="true" />
+          {usingLive ? 'Live' : 'Sample'}
         </span>
       </div>
 

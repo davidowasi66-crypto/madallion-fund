@@ -48,13 +48,13 @@ async function request<T>(group: string, path: string, token: string | undefined
 
 /** Service token for server-side jobs. Prefer a long-lived admin token. */
 export async function getXanoServiceToken(): Promise<string> {
-  const configured = (process.env.XANO_CRON_TOKEN ?? process.env.XANO_ADMIN_TOKEN ?? '').trim()
+  const configured = (process.env.XANO_SERVICE_TOKEN ?? process.env.XANO_CRON_TOKEN ?? process.env.XANO_ADMIN_TOKEN ?? '').trim()
   if (configured) return configured.replace(/^Bearer\s+/i, '')
 
-  const email = (process.env.XANO_CRON_EMAIL ?? process.env.XANO_ADMIN_EMAIL ?? '').trim()
-  const password = process.env.XANO_CRON_PASSWORD ?? process.env.XANO_ADMIN_PASSWORD ?? ''
+  const email = (process.env.XANO_SERVICE_EMAIL ?? process.env.XANO_CRON_EMAIL ?? process.env.XANO_ADMIN_EMAIL ?? '').trim()
+  const password = process.env.XANO_SERVICE_PASSWORD ?? process.env.XANO_CRON_PASSWORD ?? process.env.XANO_ADMIN_PASSWORD ?? ''
   if (!email || !password) {
-    throw new Error('Xano admin auth is not configured. Set XANO_CRON_TOKEN to an admin bearer token, or XANO_CRON_EMAIL + XANO_CRON_PASSWORD for an admin account.')
+    throw new Error('Xano admin auth is not configured. Set XANO_SERVICE_TOKEN to an admin bearer token, or XANO_SERVICE_EMAIL + XANO_SERVICE_PASSWORD for an admin account.')
   }
 
   const payload = await request<Record<string, unknown>>('r2YmAApr', '/auth/login', undefined, {

@@ -38,7 +38,7 @@ export default function ProofPage() {
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]"><FileCheck2 size={14} aria-hidden="true" /> Public ledger activity</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] text-[#0b4537] sm:text-5xl">Proof, in public.</h1>
           <p className="mt-5 text-base leading-7 text-[#60716b] sm:text-lg">
-            Recent deposits, withdrawals, and payouts appear here only when returned by the ledger. Investor names are masked.
+            Live deposits, withdrawals, and payouts appear here when returned by the ledger. Sample activity is shown only as a preview until live entries arrive. Investor names are masked.
           </p>
         </header>
         <PublicStats variant="proof" />
