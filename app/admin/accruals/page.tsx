@@ -31,6 +31,8 @@ const money = (value: number) => `${Math.round(value || 0).toLocaleString('en-NG
 const rate = (bps: number) => `${((bps || 0) / 100).toFixed(2)}% / day`
 const dateLabel = (value: number | null) => (value ? new Date(value).toLocaleDateString('en-NG', { dateStyle: 'medium' }) : '—')
 
+const isCancelled = (investment: Investment) => /cancel|void|reject/i.test(String(investment.status ?? ''))
+
 const isMatured = (investment: Investment, now: number | null) => {
   if (investment.status === 'completed') return true
   const maturity = toTimestamp(investment.ends_at)
@@ -84,6 +86,7 @@ export default function AccrualsPage() {
   const summaries = useMemo<PlanSummary[]>(() => {
     const map = new Map<number, PlanSummary>()
     for (const investment of investments) {
+      if (isCancelled(investment)) continue
       const plan = investment.plan
       const key = plan?.id ?? -1
       const current = map.get(key) ?? {
@@ -147,7 +150,7 @@ export default function AccrualsPage() {
     const dueSoon = now == null
       ? 0
       : investments.filter((investment) => {
-          if (isMatured(investment, now)) return false
+          if (isCancelled(investment) || isMatured(investment, now)) return false
           const maturity = toTimestamp(investment.ends_at)
           if (maturity == null) return false
           return maturity - now <= 7 * 86_400_000
@@ -165,6 +168,7 @@ export default function AccrualsPage() {
   const rows = useMemo(() => {
     return investments
       .filter((investment) => {
+        if (isCancelled(investment)) return false
         const planMatch = planFilter === 'all' || String(investment.plan?.id ?? -1) === planFilter
         const matured = isMatured(investment, now)
         const statusMatch =
