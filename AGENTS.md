@@ -189,7 +189,7 @@ npx tsc --noEmit
 
 ## Public stats and sample activity (2026-12-13)
 
-- `/api/stats` reads `fn_admin_dashboard`, `ledger/admin/dashboard`, and `fn_admin_plan_accruals`; `getXanoServiceToken()` prefers `XANO_SERVICE_TOKEN`, then `XANO_CRON_TOKEN`/`XANO_ADMIN_TOKEN`, then `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD`.
+- `/api/stats` reads `fn_admin_dashboard`, `ledger/admin/dashboard`, and `fn_admin_plan_accruals`; `getXanoServiceToken()` prefers `XANO_SERVICE_TOKEN`, then `XANO_CRON_TOKEN`/`XANO_ADMIN_TOKEN`, then `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD`. When active principal is null or zero, it serves the labelled seeded launch baseline instead of publishing zero AUM; live figures replace it once investments exist.
 - When live figures are unavailable, `seededPublicStats()` serves a launch baseline. The UI labels it `Launch baseline` and says live ledger totals replace it; do not call seeded figures ledger-reported.
 - `ActivityTicker` shows sample rows only when the live feed is empty. The header and section display a `Sample` label, and live and sample rows are never mixed.
 
