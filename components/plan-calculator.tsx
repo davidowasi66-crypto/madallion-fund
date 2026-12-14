@@ -10,8 +10,9 @@ import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, firstSettlementDay, planPayoutMode, settlementDayShortLabel } from '@/lib/payout-cadence'
 import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
+import { formatPercent } from '@/lib/format'
 
-const money = (value: number) => `${Math.round(value).toLocaleString('en-NG')} USDT`
+const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
 /** Upper funding band for a plan; null means the plan has no cap. */
 const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: number): number | null => {
@@ -68,7 +69,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const maturity = useMemo(() => {
     const date = new Date()
     date.setDate(date.getDate() + effectiveDays)
-    return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+    return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
   }, [effectiveDays])
   const principalReturned = plan?.principal_returned !== false
   const payoutMode = planPayoutMode(plan)
@@ -94,7 +95,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
       : payoutMode === 'monthly'
         ? settlementDayShortLabel(plan)
         : maturity
-  const openedLabel = useMemo(() => new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }), [])
+  const openedLabel = useMemo(() => new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }), [])
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
   const earlyExitBps = policy?.early_exit_fee_bps
@@ -200,7 +201,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                   aria-checked={active}
                   tabIndex={active ? 0 : -1}
                   onClick={() => choosePlan(index)}
-                  className={`min-w-0 rounded-xl border px-3 py-2 text-left transition ${active ? 'shadow-[0_10px_24px_rgba(0,0,0,.18)]' : 'plan-inset plan-muted hover:border-white/20'}`}
+                  className={`min-w-0 rounded-xl border px-3 py-2 text-left transition ${plans.length % 2 === 1 && index === plans.length - 1 ? 'col-span-2' : ''} ${active ? 'shadow-[0_10px_24px_rgba(0,0,0,.18)]' : 'plan-inset plan-muted hover:border-white/20'}`}
                   style={active ? { backgroundColor: theme.accent, borderColor: theme.accent, color: theme.accentContrast } : undefined}
                 >
                   <span className="flex items-baseline justify-between gap-2">
@@ -214,7 +215,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                     {Number(item.max_amount ?? 0) > 0 ? ` – ${money(Number(item.max_amount))}` : '+'}
                   </span>
                   <span className="block text-[10px] leading-4" style={metaStyle}>
-                    +{(rate * span).toFixed(1)}% over term
+                    +{formatPercent(rate * span)}% over term
                   </span>
                 </button>
               )
@@ -334,8 +335,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             <p className="plan-accent mt-1 text-xs font-semibold">
               {plan && amountIsValid
                 ? upfrontPayout
-                  ? `Estimated upfront interest (${termPercent.toFixed(2)}% simple)`
-                  : `+${termPercent.toFixed(1)}% simple return${reinvest ? ' across the reinvested period' : ' over the term'}`
+                  ? `Estimated upfront interest (${formatPercent(termPercent)}% simple)`
+                  : `+${formatPercent(termPercent)}% simple return${reinvest ? ' across the reinvested period' : ' over the term'}`
                 : 'Estimate appears when the amount fits the plan.'}
             </p>
           </div>
@@ -367,6 +368,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           <p className="plan-muted text-[10px] leading-4">
             {cadenceLabelText} · {cadenceDescriptionText} {earlyExitText}
           </p>
+          {plan && Number(plan.referral_reward ?? 0) > 0 && (
+            <p className="plan-accent text-[10px] font-semibold leading-4">
+              Invite bonus: {money(Number(plan.referral_reward))} when a referred member activates this tier.
+            </p>
+          )}
 
           <a
             href={plan && amountIsValid ? planDepositHref(plan, amount) : '/dashboard/wallet?mode=deposit'}

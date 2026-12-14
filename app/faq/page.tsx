@@ -23,7 +23,7 @@ const items: Array<[string, string]> = [
   ],
   [
     'How do payouts work?',
-    'Payout cadence follows the plan. Trial is a one-time tier that pays all interest upfront at deposit and does not allow partial early exit. Starter, Bronze and Silver settle daily; Gold and Platinum settle monthly; Diamond settles at maturity. Monthly settlements use the configured day, or the last day when the month is shorter. Principal returns automatically at maturity with no claim step.',
+    'Payout cadence follows the plan. Trial is a one-time entry tier that settles daily and does not allow partial early exit. Starter, Bronze and Silver also settle daily; Gold and Platinum settle monthly; Diamond settles at maturity. Monthly settlements use the configured day, or the last day when the month is shorter. Principal returns automatically at maturity with no claim step.',
   ],
   [
     'What happens if I need my money early?',

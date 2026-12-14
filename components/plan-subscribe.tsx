@@ -17,7 +17,7 @@ import { formatFeePct } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 
-const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
+const money = (value: number) => `${value.toLocaleString('en-US')} USDT`
 
 function createdInvestment(result: unknown, plan: Plan, amount: number): Investment {
   const payload = result as Record<string, any> | null | undefined
@@ -127,6 +127,12 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     Number.isFinite(intendedAmount) && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && planCatalogue?.plans?.length
       ? findPlansForAmount(planCatalogue.plans, intendedAmount, Number(plan.id))[0] ?? null
       : null
+  const boundaryAlternatives =
+    Number.isFinite(intendedAmount) && intendedAmount > 0 && planCatalogue?.plans?.length
+      ? findPlansForAmount(planCatalogue.plans, intendedAmount, Number(plan.id)).filter(
+          (next) => planMinimum(next) === intendedAmount && planMinimum(next) > planMinimum(plan),
+        )
+      : []
 
   function choosePlanAmount(next: Plan, value: number) {
     const nextMinimum = planMinimum(next)
@@ -285,6 +291,21 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                   className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
                 >
                   Continue with {suggestedPlan.name} <ArrowRight size={12} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {!suggestedPlan && boundaryAlternatives.length > 0 && (
+              <div className="mt-3 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">Higher tier available</p>
+                <p className="mt-1 text-xs leading-5 text-[#EAF2ED]">
+                  {money(intendedAmount)} also qualifies for {boundaryAlternatives[0].name} ({planDailyRate(boundaryAlternatives[0]).toFixed(2)}% daily · {cadenceLabel(boundaryAlternatives[0])}).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => choosePlanAmount(boundaryAlternatives[0], intendedAmount)}
+                  className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
+                >
+                  Switch to {boundaryAlternatives[0].name} <ArrowRight size={12} aria-hidden="true" />
                 </button>
               </div>
             )}

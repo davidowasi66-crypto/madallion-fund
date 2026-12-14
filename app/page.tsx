@@ -435,7 +435,7 @@ export default function Home() {
 
           <PlanComparisonTable plans={displayPlans} />
 
-          <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {displayPlans.map((plan, index) => (
               <LandingPlanCard key={plan.id ?? index} plan={plan} featured={plan.featured === true} />
             ))}

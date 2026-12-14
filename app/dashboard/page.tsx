@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { ActivityTicker } from '@/components/activity-ticker'
+import { AnimatedNumber } from '@/components/animated-number'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { ReferralPayoutPrompt, SettledWithdrawalPrompt } from '@/components/share-prompts'
@@ -509,7 +510,7 @@ export default function DashboardPage() {
                 </button>
               </div>
               <p className="mt-3 text-4xl font-semibold tracking-tight">
-                {hideBalance ? '••••••' : toMoney(balance)}
+                {hideBalance ? '••••••' : <AnimatedNumber value={balance} format={toMoney} />}
               </p>
               <p className="mt-2 text-xs text-[#8eaea0]">{currency} ledger · funds on your Madallion accounts{referralAvailable > 0 ? ' · includes referral earnings' : ''}</p>
               <div className="mt-5 grid grid-cols-2 gap-3">
@@ -532,14 +533,14 @@ export default function DashboardPage() {
                     <ArrowDownLeft size={16} />
                     Deposits
                   </p>
-                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(deposits)}</p>
+                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : <AnimatedNumber value={deposits} format={toMoney} />}</p>
                 </div>
                 <div className="rounded-2xl bg-white/5 px-3 py-3">
                   <p className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-[#8eaea0]">
                     <ArrowUpRight size={16} />
                     Withdrawals
                   </p>
-                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : toMoney(withdrawals)}</p>
+                  <p className="mt-1 text-sm font-semibold">{hideBalance ? '•••' : <AnimatedNumber value={withdrawals} format={toMoney} />}</p>
                 </div>
               </div>
             </div>

@@ -14,6 +14,7 @@ import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, pla
 import { MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
+import { AnimatedNumber } from '@/components/animated-number'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 import {
   createInvestment,
@@ -503,12 +504,12 @@ export function MaturityTracker({ investment }: { investment: Investment }) {
           <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#708079]">
             {accruedRaw != null ? 'Accrued · ledger' : 'Accrued to date'}
           </p>
-          <p className="mt-1 text-xs font-semibold text-[#0b4537]">{moneyExact(accruedSoFar)}</p>
+          <p className="mt-1 text-xs font-semibold text-[#0b4537]"><AnimatedNumber value={accruedSoFar} format={moneyExact} /></p>
         </div>
         <div className="rounded-xl border border-[#dfe8e2] bg-white/5 px-3 py-2">
           <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#708079]">Accrued at maturity</p>
           <p className="mt-1 text-xs font-semibold text-[#0b4537]">
-            {projectedAccrued == null ? 'Pending' : moneyExact(projectedAccrued)}
+            {projectedAccrued == null ? 'Pending' : <AnimatedNumber value={projectedAccrued} format={moneyExact} />}
           </p>
         </div>
       </div>
@@ -1550,17 +1551,22 @@ export function PortfolioSummary({ investments }: { investments: Investment[] })
   const effectiveApy = rateWeightedPrincipal > 0 ? weightedApy / rateWeightedPrincipal : null
   return (
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Portfolio summary">
-      <SummaryMetric label="Principal" value={money(principal)} />
-      <SummaryMetric label="Accrued to date · ledger" value={money(accrued)} />
+      <SummaryMetric label="Principal" numeric={principal} format={money} />
+      <SummaryMetric label="Accrued to date · ledger" numeric={accrued} format={money} />
       <SummaryMetric label="Next payout" value={nextPayout ? date(nextPayout) : 'Not scheduled'} />
       <SummaryMetric label="Next maturity" value={nextMaturity ? date(nextMaturity) : 'Not scheduled'} />
-      <SummaryMetric label="Illustrative effective APY" value={effectiveApy == null ? 'Rate unavailable' : `${effectiveApy.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`} />
+      <SummaryMetric
+        label="Illustrative effective APY"
+        numeric={effectiveApy ?? undefined}
+        value={effectiveApy == null ? 'Rate unavailable' : undefined}
+        format={(n) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`}
+      />
     </section>
   )
 }
 
-function SummaryMetric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-white/10 soft-3d-dark p-4"><p className="text-xs text-[#8eaea0]">{label}</p><p className="mt-2 text-lg font-semibold text-white">{value}</p></div>
+function SummaryMetric({ label, value, numeric, format }: { label: string; value?: string; numeric?: number; format?: (value: number) => string }) {
+  return <div className="rounded-2xl border border-white/10 soft-3d-dark p-4"><p className="text-xs text-[#8eaea0]">{label}</p><p className="mt-2 text-lg font-semibold text-white">{numeric != null ? <AnimatedNumber value={numeric} format={format ?? money} /> : value}</p></div>
 }
 
 export function InvestmentProgress() {

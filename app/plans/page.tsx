@@ -49,7 +49,7 @@ export default function PlansPage() {
           <p className="mt-12 text-sm text-[#9EB0A8]">Loading available plans…</p>
         ) : (
           <>
-            <div id="catalogue" className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:mt-12 xl:grid-cols-3 xl:gap-5">
+            <div id="catalogue" className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:mt-12 xl:grid-cols-4 xl:gap-5">
               {plans.length === 0 ? (
                 <p className="col-span-full rounded-2xl border border-white/10 bg-white/[.04] p-6 text-sm text-[#9EB0A8]">
                   Live plan terms are unavailable. The catalogue will appear as soon as the ledger responds.

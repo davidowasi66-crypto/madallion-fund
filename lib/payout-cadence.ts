@@ -52,7 +52,6 @@ export function isTrialPlan(plan: CadenceSource | null | undefined): boolean {
 
 export function planPayoutMode(plan: CadenceSource | null | undefined): PayoutMode {
   if (!plan) return 'at_maturity'
-  if (isTrialPlan(plan)) return 'upfront'
   return normalizePayoutMode(plan.payout_mode)
     ?? normalizePayoutMode(plan.payout_cadence)
     ?? 'at_maturity'

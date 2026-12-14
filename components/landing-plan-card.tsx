@@ -10,9 +10,10 @@ import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-c
 import { calculateFee, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
+import { formatPercent } from '@/lib/format'
 
-const money = (value: number) => `${Number(value).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
-const moneyExact = (value: number) => `${Number(value).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
+const money = (value: number) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
+const moneyExact = (value: number) => `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
 
 export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
   const { schedule, policy } = useFeeSchedule()
@@ -39,7 +40,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
   const settlementFee = feeBase != null && schedule ? calculateFee(feeBase, settlementChannel, schedule).fee : 0
   const netEarnings = grossEarnings == null ? null : Math.max(0, Math.round((grossEarnings - settlementFee) * 100) / 100)
   const totalReturn = rate * days
-  const totalReturnLabel = Number.isInteger(totalReturn) ? totalReturn.toFixed(0) : totalReturn.toFixed(1)
+  const totalReturnLabel = formatPercent(totalReturn)
   const rangeLabel = maximum > 0 ? `${money(minimum)} – ${money(maximum)}` : `${money(minimum)}+`
   const netBasisLabel = settlementRule
     ? `On ${money(minimum)} · after ${formatFeePct(settlementRule.feeBps)} ${payoutMode === 'upfront' ? 'deposit' : 'payout'} fee`
@@ -81,6 +82,11 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
         <span className="plan-inset plan-muted rounded-full border px-2.5 py-1 text-[10px] font-semibold">
           Free first Polygon withdrawal
         </span>
+        {Number(plan.referral_reward ?? 0) > 0 && (
+          <span className="plan-inset plan-accent rounded-full border px-2.5 py-1 text-[10px] font-semibold">
+            Invite bonus {money(Number(plan.referral_reward))}
+          </span>
+        )}
       </div>
       <p className="plan-muted relative mt-2 text-[10px] leading-4">
         {plan.early_exit_allowed !== false

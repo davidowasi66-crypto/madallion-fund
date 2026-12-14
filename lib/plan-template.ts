@@ -20,7 +20,7 @@ export type StandardPlan = {
 }
 
 export const STANDARD_PLANS: StandardPlan[] = [
-  { name: 'Trial', daily_rate_bps: 40, duration_days: 30, min_amount: 10, max_amount: 50, payout_mode: 'upfront', settlement_interval_days: 0, first_settlement_day: 0, early_exit_allowed: false, referral_reward: 0, featured: false, is_trial: true, one_time: true, total_yield_percent: 12 },
+  { name: 'Trial', daily_rate_bps: 40, duration_days: 30, min_amount: 10, max_amount: 50, payout_mode: 'daily', settlement_interval_days: 1, first_settlement_day: 1, early_exit_allowed: false, referral_reward: 0, featured: false, is_trial: true, one_time: true, total_yield_percent: 12 },
   { name: 'Starter', daily_rate_bps: 42, duration_days: 30, min_amount: 50, max_amount: 150, payout_mode: 'daily', settlement_interval_days: 1, first_settlement_day: 1, early_exit_allowed: true, referral_reward: 2, featured: false, is_trial: false, one_time: false, total_yield_percent: 12.6 },
   { name: 'Bronze', daily_rate_bps: 45, duration_days: 45, min_amount: 150, max_amount: 500, payout_mode: 'daily', settlement_interval_days: 1, first_settlement_day: 1, early_exit_allowed: true, referral_reward: 6, featured: false, is_trial: false, one_time: false, total_yield_percent: 20.25 },
   { name: 'Silver', daily_rate_bps: 50, duration_days: 60, min_amount: 500, max_amount: 1000, payout_mode: 'daily', settlement_interval_days: 1, first_settlement_day: 1, early_exit_allowed: true, referral_reward: 18, featured: false, is_trial: false, one_time: false, total_yield_percent: 30 },

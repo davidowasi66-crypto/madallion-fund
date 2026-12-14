@@ -2,6 +2,7 @@
 
 import { cadenceLabel } from '@/lib/payout-cadence'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
+import { formatPercent } from '@/lib/format'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
@@ -9,7 +10,7 @@ function totalReturn(plan: Plan): string {
   const daily = planDailyRate(plan)
   const days = Number(plan.duration_days ?? 0)
   if (!Number.isFinite(daily) || !Number.isFinite(days) || days <= 0) return '—'
-  return `${(daily * days).toFixed(2)}%`
+  return `${formatPercent(daily * days)}%`
 }
 
 const features: Array<{ label: string; render: (plan: Plan) => string; emphasis?: boolean }> = [
