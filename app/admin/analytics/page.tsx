@@ -16,6 +16,12 @@ const count = (value: number | null | undefined) =>
 const percent = (value: number | null | undefined) =>
   value == null ? '—' : `${value.toFixed(1)}%`
 
+const formatReportTime = (value: number | null | undefined) => {
+  if (value == null || !Number.isFinite(value)) return null
+  const date = new Date(value > 1e12 ? value : value * 1000)
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('en-US') : null
+}
+
 const surplusTone = (status: string | undefined) => {
   if (status === 'underwater') return 'text-red-300'
   if (status === 'tight') return 'text-amber-300'
@@ -62,7 +68,7 @@ export default function AumTvlPage() {
           accrued yield, sourced from the Xano reporting functions.
         </p>
         <span className="text-xs text-slate-500">
-          {dashboard.data?.generated_at ? `Report generated ${new Date(dashboard.data.generated_at * 1000).toLocaleString()}` : 'Awaiting report'}
+          {formatReportTime(dashboard.data?.generated_at) ? `Report generated ${formatReportTime(dashboard.data?.generated_at)}` : 'Awaiting report'}
         </span>
       </div>
 

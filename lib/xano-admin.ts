@@ -400,7 +400,7 @@ export type AdminInvestmentsResponse = z.infer<typeof AdminInvestmentsResponseSc
 
 export const getLedgerAdminDashboard = async (ledgerId = 1): Promise<LedgerAdminDashboardResponse> => {
   return request<LedgerAdminDashboardResponse>("/api:ledger-api/admin/dashboard", LedgerAdminDashboardResponseSchema, {
-    auth: false,
+    auth: true,
     query: { ledger_id: ledgerId },
   })
 }
