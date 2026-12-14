@@ -55,11 +55,12 @@ async function collect(): Promise<PublicStats> {
   const activePlans = planMix.length ? fundedPlans || planMix.length : null
   const activeInvestors = at(dash, 'counts.active_investors')
 
-  if (activePrincipal == null) {
+  // A zero principal means the ledger has no live AUM yet. Keep the labelled
+  // launch baseline visible instead of publishing misleading zero totals.
+  if (activePrincipal == null || activePrincipal <= 0) {
     const seed = seededPublicStats()
     return {
       ...seed,
-      activeInvestors: activeInvestors ?? seed.activeInvestors,
       activePlans: activePlans ?? seed.activePlans,
     }
   }
