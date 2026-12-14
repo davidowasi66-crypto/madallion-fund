@@ -5,7 +5,8 @@ import QRCode from 'qrcode'
 import { verifyCryptoOrder, verifyDeposit } from '@/lib/payment-operations-api'
 import { getDepositAddress } from '@/lib/deposit-address'
 import { networksForAsset, NETWORK_LABELS, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
-import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
+import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
+import { Info } from 'lucide-react'
 
 type Payment = {
   order_id: string
@@ -36,6 +37,15 @@ function formatCountdown(ms: number) {
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
   return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+/** TRC20's static rail has a 25 USDT floor; route smaller deposits to BEP20 or Polygon. */
+function preferredDepositNetwork(asset: Stablecoin, amount: number): CryptoNetwork | null {
+  if (!Number.isFinite(amount) || amount <= 0 || amount >= DEPOSIT_RAIL_MINIMUMS.TRC20) return null
+  const allowed = networksForAsset(asset)
+  if (allowed.includes('BEP20') && amount >= DEPOSIT_RAIL_MINIMUMS.BEP20) return 'BEP20'
+  if (allowed.includes('POLYGON') && amount >= DEPOSIT_RAIL_MINIMUMS.POLYGON) return 'POLYGON'
+  return null
 }
 
 export function CryptoCheckout({
@@ -92,6 +102,9 @@ export function CryptoCheckout({
   }, [asset, network])
 
   function changeAmount(value: string) {
+    const numericAmount = Number(value.replace(/[^0-9.]/g, ''))
+    const preferred = preferredDepositNetwork(asset, numericAmount)
+    if (network === 'TRC20' && preferred) setNetwork(preferred)
     setAmount(value)
     setPayment(null)
     setQr('')
@@ -99,6 +112,12 @@ export function CryptoCheckout({
     setError('')
     setVerifyMessage('')
     setExpiresAt(null)
+  }
+
+  function changeNetwork(value: CryptoNetwork) {
+    const numericAmount = Number(amount.replace(/[^0-9.]/g, ''))
+    const preferred = preferredDepositNetwork(asset, numericAmount)
+    setNetwork(value === 'TRC20' && preferred ? preferred : value)
   }
 
   async function createPayment() {
@@ -126,23 +145,25 @@ export function CryptoCheckout({
     setCopiedAmount(false)
     setExpiresAt(null)
     setNow(Date.now())
+    const depositNetwork =
+      (network === 'TRC20' ? preferredDepositNetwork(asset, numericAmount ?? 0) : null) ?? network
     try {
-      const automated = asset === 'USDT' && (network === 'TRC20' || network === 'BEP20')
+      const automated = asset === 'USDT' && (depositNetwork === 'TRC20' || depositNetwork === 'BEP20')
       if (!automated) {
-        const info = await getDepositAddress(asset, network)
+        const info = await getDepositAddress(asset, depositNetwork)
         if (!info.configured || !info.address) {
-          throw new Error(`No active ${asset} deposit address is configured for ${NETWORK_LABELS[network]}.`)
+          throw new Error(`No active ${asset} deposit address is configured for ${NETWORK_LABELS[depositNetwork]}.`)
         }
         if (numericAmount != null && info.min_amount > 0 && numericAmount * 100 < info.min_amount) {
-          throw new Error(`The minimum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
+          throw new Error(`The minimum ${asset} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
         }
         const maxAmount = info.max_amount ?? 0
         if (numericAmount != null && maxAmount > 0 && numericAmount * 100 > maxAmount) {
-          throw new Error(`The maximum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(maxAmount / 100).toLocaleString('en-US')} ${asset}.`)
+          throw new Error(`The maximum ${asset} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(maxAmount / 100).toLocaleString('en-US')} ${asset}.`)
         }
         setPayment({
-          order_id: `static_${network}_${Date.now()}`,
-          network,
+          order_id: `static_${depositNetwork}_${Date.now()}`,
+          network: depositNetwork,
           currency: asset,
           address_in: info.address,
           amount: numericAmount,
@@ -160,7 +181,7 @@ export function CryptoCheckout({
       const res = await fetch('/api/crypto/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, asset, network, amount: numericAmount ?? undefined }),
+        body: JSON.stringify({ userId, asset, network: depositNetwork, amount: numericAmount ?? undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Unable to create payment')
@@ -217,7 +238,13 @@ export function CryptoCheckout({
     setVerifyMessage('')
     try {
       if (payment.provider === 'static') {
-        const result = await verifyDeposit(txHash.trim())
+        const result = await verifyDeposit({
+          reference: txHash.trim(),
+          orderId: payment.order_id,
+          expectedAmount: payment.amount,
+          network: payment.network,
+          asset: payment.currency,
+        })
         if (result.success || result.verified || result.auto_credit?.credited) {
           setStatus('paid')
           setVerifyMessage('Payment verified and credited to your wallet.')
@@ -257,6 +284,9 @@ export function CryptoCheckout({
         : `— ${payment.currency}`
     : ''
   const copyAmountValue = payment?.amount != null ? String(payment.amount) : payment?.minimum ?? ''
+  const numericDepositAmount = Number(amount.replace(/[^0-9.]/g, '')) || 0
+  const routedNetwork = preferredDepositNetwork(asset, numericDepositAmount)
+  const smallDeposit = numericDepositAmount > 0 && numericDepositAmount < DEPOSIT_RAIL_MINIMUMS.TRC20
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-slate-100">
@@ -294,7 +324,7 @@ export function CryptoCheckout({
             <span className="text-slate-400">Deposit network</span>
             <select
               value={network}
-              onChange={(event) => setNetwork(event.target.value as CryptoNetwork)}
+              onChange={(event) => changeNetwork(event.target.value as CryptoNetwork)}
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
             >
               {networks.map((item) => (
@@ -334,6 +364,13 @@ export function CryptoCheckout({
             </button>
           ))}
         </div>
+        {smallDeposit && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
+            <Info size={14} aria-hidden="true" />
+            Amounts under {DEPOSIT_RAIL_MINIMUMS.TRC20} {asset} route via BEP20 or Polygon.
+            {routedNetwork && network === routedNetwork ? ` ${NETWORK_LABELS[routedNetwork]} is selected.` : ''}
+          </p>
+        )}
         </>
       )}
 

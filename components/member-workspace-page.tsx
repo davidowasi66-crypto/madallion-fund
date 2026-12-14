@@ -34,7 +34,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
-import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
+import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, SettlementCalendar, TierLadderCard, TierMigrationNotice } from '@/components/investment-widgets'
 import { MemberPortfolioChart } from '@/components/member-portfolio-chart'
 import { InvestmentCertificateCard } from '@/components/investment-certificate-card'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
@@ -843,6 +843,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           className="scroll-mt-24 space-y-3"
                         >
                           <MaturityProgressBar investment={investment} />
+                          <SettlementCalendar investment={investment} />
+                          <TierLadderCard investment={investment} />
                           <details className="group rounded-2xl border border-white/10 bg-white/[.03]">
                             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#F3F6F2] [&::-webkit-details-marker]:hidden">
                               <span className="inline-flex items-center gap-2">

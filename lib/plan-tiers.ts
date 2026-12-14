@@ -132,6 +132,30 @@ export function nextPlanForValue(
   return closestPlanForAmount(candidates, value)
 }
 
+/** Next catalogue tier by daily rate, with shared boundaries belonging to the higher tier. */
+export function nextRateTier(
+  plans: Plan[],
+  currentPlan: Partial<Plan> | null | undefined,
+): Plan | null {
+  if (!currentPlan) return null
+  const currentRate = planDailyRate(currentPlan)
+  const currentMinimum = planMinimum(currentPlan)
+  const currentMaximum = planMaximum(currentPlan)
+  const candidates = plans.filter((plan) => {
+    if (!planIsAvailable(plan) || plan.id === currentPlan.id) return false
+    if (planDailyRate(plan) > currentRate) return true
+    return currentMaximum > 0 && planMinimum(plan) >= currentMaximum && planMinimum(plan) > currentMinimum
+  })
+  return (
+    [...candidates].sort(
+      (a, b) =>
+        planMinimum(a) - planMinimum(b) ||
+        planDailyRate(a) - planDailyRate(b) ||
+        comparableMaximum(a) - comparableMaximum(b),
+    )[0] ?? null
+  )
+}
+
 export function investmentCurrentValue(investment: Investment): number {
   const principal = Number(investment.principal ?? 0)
   const accrued = Number(investment.net_accrued_total ?? investment.accrued_total ?? 0)

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { Banknote, Pencil, Plus, RefreshCw, ShieldCheck, Snowflake, Split, X } from 'lucide-react'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
+import { CronHealthPanel } from '@/components/cron-health-panel'
 import {
   applyFeeSplit,
   getPaymentSettings,
@@ -182,6 +183,14 @@ export default function PaymentControlsPage() {
         <Metric label="Auto-credit" value={settings?.auto_credit_enabled ? 'On' : 'Off'} detail="Verified deposits post immediately" tone={settings?.auto_credit_enabled ? 'good' : 'warn'} icon={ShieldCheck} />
         <Metric label="Fee split" value={settings?.fee_split_enabled ? `${settings.fee_split_bps / 100}% reserve` : 'Off'} detail="Withdrawal fee revenue routing" icon={Split} />
         <Metric label="Sweep automation" value={settings?.sweep_enabled ? 'On' : 'Off'} detail="Queues hot-to-cold instructions" tone={settings?.sweep_enabled ? 'good' : 'warn'} icon={Snowflake} />
+      </div>
+
+      <div className="mt-4">
+        <CronHealthPanel
+          job="payment-ops"
+          title="Payment operations heartbeat"
+          schedule="Vercel Schedules runs daily at 00:20 Africa/Lagos"
+        />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">

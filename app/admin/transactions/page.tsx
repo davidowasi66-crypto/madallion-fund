@@ -9,6 +9,8 @@ import { reverseLedgerTransaction } from '@/lib/admin-ops-api'
 import { getMemberTransaction } from '@/lib/xano-ledger'
 import { isPendingRoute } from '@/lib/pending-route'
 import { xanoRequest } from '@/lib/xano-auth'
+import { recordsToCsv } from '@/lib/csv'
+import { CsvDownloadButton } from '@/components/csv-download-button'
 
 const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 
@@ -108,6 +110,12 @@ export default function AdminTransactionsPage() {
         </p>
       )}
       <SectionCard title="Ledger entries" action={loading ? 'Loading' : `${rows.length} entries`} icon={ArrowLeftRight}>
+        <div className="mb-3 flex justify-end">
+          <CsvDownloadButton
+            filename={`ledger-transactions-${new Date().toISOString().slice(0, 10)}.csv`}
+            rows={recordsToCsv(rows, ['created_at', 'type', 'reference', 'amount', 'status', 'id'])}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>

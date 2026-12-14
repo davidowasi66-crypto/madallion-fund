@@ -147,6 +147,50 @@ export function cadenceDescription(plan: CadenceSource | null | undefined): stri
   }
 }
 
+export type SettlementClock = {
+  startAt?: number | null
+  maturityAt?: number | null
+  now?: number
+  nextPayoutAt?: number | null
+}
+
+/** Next monthly settlement date, or the maturity date for at-maturity plans. */
+export function nextSettlementAt(
+  plan: CadenceSource | null | undefined,
+  { startAt, maturityAt, now = Date.now(), nextPayoutAt }: SettlementClock = {},
+): number | null {
+  const explicit = nextPayoutAt != null && Number.isFinite(nextPayoutAt) ? nextPayoutAt : null
+  if (explicit != null && explicit > now) return explicit
+
+  const mode = planPayoutMode(plan)
+  const maturity = maturityAt != null && Number.isFinite(maturityAt) ? maturityAt : null
+  if (mode === 'at_maturity') return maturity != null && maturity > now ? maturity : null
+  if (mode !== 'monthly') return null
+  if (startAt == null || !Number.isFinite(startAt)) return maturity != null && maturity > now ? maturity : null
+
+  const day = settlementDayOfMonth(plan)
+  const atDay = (year: number, month: number) => {
+    const lastDay = new Date(year, month + 1, 0).getDate()
+    return new Date(year, month, Math.min(day, lastDay)).getTime()
+  }
+  const start = new Date(startAt)
+  let year = start.getFullYear()
+  let month = start.getMonth()
+  let next = atDay(year, month)
+  if (next <= startAt) {
+    month += 1
+    if (month > 11) { month = 0; year += 1 }
+    next = atDay(year, month)
+  }
+  while (next <= now) {
+    month += 1
+    if (month > 11) { month = 0; year += 1 }
+    next = atDay(year, month)
+  }
+  if (maturity != null && next > maturity) return maturity > now ? maturity : null
+  return next
+}
+
 export function rolloverOfferOpen(maturity: number | null | undefined, now = Date.now()): boolean {
   if (maturity == null || !Number.isFinite(maturity)) return false
   const remaining = maturity - now

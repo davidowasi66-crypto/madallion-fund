@@ -44,8 +44,12 @@ export function ReferralBountyTable({ plans, loading }: { plans?: Plan[] | null;
     )
   }
 
+  const starter = rows.find((plan) => /starter/i.test(String(plan.name ?? '')))
+  const starterMinimum = starter ? planMinimum(starter) : 50
+
   return (
-    <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10 bg-white/[.025]">
+    <div className="mt-4">
+    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[.025]">
       <table className="w-full table-fixed border-collapse text-left text-xs" aria-label="Referral bounty by plan">
         <colgroup>
           <col className="w-[31%]" />
@@ -72,18 +76,28 @@ export function ReferralBountyTable({ plans, loading }: { plans?: Plan[] | null;
                         One-time
                       </span>
                     ) : null}
+                    {reward <= 0 ? (
+                      <span className="rounded-full bg-[#C7A566]/15 px-2 py-0.5 text-[9px] font-medium uppercase tracking-[.08em] text-[#E5D2A3]">
+                        Entry
+                      </span>
+                    ) : null}
                   </span>
                   <span className="mt-0.5 block text-[10px] font-normal text-[#94A69D]">{plan.duration_days} days</span>
                 </th>
                 <td className="break-words px-2 py-3 text-[#A8C7B8]">{depositBand(plan)}</td>
                 <td className="px-2 py-3 text-right font-semibold text-[#b9f47f]">
-                  {reward > 0 ? money(reward) : '—'}
+                  {reward > 0 ? money(reward) : 'Qualifies only'}
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
+    </div>
+    <p className="mt-2 rounded-xl bg-white/[.035] px-3 py-2 text-[10px] leading-4 text-[#A8C7B8]">
+      Tier 1 is the 0-bounty entry tier: it qualifies your invitee for the platform, but referral commissions start on
+      Starter ({amount(starterMinimum)} USDT+).
+    </p>
     </div>
   )
 }

@@ -53,12 +53,16 @@ export async function POST(request) {
 
   const metadata = metadataOf(order)
   const provider = String(metadata.provider ?? order.provider ?? '').toLowerCase()
+  const expectedAmount = Number(order.expected_amount ?? order.amount ?? 0)
+  const network = order.network ? String(order.network) : null
   if (provider === 'static') {
     const nextMetadata = {
       ...metadata,
       claim_provider: 'static',
       claim_txid: txHash,
       claim_submitted_at: new Date().toISOString(),
+      claim_expected_amount: Number.isFinite(expectedAmount) ? expectedAmount : null,
+      claim_network: network,
     }
     await store.updateOrder(orderId, {
       status: 'pending',
@@ -71,11 +75,11 @@ export async function POST(request) {
       severity: 'warning',
       requestId: orderId,
       userId: session.user.id,
-      network: order.network ?? null,
+      network,
       asset: order.currency ?? 'USDT',
-      net: Number(order.expected_amount ?? 0),
+      net: Number.isFinite(expectedAmount) ? expectedAmount : 0,
       txHash,
-      message: `Static deposit claim for order ${orderId} requires admin review before credit.`,
+      message: `Static deposit claim for order ${orderId} requires admin review before credit. Quote: ${Number.isFinite(expectedAmount) ? expectedAmount : 'unknown'} ${order.currency ?? 'USDT'} on ${network ?? 'unknown network'}.`,
     }).catch(() => {})
     return NextResponse.json({
       order_id: orderId,
@@ -92,7 +96,14 @@ export async function POST(request) {
   const response = await fetch(`${origin}/api:dKuEO75q/payments/verify-deposit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
-    body: JSON.stringify({ reference: txHash }),
+    body: JSON.stringify({
+      reference: txHash,
+      order_id: orderId,
+      ...(Number.isFinite(expectedAmount) && expectedAmount > 0 ? { expected_amount: expectedAmount } : {}),
+      ...(network ? { network } : {}),
+      asset: order.currency ?? 'USDT',
+      user_id: order.user_id ?? undefined,
+    }),
     cache: 'no-store',
   })
   const text = await response.text()

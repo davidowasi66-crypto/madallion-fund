@@ -55,10 +55,25 @@ export async function listPaymentEvents(params: { event_type?: string; status?: 
   return Array.isArray(rows) ? (rows as PaymentEventRecord[]) : []
 }
 
-export async function verifyDeposit(reference: string): Promise<DepositVerificationResult> {
+export type VerifyDepositInput = {
+  reference: string
+  orderId?: string
+  expectedAmount?: number | null
+  network?: string
+  asset?: string
+}
+
+export async function verifyDeposit(input: string | VerifyDepositInput): Promise<DepositVerificationResult> {
+  const details = typeof input === 'string' ? { reference: input } : input
   const response = await xanoPaymentRequest<Record<string, any>>('payments/verify-deposit', {
     method: 'POST',
-    body: JSON.stringify({ reference }),
+    body: JSON.stringify({
+      reference: details.reference,
+      ...(details.orderId ? { order_id: details.orderId } : {}),
+      ...(details.expectedAmount != null ? { expected_amount: details.expectedAmount } : {}),
+      ...(details.network ? { network: details.network } : {}),
+      ...(details.asset ? { asset: details.asset } : {}),
+    }),
   }, true)
   const body = asRecord(response)
   return asRecord(body.data ?? body) as DepositVerificationResult

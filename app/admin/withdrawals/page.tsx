@@ -6,6 +6,7 @@ import { AdminShell, SectionCard } from '@/components/admin-shell'
 import { ApprovalDecisionForm } from '@/components/approval-decision'
 import { OtcRecordForm } from '@/components/otc-record-form'
 import { getAdminPending, type AdminPendingResponse } from '@/lib/xano-admin'
+import { CsvDownloadButton } from '@/components/csv-download-button'
 
 const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
 
@@ -119,6 +120,24 @@ export default function AdminWithdrawalsPage() {
         </SectionCard>
       </div>
       <SectionCard title="Pending & recent withdrawals" action={loading ? 'Loading' : `${rows.length} rows`} icon={ArrowUpFromLine}>
+        <div className="mb-3 flex justify-end">
+          <CsvDownloadButton
+            filename={`withdrawals-${new Date().toISOString().slice(0, 10)}.csv`}
+            rows={[
+              ['ID', 'Reference', 'Member', 'Amount', 'Channel', 'Partner', 'Status', 'Created at'],
+              ...rows.map((row) => [
+                row.id ?? '',
+                row.reference ?? '',
+                row.user?.name ?? row.user?.email ?? '',
+                row.amount ?? '',
+                row.channel ?? row.method ?? '',
+                row.partner_name ?? '',
+                row.status ?? '',
+                row.created_at ?? '',
+              ]),
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>

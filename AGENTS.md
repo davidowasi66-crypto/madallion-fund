@@ -106,7 +106,7 @@ npx tsc --noEmit
 - `amount` is in minor units. It must be at least 10 USDT and at most 30% of `metadata.original_principal`. Omit it to take the maximum allowed.
 - Partial exits open on day 7 and close 7 days before maturity. Trial positions and positions that already used their one partial exit are rejected.
 - The penalty is fixed at 500 bps = 5% and comes from Xano `payments/resolve_fee` with fee key `early_exit`, applied only to the exited amount. Fee caps are zero; `fee_settings` must hold the early-exit row at 500 bps.
-- Wallet withdrawals use the same rule: `withdrawal/request` sets `is_early` when `now < user.lock_until`, resolves `early_exit`, and stores `fee_amount`/`net_amount` in the transaction metadata.
+- Wallet withdrawals use the same rule: `withdrawal/request` sets `is_early` when `now < user.lock_until`, resolves `early_exit`, and stores `fee_amount`/`net_amount` in the transaction metadata. The fee base is locked principal only; balance above active principal is treated as unwithdrawn interest.
 - `fn_approval_decision` settlement debits the member principal for the full requested amount, credits `platform:cash` for the net payout, credits `platform:early_exit_fee:<ledger_id>` for the fee, and increments `account.fee_retained`.
 - `payments/auto_credit_deposit` and the admin deposit approval set `user.lock_until = now + 30 days` (or `lock_period_days`).
 - Unpaid accrued interest on the exited slice is paid with the exit. The rest of the unpaid interest stays attached to the remaining principal.
@@ -205,7 +205,7 @@ npx tsc --noEmit
 
 ## Static deposit claim risk (2026-12-13)
 
-- A shared `payment_endpoints` address cannot identify the sender. `/api/crypto/verify` forwards a member-supplied hash to `payments/verify-deposit`, which credits the authenticated member. The first member to claim a public tx hash wins.
+- A shared `payment_endpoints` address cannot identify the sender. `/api/crypto/verify` now sends `order_id`, `expected_amount`, `network`, and `asset` with the member-supplied hash; Xano checks order ownership, network, and amount before credit. Static claims still queue for admin review in the app route.
 - Until the CryptAPI callback domain is verified, require admin review for static deposits or match the tx amount/recipient to a pending order before crediting. The long-term fix is a unique address per order.
 - The public proof page shows user 58's test deposits as live proof cards. Mark or remove test deposits before launch.
 
@@ -259,3 +259,13 @@ npx tsc --noEmit
 - `PlanSubscribe` only sends `rollover_mode`, `growth`, and `rollover_terms` when the member chooses auto-rollover; payout positions send `rollover_enabled: false` alone.
 - `rememberPendingPlan` stores the explicit rollover choice on the pending plan, and `MemberMaturityPreview` initializes its two-button choice from it. The pending-plan principal clamp preserves the choice.
 - `PortfolioSummary` treats `rollover_mode === 'growth'` (unless `rollover_enabled` is explicitly false) as compounding when it annualizes APY. Legacy `auto_compound_enabled`/`auto_compound` remains a fallback for older rows.
+
+## Member checkout, admin exports, and cron health (2026-12-14)
+
+- `CryptoCheckout` auto-routes deposits below the TRC20 25 USDT floor: 10–24 USDT uses BEP20, 5–9 USDT uses Polygon, and the UI shows the routing badge. TRC20 stays available from 25 USDT.
+- `/api/crypto/verify` now sends `order_id`, `expected_amount`, `network`, and `asset` to `payments/verify-deposit`. Xano checks the order owner, network, and amount, and uses the order amount for an exact on-chain match.
+- Xano `withdrawal/request` charges the 5% early-exit fee on locked principal only. It sums active investment principal and treats `user:<id>:principal` balance above that as unwithdrawn interest.
+- `/dashboard/investments` renders `SettlementCalendar` for monthly and at-maturity plans and `TierLadderCard` on each active position. The ladder uses `nextRateTier` and `tierCapBoundary` from `lib/plan-tiers.ts`.
+- `/affiliate` and `InviteEarnPopup` state that Tier 1 is a 0-bounty entry tier; commissions start on Starter at 50 USDT+.
+- Admin CSV buttons use `components/csv-download-button.tsx`, `downloadCsv`, and `recordsToCsv` from `lib/csv.ts`.
+- Cron routes write `cron.<job>` records through `admin/alerts` into `payment_events`. `/api/admin/cron-health` reads the latest heartbeat for `accrual-run`, `payment-ops`, and `maturity-notices`; `CronHealthPanel` shows status, processed count, duration, and message on `/admin/accruals` and `/admin/payment-controls`.

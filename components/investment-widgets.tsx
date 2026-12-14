@@ -9,8 +9,8 @@ import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan,
 import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
-import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
+import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, cadenceLabel, growthModeRateBps, isTrialPlan, lockBoostRateBps, nextSettlementAt, planPayoutMode, settlementIntervalDays } from '@/lib/payout-cadence'
+import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, nextRateTier, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
@@ -676,6 +676,157 @@ export function MaturityProgressBar({
         <AutoReinvestQuickToggle investment={investment} />
       </div>
     </article>
+  )
+}
+
+function investmentIsActive(investment: Investment): boolean {
+  const status = String(investment.status ?? 'active').toLowerCase()
+  if (['cancelled', 'closed', 'refunded', 'matured', 'paid', 'settled'].includes(status)) return false
+  const maturity = toMs(
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
+    0,
+  )
+  return maturity === 0 || maturity > Date.now()
+}
+
+export function SettlementCalendar({ investment }: { investment: Investment }) {
+  if (!investmentIsActive(investment)) return null
+  const plan = investmentPlan(investment)
+  const mode = planPayoutMode(plan)
+  if (mode !== 'monthly' && mode !== 'at_maturity') return null
+
+  const now = Date.now()
+  const startAt = toMs(investment.started_at ?? investment.start_date ?? investment.created_at, now)
+  const maturityAt = toMs(
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
+    0,
+  )
+  const next = nextSettlementAt(plan, {
+    startAt,
+    maturityAt: maturityAt || null,
+    now,
+    nextPayoutAt: toMs(investment.next_payout_at ?? investment.next_payout_date, 0) || null,
+  })
+  const days = next == null ? null : Math.max(0, Math.ceil((next - now) / 86_400_000))
+  const dailyPercent = investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const interval = mode === 'monthly' ? settlementIntervalDays(plan) : Math.max(1, Number(plan.duration_days ?? 0))
+  const estimatedInterest = Math.max(0, Number(investment.principal ?? 0) * (dailyPercent / 100) * interval)
+  const countdown = next == null
+    ? 'Awaiting settlement date'
+    : days === 0
+      ? 'Settles today'
+      : days === 1
+        ? 'Settles tomorrow'
+        : `${days} days to settlement`
+
+  return (
+    <section className="rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-[#EAF2ED]" aria-live="polite">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Accrued yield &amp; settlement</p>
+          <h3 className="mt-1 text-sm font-semibold">{countdown}</h3>
+        </div>
+        <span className="w-fit rounded-full border border-[#C7A566]/30 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]">
+          {mode === 'monthly' ? 'Monthly settlement' : 'At maturity'}
+        </span>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">
+            {mode === 'monthly' ? 'Next payout date' : 'Estimated payout date'}
+          </p>
+          <p className="mt-1 text-xs font-semibold">{next == null ? '—' : date(next)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Estimated interest</p>
+          <p className="mt-1 text-xs font-semibold">{moneyExact(estimatedInterest)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Cadence</p>
+          <p className="mt-1 text-xs font-semibold">{cadenceLabel(plan)}</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function TierLadderCard({ investment }: { investment: Investment }) {
+  const { data: catalogue, isLoading } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
+  if (!investmentIsActive(investment)) return null
+  const plan = investmentPlan(investment)
+  const plans = catalogue?.plans ?? []
+  const currentValue = investmentCurrentValue(investment)
+  const cap = planMaximum(plan)
+  const next = cap > 0 && currentValue > cap
+    ? nextPlanForValue(plans, plan, currentValue)
+    : nextRateTier(plans, plan)
+  if (!next) return null
+
+  const nextMinimum = planMinimum(next)
+  const nextMaximum = planMaximum(next)
+  const gap = Math.max(0, nextMinimum - currentValue)
+  const fits = planFitsAmount(next, currentValue)
+  const overflow = !fits && gap === 0 && nextMaximum > 0 ? Math.max(0, currentValue - nextMaximum) : 0
+  const rollAmount = fits ? currentValue : nextMinimum
+  const currentRate = planDailyRate(plan)
+  const nextRate = planDailyRate(next)
+  const actionAmount = gap > 0 ? gap : rollAmount
+
+  return (
+    <section className="rounded-2xl border border-white/10 bg-white/[.035] p-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Tier ladder</p>
+          <h3 className="mt-1 text-sm font-semibold text-[#F3F6F2]">
+            {plan.name} → {next.name}
+          </h3>
+          <p className="mt-1 text-xs text-[#A8C7B8]">
+            Daily rate {currentRate.toFixed(2)}% → {nextRate.toFixed(2)}% · next tier from {money(nextMinimum)}
+          </p>
+        </div>
+        <span className="w-fit rounded-full border border-[#b9f47f]/30 bg-[#b9f47f]/10 px-2.5 py-1 text-[10px] font-semibold text-[#b9f47f]">
+          {gap > 0 ? `${moneyExact(gap)} to next tier` : overflow > 0 ? 'Higher tier needed' : 'Ready to roll'}
+        </span>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Current value</p>
+          <p className="mt-1 text-xs font-semibold">{moneyExact(currentValue)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Next tier starts</p>
+          <p className="mt-1 text-xs font-semibold">{money(nextMinimum)}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">
+            {gap > 0 ? 'Top-up needed' : 'Roll amount'}
+          </p>
+          <p className="mt-1 text-xs font-semibold">{moneyExact(actionAmount)}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {overflow > 0 ? (
+          <p className="text-[11px] leading-5 text-amber-200">
+            {next.name} caps at {money(nextMaximum)}. The extra {moneyExact(overflow)} needs a higher tier or support review.
+          </p>
+        ) : (
+          <Link
+            href={planDepositHref(next, actionAmount)}
+            onClick={() => rememberPendingPlan(next, actionAmount)}
+            className="inline-flex min-h-9 items-center rounded-lg bg-[#b9f47f] px-3 text-[11px] font-semibold text-[#06130F]"
+          >
+            {gap > 0 ? `Add ${moneyExact(gap)} to reach ${next.name}` : `Roll ${moneyExact(rollAmount)} into ${next.name}`}
+          </Link>
+        )}
+        <Link
+          href="/plans"
+          className="inline-flex min-h-9 items-center rounded-lg border border-white/15 px-3 text-[11px] font-semibold text-[#DCEBE4]"
+        >
+          Compare tiers
+        </Link>
+      </div>
+      {isLoading && <p className="mt-2 text-[10px] text-[#8eaea0]">Refreshing the live plan catalogue…</p>}
+    </section>
   )
 }
 

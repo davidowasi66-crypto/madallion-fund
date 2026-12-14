@@ -10,6 +10,8 @@ import { getAdminPlanAccruals, reportNumber, reportRows, type ReportPayload } fr
 import { runAccrual } from '@/lib/admin-ops-api'
 import { toTimestamp } from '@/lib/pending-route'
 import { BarChart3, Bell, CalendarClock, Coins, Inbox, Play, Search, TrendingUp, Wallet } from 'lucide-react'
+import { CsvDownloadButton } from '@/components/csv-download-button'
+import { CronHealthPanel } from '@/components/cron-health-panel'
 
 type Investment = AdminInvestmentsResponse['items'][number]
 
@@ -210,6 +212,14 @@ export default function AccrualsPage() {
       )}
 
       <div className="mt-6">
+        <CronHealthPanel
+          job="accrual-run"
+          title="Accrual engine heartbeat"
+          schedule="Vercel Schedules runs daily at 00:10 Africa/Lagos"
+        />
+      </div>
+
+      <div className="mt-6">
         <SectionCard title="Accrual engine" action="POST /api:ledger-api/accrual/run" icon={Play}>
           <p className="max-w-3xl text-xs leading-5 text-slate-400">
             Runs the daily interest accrual and matured principal return engine with idempotency protection. Run it after
@@ -230,6 +240,25 @@ export default function AccrualsPage() {
 
       <div className="mt-6">
         <SectionCard title="Accruals by plan" action={isLoading ? 'Loading' : `${effectiveSummaries.length} plans`} icon={Coins}>
+          <div className="mb-3 flex justify-end">
+            <CsvDownloadButton
+              filename={`accruals-by-plan-${new Date().toISOString().slice(0, 10)}.csv`}
+              rows={[
+                ['Plan', 'Daily rate bps', 'Duration days', 'Active', 'Matured', 'Principal', 'Accrued', 'Projected yield', 'Next maturity'],
+                ...effectiveSummaries.map((plan) => [
+                  plan.planName,
+                  plan.dailyRateBps,
+                  plan.durationDays,
+                  plan.active,
+                  plan.matured,
+                  plan.principal,
+                  plan.accrued,
+                  plan.projectedYield,
+                  plan.nextMaturity ? new Date(plan.nextMaturity).toISOString() : '',
+                ]),
+              ]}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead>
@@ -290,6 +319,32 @@ export default function AccrualsPage() {
                 <option value="matured">Matured</option>
               </select>
             </label>
+            <div className="sm:ml-auto">
+              <CsvDownloadButton
+                filename={`maturity-tracker-${new Date().toISOString().slice(0, 10)}.csv`}
+                rows={[
+                  ['Investment ID', 'Member', 'Plan', 'Principal', 'Accrued', 'Projected yield', 'Maturity', 'Days left', 'Status'],
+                  ...rows.map((investment) => {
+                    const maturity = toTimestamp(investment.ends_at)
+                    const remaining = daysLeft(maturity, now)
+                    const principal = Number(investment.principal ?? 0)
+                    const bps = investment.daily_rate_bps ?? investment.plan?.daily_rate_bps ?? 0
+                    const duration = investment.plan?.duration_days ?? 0
+                    return [
+                      investment.id ?? '',
+                      investment.user?.name ?? investment.user?.email ?? '',
+                      investment.plan?.name ?? '',
+                      principal,
+                      Number(investment.accrued_total ?? 0),
+                      principal * (bps / 10_000) * duration,
+                      maturity ? new Date(maturity).toISOString() : '',
+                      remaining ?? '',
+                      isMatured(investment, now) ? 'matured' : investment.status ?? 'active',
+                    ]
+                  }),
+                ]}
+              />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">

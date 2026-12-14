@@ -173,9 +173,10 @@ function normalizeTranche(t) {
 /**
  * Two lock models, selected by whether the user carries tranches.
  *
- * - No tranches: one lock on the whole balance. Missing lock_until means the
- *   position is not locked, so no early fee. The fee is charged on the full
- *   requested amount, matching the withdrawal spec.
+ * - No tranches: one lock on the principal balance. Missing lock_until means
+ *   the position is not locked, so no early fee. Accrued interest is unlocked
+ *   and is drawn before locked principal, so the fee applies only to the
+ *   principal portion of an early withdrawal.
  * - Tranches: each principal slice has its own lock. Slices are drawn FIFO
  *   (earliest lock first) and the fee is charged only on slices still locked.
  *   Any remainder beyond the tranches comes from accrued interest, which is
@@ -221,10 +222,17 @@ function computeWithdrawal({ requestedAmount, nowMs, lockUntil, tranches, accrue
   }
 
   const until = lockMs(lockUntil)
-  const isEarly = until != null && nowMs < until
-  const fee = isEarly ? round6(requested * feeRate) : 0
-  slices.push({ source: 'balance', tranche_id: null, amount: requested, isEarly, fee })
-  return { requested, isEarly, fee, net: round6(requested - fee), slices, shortfall: 0 }
+  const locked = until != null && nowMs < until
+  const fromAccrued = locked ? round6(Math.min(Math.max(0, Number(accrued) || 0), requested)) : 0
+  const fromPrincipal = round6(requested - fromAccrued)
+  const fee = locked ? round6(fromPrincipal * feeRate) : 0
+  if (fromAccrued > 0) {
+    slices.push({ source: 'accrued', tranche_id: null, amount: fromAccrued, isEarly: false, fee: 0 })
+  }
+  if (fromPrincipal > 0) {
+    slices.push({ source: 'principal', tranche_id: null, amount: fromPrincipal, isEarly: fee > 0, fee })
+  }
+  return { requested, isEarly: fee > 0, fee, net: round6(requested - fee), slices, shortfall: 0 }
 }
 
 function buildWithdrawalRows(net, fee) {

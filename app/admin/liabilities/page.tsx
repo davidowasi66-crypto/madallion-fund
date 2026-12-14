@@ -17,6 +17,8 @@ import { getAdminLiabilityReport, reportRows, type ReportPayload } from '@/lib/a
 import { listWalletSweeps, type WalletSweepRecord } from '@/lib/payment-controls-api'
 import { getTreasuryRailHealth, type TreasuryHealthResponse } from '@/lib/treasury-health-api'
 import { toTimestamp } from '@/lib/pending-route'
+import { recordsToCsv } from '@/lib/csv'
+import { CsvDownloadButton } from '@/components/csv-download-button'
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -192,6 +194,10 @@ export default function LiabilitiesPage() {
   }, [liabilityReport.data])
 
   const effectiveChannels = serverChannels.length ? serverChannels : channels
+  const liabilityRows = useMemo(
+    () => reportRows(liabilityReport.data, ['items', 'rows', 'liabilities', 'by_channel', 'channels']),
+    [liabilityReport.data],
+  )
 
   const liabilityMix = data?.charts.liability_vs_asset ?? []
   const liabilityMax = Math.max(...liabilityMix.map((item) => Number(item.value ?? 0)), 1)
@@ -306,6 +312,22 @@ export default function LiabilitiesPage() {
         </SectionCard>
 
         <SectionCard title="Channel performance" action={liabilityReport.data ? 'Xano lifetime totals' : deposits.isLoading || withdrawals.isLoading ? 'Loading' : `${effectiveChannels.length} channels`} icon={Network}>
+          <div className="mb-3 flex justify-end">
+            <CsvDownloadButton
+              filename={`channel-performance-${new Date().toISOString().slice(0, 10)}.csv`}
+              rows={[
+                ['Channel', 'Deposits', 'Deposit amount', 'Withdrawals', 'Withdrawal amount', 'Net'],
+                ...effectiveChannels.map((channel) => [
+                  channel.channel,
+                  channel.deposits,
+                  channel.depositAmount,
+                  channel.withdrawals,
+                  channel.withdrawalAmount,
+                  channel.depositAmount - channel.withdrawalAmount,
+                ]),
+              ]}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead>
@@ -343,8 +365,14 @@ export default function LiabilitiesPage() {
 
       <div className="mt-6">
         <SectionCard title="Liability report" action={liabilityReport.isLoading ? 'Loading' : liabilityReport.data ? 'Live Xano data' : 'Unavailable'} icon={FileText}>
+          <div className="mb-3 flex justify-end">
+            <CsvDownloadButton
+              filename={`liability-report-${new Date().toISOString().slice(0, 10)}.csv`}
+              rows={recordsToCsv(liabilityRows)}
+            />
+          </div>
           <ReportTable
-            rows={reportRows(liabilityReport.data, ['items', 'rows', 'liabilities', 'by_channel', 'channels'])}
+            rows={liabilityRows}
             empty="No liability rows returned."
             maxColumns={7}
           />

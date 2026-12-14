@@ -1,5 +1,6 @@
 import { handleSchedule } from '@vercel/schedules'
 import { claimNotice, releaseNotice } from '@/lib/cron-dedupe'
+import { recordCronHeartbeat } from '@/lib/cron-heartbeat'
 import { getXanoServiceToken, rowsFrom, timestamp, xanoServerRequest } from '@/lib/xano-server'
 
 export const dynamic = 'force-dynamic'
@@ -161,15 +162,34 @@ async function sendNotices(now: number) {
 }
 
 export const POST = handleSchedule(async (metadata) => {
-  const summary = await sendNotices(metadata.scheduledAt.getTime())
-  const output = {
-    schedule: metadata.name,
-    execution_id: metadata.executionId,
-    scheduled_at: metadata.scheduledAt.toISOString(),
-    ...summary,
-  }
-  console.log(JSON.stringify(output))
-  if (summary.due > 0 && summary.sent === 0 && summary.failed > 0) {
-    throw new Error('All maturity notifications failed. Check the Xano admin token and permissions.')
+  const startedAt = Date.now()
+  try {
+    const summary = await sendNotices(metadata.scheduledAt.getTime())
+    const output = {
+      schedule: metadata.name,
+      execution_id: metadata.executionId,
+      scheduled_at: metadata.scheduledAt.toISOString(),
+      ...summary,
+    }
+    console.log(JSON.stringify(output))
+    if (summary.due > 0 && summary.sent === 0 && summary.failed > 0) {
+      throw new Error('All maturity notifications failed. Check the Xano admin token and permissions.')
+    }
+    await recordCronHeartbeat({
+      job: 'maturity-notices',
+      status: 'success',
+      startedAt,
+      processed: summary.sent,
+      message: `Checked ${summary.checked} investments; ${summary.due} due; ${summary.sent} sent; ${summary.failed} failed.`,
+    })
+  } catch (cause) {
+    await recordCronHeartbeat({
+      job: 'maturity-notices',
+      status: 'error',
+      startedAt,
+      processed: 0,
+      message: cause instanceof Error ? cause.message : 'Maturity notices failed.',
+    })
+    throw cause
   }
 })

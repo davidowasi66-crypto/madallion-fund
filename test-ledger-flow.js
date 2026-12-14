@@ -125,13 +125,15 @@ async function main() {
     { userId: 'u1', requestedAmount: 500, currency: 'USDT', network: 'TRC20', destination: 'T...', requestId: 'wd-early' },
     early,
   )
-  report('EARLY WITHDRAWAL (inside lock)', 500, earlyResult, early)
-  const expectedFee = round6(500 * 0.05)
+  report('EARLY WITHDRAWAL (inside lock, accrued drawn first)', 500, earlyResult, early)
+  const expectedFee = round6((500 - 20) * 0.05)
   check('fee bps constant is 500', EARLY_WITHDRAWAL_FEE_BPS === 500)
   check('fee rate is fixed at 5%', cfg.feeRate === 0.05)
   check('is_early is true', earlyResult.isEarly === true)
-  check(`fee is ${pct(cfg.feeRate)} of requested`, earlyResult.fee === expectedFee)
+  check(`fee is ${pct(cfg.feeRate)} of locked principal only`, earlyResult.fee === expectedFee)
   check('net is requested minus fee', earlyResult.net === round6(500 - expectedFee))
+  check('accrued slice is fee-free', earlyResult.slices.some((slice) => slice.source === 'accrued' && slice.amount === 20 && slice.fee === 0))
+  check('locked principal slice carries the fee', earlyResult.slices.some((slice) => slice.source === 'principal' && slice.amount === 480 && slice.fee === expectedFee))
   check('statement has withdrawal row for -net', early.state.rows.some((r) => r.type === 'withdrawal' && r.amount === -earlyResult.net))
   check('statement has early_withdrawal_fee row for -fee', early.state.rows.some((r) => r.type === 'early_withdrawal_fee' && r.amount === -expectedFee))
   check('rows sum to -requested', round6(early.state.rows.reduce((s, r) => s + r.amount, 0)) === -500)
@@ -141,6 +143,25 @@ async function main() {
   check('payout sends to member destination', early.state.payouts[0].toAddress === 'T...')
   check('vault drops by net only (fee retained)', round6(1000 - early.state.vaultBalance) === earlyResult.net)
   check('status paid', earlyResult.status === 'paid')
+
+  // 1b. Early withdrawal of accrued interest only: no locked principal, no fee.
+  const interestOnly = makeDeps({
+    principal: 1000,
+    accrued: 20,
+    lockUntil: new Date(now + PLAN_DAYS * DAY_MS).toISOString(),
+    now,
+    vaultBalance: 1000,
+  })
+  const interestOnlyResult = await handleWithdrawRequest(
+    { userId: 'u1b', requestedAmount: 20, currency: 'USDT', network: 'TRC20', destination: 'T...', requestId: 'wd-interest' },
+    interestOnly,
+  )
+  report('EARLY WITHDRAWAL (accrued interest only)', 20, interestOnlyResult, interestOnly)
+  check('interest-only withdrawal is not charged', interestOnlyResult.isEarly === false && interestOnlyResult.fee === 0)
+  check('interest-only net equals requested', interestOnlyResult.net === 20)
+  check('no fee row for interest-only withdrawal', !interestOnly.state.rows.some((r) => r.type === 'early_withdrawal_fee'))
+  check('treasury stays 0 for interest-only withdrawal', interestOnly.state.treasury.fee_retained === 0)
+  check('accrued balance is reduced', interestOnly.state.user.accrued_balance === 0)
 
   // 2. Matured withdrawal: lock expired.
   const matured = makeDeps({
