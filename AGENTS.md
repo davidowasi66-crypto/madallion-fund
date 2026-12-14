@@ -40,6 +40,7 @@ npx tsc --noEmit
 - `/admin/payment-points` — deposit wallets per network
 - `/admin/payment-events` — webhook and verification log, manual verify
 - `/admin/reconciliation` — stale payments and exception queue
+- `/admin/liabilities` — live reserve and rail-health panel. `GET /api/admin/treasury/rail-health` reads Crypto Chief balances for BEP20/TRC20 hot and cold wallets; the page combines them with Xano 7d/30d maturities and open sweeps. The route requires an admin session. Unmatched sweeps are pending, broadcast, or completed without a `tx_hash`.
 
 ## Fee settings
 
