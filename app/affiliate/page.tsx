@@ -5,7 +5,8 @@ import useSWR from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, Copy, TrendingUp, Users } from 'lucide-react'
-import { getXanoSession, xanoMe } from '@/lib/xano-auth'
+import { getXanoSession } from '@/lib/xano-auth'
+import { getSiteSession } from '@/lib/site-session'
 import { getReferralCredits, getReferralMe } from '@/lib/member-routes'
 import { getReferralLeaderboard, getPlans, PLANS_KEY } from '@/lib/investment-api'
 import {
@@ -51,10 +52,10 @@ export default function AffiliatePage() {
   const { data: referralInfo, isLoading: referralInfoLoading } = useSWR(
     hasSession ? ['referral-info', userId] : null,
     async () => {
-      const [memberResult, profileResult] = await Promise.allSettled([getReferralMe(), xanoMe()])
+      const [memberResult, profileResult] = await Promise.allSettled([getReferralMe(), getSiteSession()])
       return {
         member: memberResult.status === 'fulfilled' ? memberResult.value : null,
-        profile: profileResult.status === 'fulfilled' ? (profileResult.value as Record<string, unknown>) : null,
+        profile: profileResult.status === 'fulfilled' ? profileResult.value.user : null,
       }
     },
   )

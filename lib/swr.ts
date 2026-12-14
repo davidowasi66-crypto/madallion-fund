@@ -26,7 +26,7 @@ export const antiThrottleSwrConfig: SWRConfiguration = {
     if (statusOf(error) === 429) {
       // The member screens schedule their own long retry; do not add a second
       // short retry that would land inside the same Xano rate-limit window.
-      throttleUntil = Date.now() + 70_000
+      throttleUntil = Date.now() + 45_000
       return
     }
     if (statusOf(error) >= 500) {

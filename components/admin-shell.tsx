@@ -34,14 +34,26 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { clearXanoSession, xanoMe } from '@/lib/xano-auth'
+import { clearXanoSession } from '@/lib/xano-auth'
 import { getAdminDashboard } from '@/lib/xano-admin'
 
-type JsonRecord = Record<string, unknown>
-
-function getNestedRole(value: unknown): unknown {
-  if (!value || typeof value !== 'object') return undefined
-  return (value as JsonRecord).role
+async function fetchAdminSession(): Promise<{ role: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10_000)
+  try {
+    const response = await fetch('/api/admin/session', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+    const payload = await response.json().catch(() => null)
+    if (response.status === 401 || response.status === 403) throw new Error(String(response.status))
+    if (!response.ok) throw new Error(payload?.error ?? 'Unable to verify administrator access.')
+    if (!payload?.admin) throw new Error('403')
+    return { role: String(payload.role ?? 'admin').toLowerCase() }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 const groups: { label: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
@@ -98,6 +110,8 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
   const [checking, setChecking] = useState(true)
   const [allowed, setAllowed] = useState(false)
   const [role, setRole] = useState('')
+  const [checkError, setCheckError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const { data: dashboard } = useSWR(allowed ? 'admin-dashboard' : null, getAdminDashboard, {
     revalidateOnFocus: false,
     revalidateIfStale: false,
@@ -107,22 +121,48 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
   const counts = dashboard?.counts
 
   useEffect(() => {
-    xanoMe()
-      .then((user) => {
-        const root = user as JsonRecord
-        const nextRole = String(root.role ?? getNestedRole(root.user) ?? getNestedRole(root.data) ?? '').toLowerCase()
-        if (!['admin', 'superadmin'].includes(nextRole)) throw new Error('Forbidden')
-        setRole(nextRole)
+    let active = true
+    setChecking(true)
+    setCheckError('')
+    fetchAdminSession()
+      .then((session) => {
+        if (!active) return
+        setRole(session.role)
         setAllowed(true)
       })
-      .catch(() => {
-        clearXanoSession()
-        router.replace('/login?next=/admin')
+      .catch((error) => {
+        if (!active) return
+        const message = error instanceof Error ? error.message : String(error)
+        if (/^(401|403)$|not authenticated|forbidden/i.test(message)) {
+          clearXanoSession()
+          router.replace('/login?next=/admin')
+          return
+        }
+        setCheckError('Unable to verify administrator access. Check your connection and retry.')
       })
-      .finally(() => setChecking(false))
-  }, [router])
+      .finally(() => {
+        if (active) setChecking(false)
+      })
+    return () => { active = false }
+  }, [attempt, router])
 
-  if (checking || !allowed) return <div className="flex min-h-screen items-center justify-center bg-[#0a111c] text-sm text-slate-400">Verifying administrator access…</div>
+  if (checking || !allowed) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0a111c] px-6 text-center text-sm text-slate-400">
+        {checkError ? (
+          <>
+            <p role="alert" className="max-w-sm text-red-200">{checkError}</p>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setAttempt((value) => value + 1)} className="rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-slate-950">Retry</button>
+              <Link href="/login?next=/admin" className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200">Sign in</Link>
+            </div>
+          </>
+        ) : (
+          <p>Verifying administrator access…</p>
+        )}
+      </div>
+    )
+  }
 
   return <div className="min-h-screen bg-[#0a111c] text-slate-100">
     <aside className={`fixed inset-y-0 left-0 z-50 w-60 overflow-y-auto border-r border-slate-800 bg-[#0d1522] p-4 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>

@@ -269,3 +269,10 @@ npx tsc --noEmit
 - `/affiliate` and `InviteEarnPopup` state that Tier 1 is a 0-bounty entry tier; commissions start on Starter at 50 USDT+.
 - Admin CSV buttons use `components/csv-download-button.tsx`, `downloadCsv`, and `recordsToCsv` from `lib/csv.ts`.
 - Cron routes write `cron.<job>` records through `admin/alerts` into `payment_events`. `/api/admin/cron-health` reads the latest heartbeat for `accrual-run`, `payment-ops`, and `maturity-notices`; `CronHealthPanel` shows status, processed count, duration, and message on `/admin/accruals` and `/admin/payment-controls`.
+
+## Fast session and bootstrap checks (2026-12-14)
+
+- `GET /api/session` validates the HttpOnly Xano session server-side and returns `{ authenticated, admin, role, user }`. Use `getSiteSession()` from `lib/site-session.ts` for member auth checks instead of calling `xanoMe()` through the client rate limiter.
+- `GET /api/admin/session` is the admin gate used by `AdminShell`. It fails fast and `AdminShell` shows a retry panel after a timeout instead of waiting indefinitely.
+- `GET /api/member/bootstrap` returns the session profile, ledger accounts, and recent transactions in one browser request. `/dashboard` uses it instead of three sequential Xano calls.
+- Client Xano smoothing is now two concurrent requests, a 750 ms gap, an eight-request/60s window, and a 45s 429 cooldown. Keep an eye on Xano 429s before raising these limits further.

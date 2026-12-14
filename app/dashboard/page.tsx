@@ -38,12 +38,7 @@ import { antiThrottleSwrConfig } from '@/lib/swr'
 import { downloadCsv, type CsvValue } from '@/lib/csv'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
-import {
-  getLedgerProfile,
-  getMemberAccounts,
-  getMemberTransactions,
-  getMemberAccountStatement,
-} from '@/lib/xano-ledger'
+import { getMemberAccountStatement } from '@/lib/xano-ledger'
 
 type Row = Record<string, any>
 
@@ -102,81 +97,65 @@ export default function DashboardPage() {
         return
       }
 
-      let user: Row = {}
+      let payload: Record<string, any>
       try {
-        const profileResponse = await getLedgerProfile()
-        if (!mounted) return
-        user = profileFrom(profileResponse)
-        setProfile(user)
+        const response = await fetch('/api/member/bootstrap', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+        if (response.status === 401) {
+          clearXanoSession()
+          router.replace('/login?next=/dashboard')
+          return
+        }
+        if (!response.ok) throw new Error(`${response.status}: Unable to load your account.`)
+        payload = await response.json()
       } catch (cause) {
         if (!mounted) return
-        const message = cause instanceof Error ? cause.message : 'Unable to load your profile.'
+        const message = cause instanceof Error ? cause.message : 'Unable to load your account.'
         if (expiredSession(message)) {
           clearXanoSession()
           router.replace('/login?next=/dashboard')
           return
         }
-        if (isRateLimited(message)) {
-          setRateLimited(true)
-          setError('The ledger is busy right now. Retrying automatically…')
-          setReady(true)
-          return
-        }
-        setProfile({ name: 'Member', role: 'member' })
-        user = { role: 'member' }
+        setRateLimited(isRateLimited(message))
+        setError(
+          isRateLimited(message)
+            ? 'The ledger is busy right now. Retrying automatically…'
+            : 'Your account could not be loaded. Please try again shortly.',
+        )
+        setReady(true)
+        return
       }
 
+      if (!mounted) return
+      const user = profileFrom(payload.profile)
+      setProfile(user)
       const role = String(user.role ?? '').toLowerCase()
       if (role === 'admin' || role === 'superadmin') {
         setReady(true)
         return
       }
 
-      let softNotice = ''
-      let limited = false
-      let accountFailed = false
-
-      try {
-        const accountValue = await getMemberAccounts()
-        if (!mounted) return
-        const accountRows = rowsFrom(accountValue, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
-        setAccounts(accountRows)
-        setStatementAccount(String(accountRows[0]?.id ?? accountRows[0]?.account_id ?? ''))
-      } catch (cause) {
-        if (!mounted) return
-        const msg = cause instanceof Error ? cause.message : 'Accounts unavailable'
-        if (expiredSession(msg)) {
-          clearXanoSession()
-          router.replace('/login?next=/dashboard')
-          return
-        }
-        accountFailed = true
-        softNotice = msg
-        limited = isRateLimited(msg)
+      const accountError = String(payload.errors?.accounts ?? '')
+      const transactionError = String(payload.errors?.transactions ?? '')
+      if (expiredSession(accountError) || expiredSession(transactionError)) {
+        clearXanoSession()
+        router.replace('/login?next=/dashboard')
+        return
       }
 
-      // Do not spend another request on activity while the ledger is already
-      // refusing the account call.
-      if (!accountFailed) {
-        try {
-          const transactionValue = await getMemberTransactions()
-          if (!mounted) return
-          setTransactions(rowsFrom(transactionValue, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
-        } catch (cause) {
-          if (!mounted) return
-          const msg = cause instanceof Error ? cause.message : 'Transactions unavailable'
-          if (expiredSession(msg)) {
-            clearXanoSession()
-            router.replace('/login?next=/dashboard')
-            return
-          }
-          softNotice = msg
-          limited = isRateLimited(msg)
-        }
+      const accountRows = rowsFrom(payload.accounts, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
+      setAccounts(accountRows)
+      setStatementAccount(String(accountRows[0]?.id ?? accountRows[0]?.account_id ?? ''))
+      if (!accountError) {
+        setTransactions(rowsFrom(payload.transactions, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
       }
 
+      const limited = isRateLimited(accountError || transactionError)
+      const accountFailed = Boolean(accountError)
       setRateLimited(limited)
-      if (accountFailed && softNotice) {
+      if (accountFailed) {
         setError(
           limited
             ? 'The ledger is busy right now. Retrying automatically…'

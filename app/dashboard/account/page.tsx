@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Award, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react'
 import { MemberTabBar } from '@/components/member-tab-bar'
-import { clearXanoSession, getXanoSession, xanoDeleteAccount, xanoMe, xanoRequestReset } from '@/lib/xano-auth'
+import { clearXanoSession, getXanoSession, xanoDeleteAccount, xanoRequestReset } from '@/lib/xano-auth'
+import { getSiteSession } from '@/lib/site-session'
 import { memberSafeError } from '@/lib/member-routes'
 
 type Profile = Record<string, any>
@@ -35,9 +36,16 @@ export default function AccountSettingsPage() {
       return
     }
     let active = true
-    xanoMe()
-      .then((response) => { if (active) setProfile(profileFrom(response)) })
-      .catch(() => undefined)
+    getSiteSession()
+      .then((session) => { if (active) setProfile(profileFrom({ user: session.user })) })
+      .catch((error) => {
+        if (!active) return
+        const message = error instanceof Error ? error.message : String(error)
+        if (/^(401|403)$/.test(message)) {
+          clearXanoSession()
+          router.replace('/login?next=/dashboard/account')
+        }
+      })
       .finally(() => { if (active) setReady(true) })
     return () => { active = false }
   }, [router])
