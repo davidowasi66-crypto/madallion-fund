@@ -1,7 +1,7 @@
 'use client'
 
 import { xanoAdminFunctionRequest } from '@/lib/xano-auth'
-import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
+import { isTrialPlan, normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 
 export type AdminPlan = {
   id: number
@@ -68,6 +68,11 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     if (value === false || value === 'false' || value === 0 || value === '0') return false
     return undefined
   }
+  const trial = isTrialPlan({
+    id: plan.id,
+    name: plan.name,
+    is_trial: boolField(plan.is_trial ?? metadata.is_trial),
+  })
   return {
     ...plan,
     metadata: cleanMetadata,
@@ -78,12 +83,12 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
       const reward = Number(plan.referral_reward ?? metadata.referral_reward)
       return Number.isFinite(reward) && reward >= 0 ? reward : undefined
     })(),
-    payout_cadence: plan.payout_cadence ?? (plan as any).payout_frequency ?? (plan as any).payout_schedule ?? (typeof metadata.payout_cadence === 'string' ? metadata.payout_cadence : undefined),
-    payout_mode: normalizePayoutMode(plan.payout_mode ?? (plan as any).settlement_mode ?? metadata.payout_mode ?? plan.payout_cadence ?? metadata.payout_cadence),
-    settlement_interval_days: numberField(plan.settlement_interval_days ?? metadata.settlement_interval_days),
-    first_settlement_day: numberField(plan.first_settlement_day ?? metadata.first_settlement_day),
-    settlement_day_of_month: numberField(plan.settlement_day_of_month ?? metadata.settlement_day_of_month),
-    early_exit_allowed: boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed) ?? true,
+    payout_cadence: trial ? 'upfront' : (plan.payout_cadence ?? (plan as any).payout_frequency ?? (plan as any).payout_schedule ?? (typeof metadata.payout_cadence === 'string' ? metadata.payout_cadence : undefined)),
+    payout_mode: trial ? 'upfront' : normalizePayoutMode(plan.payout_mode ?? (plan as any).settlement_mode ?? metadata.payout_mode ?? plan.payout_cadence ?? metadata.payout_cadence),
+    settlement_interval_days: trial ? 0 : numberField(plan.settlement_interval_days ?? metadata.settlement_interval_days),
+    first_settlement_day: trial ? 0 : numberField(plan.first_settlement_day ?? metadata.first_settlement_day),
+    settlement_day_of_month: trial ? undefined : numberField(plan.settlement_day_of_month ?? metadata.settlement_day_of_month),
+    early_exit_allowed: trial ? false : (boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed) ?? true),
     lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
     lock_boost_bps: numberField(plan.lock_boost_bps ?? metadata.lock_boost_bps),
     growth_bonus_bps: numberField(plan.growth_bonus_bps ?? metadata.growth_bonus_bps),
@@ -93,7 +98,7 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     max_referrals: numberField(plan.max_referrals ?? metadata.max_referrals),
     min_referral_amount: numberField(plan.min_referral_amount ?? metadata.min_referral_amount),
     one_time: boolField(plan.one_time ?? metadata.one_time),
-    is_trial: boolField(plan.is_trial ?? metadata.is_trial),
+    is_trial: trial ? true : boolField(plan.is_trial ?? metadata.is_trial),
     currency: plan.currency ?? (typeof metadata.currency === 'string' ? metadata.currency : undefined),
   }
 }

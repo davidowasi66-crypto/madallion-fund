@@ -115,7 +115,8 @@ export function tierCapBoundary(
 export function findPlansForAmount(plans: Plan[], amount: number, excludePlanId?: number): Plan[] {
   return plans
     .filter((plan) => planIsAvailable(plan) && plan.id !== excludePlanId && planFitsAmount(plan, amount))
-    .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))
+    // Shared boundaries belong to the higher tier: 50 selects Starter, not Trial.
+    .sort((a, b) => planMinimum(b) - planMinimum(a) || comparableMaximum(b) - comparableMaximum(a))
 }
 
 export function nextPlanForValue(

@@ -10,6 +10,7 @@ export type CadenceSource = {
   first_settlement_day?: number
   settlement_day_of_month?: number
   early_exit_allowed?: boolean
+  is_trial?: boolean
 }
 
 export const MONTHLY_SETTLEMENT_DAY = 30
@@ -44,8 +45,9 @@ export function normalizePayoutMode(value: unknown): PayoutMode | undefined {
 
 export function isTrialPlan(plan: CadenceSource | null | undefined): boolean {
   if (!plan) return false
-  if (plan.id === -1) return true
-  return /trial|tester/i.test(String(plan.name ?? ''))
+  if (plan.id === -1 || plan.is_trial === true) return true
+  // "Trail" was the old catalogue spelling; keep it recognized during migration.
+  return /trial|trail|tester/i.test(String(plan.name ?? ''))
 }
 
 export function planPayoutMode(plan: CadenceSource | null | undefined): PayoutMode {

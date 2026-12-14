@@ -29,6 +29,7 @@ import {
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { LandingPlanCard } from '@/components/landing-plan-card'
+import { PlanComparisonTable } from '@/components/plan-comparison-table'
 import { PublicStats } from '@/components/public-stats'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
@@ -431,6 +432,8 @@ export default function Home() {
               </div>
             </div>
           </div>
+
+          <PlanComparisonTable plans={displayPlans} />
 
           <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {displayPlans.map((plan, index) => (

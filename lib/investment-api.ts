@@ -2,7 +2,7 @@ import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib
 import { isPendingRoute } from '@/lib/pending-route'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction } from '@/lib/xano-client'
 import { getPublicPlans } from '@/lib/api'
-import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
+import { isTrialPlan, normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 import type { CryptoNetwork, PayoutDestinationInput, Stablecoin } from '@/lib/stablecoins'
 
 export type PlanSoftLimit = {
@@ -172,6 +172,11 @@ export const normalizePlan = (row: any): Plan | null => {
     if (value === false || value === 'false' || value === 0 || value === '0') return false
     return undefined
   }
+  const isTrial = isTrialPlan({
+    id: typeof row.id === 'number' ? row.id : undefined,
+    name,
+    is_trial: boolField(row.is_trial ?? metadata.is_trial),
+  })
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
@@ -187,7 +192,7 @@ export const normalizePlan = (row: any): Plan | null => {
     max_referrals: numberField(row.max_referrals ?? metadata.max_referrals),
     min_referral_amount: numberField(row.min_referral_amount ?? metadata.min_referral_amount),
     one_time: boolField(row.one_time ?? metadata.one_time),
-    is_trial: boolField(row.is_trial ?? metadata.is_trial),
+    is_trial: isTrial ? true : boolField(row.is_trial ?? metadata.is_trial),
     roi_percent: row.roi_percent == null ? undefined : Number(row.roi_percent),
     duration_days: duration,
     min_amount: cap(row.min_amount ?? row.minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
@@ -212,12 +217,12 @@ export const normalizePlan = (row: any): Plan | null => {
     active_investments: row.active_investments == null ? undefined : Number(row.active_investments),
     total_aum: row.total_aum == null ? undefined : Number(row.total_aum),
     total_aum_cents: row.total_aum_cents == null ? undefined : Number(row.total_aum_cents),
-    payout_cadence: row.payout_cadence ?? row.payout_frequency ?? row.payout_schedule ?? metadata.payout_cadence ?? undefined,
-    payout_mode: normalizePayoutMode(row.payout_mode ?? row.settlement_mode ?? metadata.payout_mode ?? row.payout_cadence ?? metadata.payout_cadence),
-    settlement_interval_days: numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
-    first_settlement_day: numberField(row.first_settlement_day ?? metadata.first_settlement_day),
-    settlement_day_of_month: numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
-    early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed) ?? true,
+    payout_cadence: isTrial ? 'upfront' : (row.payout_cadence ?? row.payout_frequency ?? row.payout_schedule ?? metadata.payout_cadence ?? undefined),
+    payout_mode: isTrial ? 'upfront' : normalizePayoutMode(row.payout_mode ?? row.settlement_mode ?? metadata.payout_mode ?? row.payout_cadence ?? metadata.payout_cadence),
+    settlement_interval_days: isTrial ? 0 : numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
+    first_settlement_day: isTrial ? 0 : numberField(row.first_settlement_day ?? metadata.first_settlement_day),
+    settlement_day_of_month: isTrial ? undefined : numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
+    early_exit_allowed: isTrial ? false : (boolField(row.early_exit_allowed ?? metadata.early_exit_allowed) ?? true),
     lock_period_days: numberField(row.lock_period_days ?? row.lock_days ?? metadata.lock_period_days),
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),

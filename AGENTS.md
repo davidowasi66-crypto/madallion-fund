@@ -234,13 +234,21 @@ npx tsc --noEmit
 
 - `tierCapBoundary` returns the exact cap, the closest next plan (a fitting tier, or the smallest top-up/overflow gap), `nextPlanAmount`, and `leftover`. `PlanSubscribe` and `InvestmentTopUpCard` show "Deposit/Top up cap" and "Open next tier with [amount]" buttons; they never silently truncate.
 - `TierMigrationNotice` auto-queues a migration when a position crosses its cap and the next tier can hold it. If the next tier minimum is higher, it shows the top-up gap; if no tier fits, it links to `/plans`.
-- Public plan cards and the calculator advertise the 30% partial early exit (after day 7, before the final 7 days, live penalty) and the free first Polygon withdrawal. `early_exit_allowed` defaults to true when the catalogue omits it; only an explicit false disables it.
+- Public plan cards and the calculator advertise the 30% partial early exit (after day 7, before the final 7 days, live penalty) and the free first Polygon withdrawal. `early_exit_allowed` defaults to true when the catalogue omits it, except Trial/Trail, which `normalizePlan` and `normalizeAdminPlan` force to false.
 - `PlanSubscribe` only shows "Early exit: not available" when the plan explicitly sets `early_exit_allowed: false`. The FAQ early-exit penalty is read from the live fee policy via `useFeeSchedule`; do not hardcode a different rate in UI copy. The enforced 500 bps constants live in `lib/fee-schedule.ts`.
 - The member UI no longer blocks a second active position in the same tier. The Xano `POST /api:ledger-api/investments` function still enforces one active position per plan; remove that precondition in Xano to allow staggered maturities.
 - `planPayoutMode` always returns `upfront` for Trial plans, even if the stored payout mode says daily.
 - `settlementIntervalDays` no longer shifts weekly to 14 days for long terms and no longer caps weekly/biweekly at 25% of term length. `cadenceLabel` reflects an explicit non-standard interval (e.g. "Every 10 days").
 - `firstSettlementDay` honors an explicit `first_settlement_day` (bounded by the term) instead of clamping it to the interval. `settlementDayShortLabel` gives the calculator a compact monthly label.
 - Monthly plans use `settlementDayLabel`, which says "30th/31st ... or the last day when the month is shorter." Xano must apply the same clamp in the monthly settlement scheduler; the frontend only describes it.
+
+## Plan catalogue and standard preset (2026-12-13)
+
+- Plan 1 is **Trial** (not Trail): 10–50 USDT, 30 days, 40 bps/day, 12% total, upfront interest, one-time, no partial early exit, 0 referral reward.
+- `isTrialPlan` matches `is_trial`, id `-1`, and `/trial|trail|tester/`. `planPayoutMode` forces Trial to `upfront`; `normalizePlan` and `normalizeAdminPlan` force `early_exit_allowed: false`.
+- `lib/plan-template.ts` holds the standard seven tiers. `/admin/plans` → **Apply 7-tier preset** upserts them by name; `Trail` is treated as the legacy alias of `Trial`.
+- `findPlansForAmount` sorts matching tiers by highest minimum first, so shared boundaries resolve upward: 50 → Starter, 500 → Silver, 5,000 → Diamond.
+- `PlanComparisonTable` renders the side-by-side matrix on both `/` and `/plans`. Trial, Platinum, and Diamond have separate palettes in `lib/plan-theme.ts`.
 
 ## Maturity preference and portfolio APY
 
