@@ -9,6 +9,7 @@ const { createCryptApiClient } = cryptapiClientModule
 const { createOrderStore } = ordersModule
 
 const NETWORKS = new Set(['BSC', 'BEP20', 'BNB', 'TRON', 'TRC20'])
+const ORDER_TTL_MS = 30 * 60 * 1000
 
 function webhookSecretFor(orderId) {
   const secret = process.env.CRYPTAPI_WEBHOOK_SECRET
@@ -72,6 +73,7 @@ export async function POST(request) {
     const amount = body.amount != null && body.amount !== '' ? Number(body.amount) : null
     const maturityAt = body.maturityAt ?? body.maturity_at ?? null
     const durationDays = body.durationDays ?? body.duration_days ?? null
+    const expiresAt = new Date(Date.now() + ORDER_TTL_MS).toISOString()
 
     if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 })
     if (!NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
@@ -124,6 +126,7 @@ export async function POST(request) {
               instructions: endpoint.instructions ?? null,
               confirmations: endpoint.confirmations ?? null,
               memo: endpoint.memo ?? null,
+              expires_at: expiresAt,
             },
           }).catch(() => {})
           return NextResponse.json({
@@ -136,7 +139,8 @@ export async function POST(request) {
             order_status: 'pending',
             provider: 'static',
             instructions: endpoint.instructions ?? null,
-            confirmations: endpoint.confirmations ?? null,
+            confirmations: endpoint.confirmations ?? cfg.cryptapi.confirmations,
+            expires_at: expiresAt,
           })
         }
       }
@@ -150,7 +154,7 @@ export async function POST(request) {
     await store.updateOrder(orderId, {
       address_in: created.address_in,
       minimum: created.minimum_transaction_coin,
-      metadata: { provider: 'cryptapi', address_in: created.address_in },
+      metadata: { provider: 'cryptapi', address_in: created.address_in, expires_at: expiresAt },
     })
 
     return NextResponse.json({
@@ -162,6 +166,9 @@ export async function POST(request) {
       minimum: created.minimum_transaction_coin,
       amount,
       order_status: 'pending',
+      provider: 'cryptapi',
+      confirmations: cfg.cryptapi.confirmations,
+      expires_at: expiresAt,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to create payment'

@@ -4,9 +4,10 @@ import useSWR from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-api'
+import { PlanPayoutChart } from '@/components/plan-payout-chart'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, firstSettlementDay, ordinal, planPayoutMode, settlementDayOfMonth } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel, firstSettlementDay, planPayoutMode, settlementDayShortLabel } from '@/lib/payout-cadence'
 import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 
@@ -91,18 +92,18 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     : payoutMode === 'weekly' || payoutMode === 'biweekly'
       ? firstDay ? `Day ${firstDay}` : 'Per plan terms'
       : payoutMode === 'monthly'
-        ? `${ordinal(settlementDayOfMonth(plan))} of each month`
+        ? settlementDayShortLabel(plan)
         : maturity
   const openedLabel = useMemo(() => new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }), [])
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
   const earlyExitBps = policy?.early_exit_fee_bps
   const earlyExitText =
-    plan?.early_exit_allowed !== true
-      ? 'Early exit is not available on this plan.'
+    plan?.early_exit_allowed === false
+      ? 'Early exit is not available on this plan. First Polygon withdrawal is free.'
       : earlyExitBps != null
-        ? `Partial early exit is available with a ${formatFeePct(earlyExitBps)} penalty on the amount you exit.`
-        : 'Early exit terms follow the ledger fee policy.'
+        ? `Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days, with a ${formatFeePct(earlyExitBps)} penalty on the amount you exit. First Polygon withdrawal is free.`
+        : 'Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days. Live fee applies. First Polygon withdrawal is free.'
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
@@ -382,6 +383,19 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             {sourceNote ?? 'Figures follow the current plan catalogue.'}
           </p>
         </div>
+      </div>
+
+      <div className="plan-rule relative border-t p-4 sm:p-5 lg:p-6">
+        <PlanPayoutChart
+          principal={amount}
+          days={days}
+          dailyPercent={daily}
+          growthBonusBps={Number(plan.growth_bonus_bps ?? 0)}
+          theme={theme}
+          payoutLabel={cadenceLabelText}
+          valid={amountIsValid}
+          note={reinvestTerms > 1 ? `Chart shows one ${days}-day term; the estimate above includes ${reinvestTerms} terms.` : undefined}
+        />
       </div>
     </section>
   )

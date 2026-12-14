@@ -53,7 +53,6 @@ export type Plan = {
   first_settlement_day?: number
   settlement_day_of_month?: number
   early_exit_allowed?: boolean
-  early_exit_penalty_bps?: number
   lock_period_days?: number
   capacity?: number
   capacity_used?: number
@@ -149,6 +148,9 @@ export const normalizePlan = (row: any): Plan | null => {
     ? (() => { try { return JSON.parse(row.metadata) } catch { return null } })()
     : row.metadata
   const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata) ? rawMetadata : {}
+  const cleanMetadata = { ...metadata }
+  delete cleanMetadata.early_exit_penalty_bps
+  delete cleanMetadata.early_exit_fee_bps
   const cents = (value: unknown) => {
     const parsed = Number(value)
     return Number.isFinite(parsed) && parsed >= 0 ? parsed / 100 : undefined
@@ -215,13 +217,12 @@ export const normalizePlan = (row: any): Plan | null => {
     settlement_interval_days: numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
     first_settlement_day: numberField(row.first_settlement_day ?? metadata.first_settlement_day),
     settlement_day_of_month: numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
-    early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed),
-    early_exit_penalty_bps: numberField(row.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
+    early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed) ?? true,
     lock_period_days: numberField(row.lock_period_days ?? row.lock_days ?? metadata.lock_period_days),
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),
     capacity_percent: row.capacity_percent == null ? undefined : Number(row.capacity_percent),
-    metadata,
+    metadata: cleanMetadata,
   }
 }
 

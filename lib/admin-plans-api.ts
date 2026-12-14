@@ -17,7 +17,6 @@ export type AdminPlan = {
   first_settlement_day?: number
   settlement_day_of_month?: number
   early_exit_allowed?: boolean
-  early_exit_penalty_bps?: number
   lock_period_days?: number
   currency?: string
   featured?: boolean
@@ -49,6 +48,8 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
   const cleanMetadata = { ...metadata }
   delete cleanMetadata.referral_reward
   delete cleanMetadata.referral_reward_ngn
+  delete cleanMetadata.early_exit_penalty_bps
+  delete cleanMetadata.early_exit_fee_bps
   const cents = (value: unknown) => {
     const parsed = Number(value)
     return Number.isFinite(parsed) && parsed >= 0 ? parsed / 100 : undefined
@@ -82,8 +83,7 @@ function normalizeAdminPlan(plan: AdminPlan): AdminPlan {
     settlement_interval_days: numberField(plan.settlement_interval_days ?? metadata.settlement_interval_days),
     first_settlement_day: numberField(plan.first_settlement_day ?? metadata.first_settlement_day),
     settlement_day_of_month: numberField(plan.settlement_day_of_month ?? metadata.settlement_day_of_month),
-    early_exit_allowed: boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed),
-    early_exit_penalty_bps: numberField(plan.early_exit_penalty_bps ?? metadata.early_exit_penalty_bps),
+    early_exit_allowed: boolField(plan.early_exit_allowed ?? metadata.early_exit_allowed) ?? true,
     lock_period_days: plan.lock_period_days ?? (plan as any).lock_days ?? (metadata.lock_period_days == null ? undefined : Number(metadata.lock_period_days)),
     lock_boost_bps: numberField(plan.lock_boost_bps ?? metadata.lock_boost_bps),
     growth_bonus_bps: numberField(plan.growth_bonus_bps ?? metadata.growth_bonus_bps),

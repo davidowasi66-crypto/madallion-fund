@@ -2,12 +2,15 @@
 
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2 } from 'lucide-react'
+import { CheckCircle2, Copy, Download, Link2, Share2 } from 'lucide-react'
 import type { Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { createPublicShare } from '@/lib/share-api'
 import { investmentCertificateIsVerified } from '@/lib/certificate-verification'
 import { ShareLinkManager } from '@/components/share-link-manager'
+import { SocialShareButtons } from '@/components/social-share-buttons'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
 
 function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: string): string {
@@ -66,11 +69,12 @@ export function investmentCertificateVerifyUrl(
   investment: Investment,
   certificate: Record<string, any> | null | undefined,
   origin: string,
+  referralCode = '',
 ): string {
   const signed = investmentCertificateVerified(investment, certificate)
     ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
     : null
-  return signed || `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
+  return withReferralCode(signed || `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`, referralCode)
 }
 
 export function certificateSvg({
@@ -274,16 +278,18 @@ export function buildInvestmentCertificateView({
   memberName = '',
   origin,
   qrDataUrl = '',
+  referralCode = '',
 }: {
   investment: Investment
   certificate?: Record<string, any> | null
   memberName?: string
   origin: string
   qrDataUrl?: string
+  referralCode?: string
 }): InvestmentCertificateView {
-  const plansUrl = `${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`
+  const plansUrl = withReferralCode(`${origin}/plans?utm_source=investment_certificate&utm_medium=share&utm_campaign=member_certificate`, referralCode)
   const verified = investmentCertificateVerified(investment, certificate)
-  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin)
+  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin, referralCode)
   const displayUrl = (() => {
     try {
       const parsed = new URL(verifyUrl)
@@ -311,7 +317,7 @@ export function buildInvestmentCertificateView({
       : 'Pending'
   const { label: rate, term } = certificateRate(investment, certificate)
   const caption = verified
-    ? `My Madallion investment certificate · ${plan} · ${rate} · ${term}. Verify: ${verifyUrl}`
+    ? `My Madallion investment certificate · ${plan} · ${rate} · ${term}. Verify: ${verifyUrl} · Explore plans: ${plansUrl}`
     : `My Madallion investment record · ${plan} · ${rate} · ${term}. Explore plans: ${plansUrl}`
   const issued = dateLabel(certificate?.issued_at ?? investment.created_at ?? investment.started_at, dateLabel(Date.now(), 'Today'))
   const maturity = dateLabel(
@@ -323,15 +329,15 @@ export function buildInvestmentCertificateView({
 }
 
 /** Builds and shares the investment certificate image outside the dashboard card. */
-export async function shareInvestmentCertificate(investment: Investment, memberName = ''): Promise<'shared' | 'downloaded'> {
+export async function shareInvestmentCertificate(investment: Investment, memberName = '', referralCode = ''): Promise<'shared' | 'downloaded'> {
   let certificate = investment.id != null ? await getInvestmentCertificate(investment.id).catch(() => null) : null
   if (investment.id != null && !safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)) {
     const share = await createPublicShare(investment.id, 30).catch(() => null)
     if (share?.url) certificate = { ...(certificate ?? {}), signed_share_url: share.url }
   }
   const origin = typeof window === 'undefined' ? 'https://madallion-fund.vercel.app' : window.location.origin
-  const qrDataUrl = await makeQrDataUrl(investmentCertificateVerifyUrl(investment, certificate, origin))
-  const view = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl })
+  const qrDataUrl = await makeQrDataUrl(investmentCertificateVerifyUrl(investment, certificate, origin, referralCode))
+  const view = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode })
   if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
   const blob = await renderPng(view.svg, 1080, 1350)
   const file = new File([blob], `madallion-certificate-${view.certificateId}.png`, { type: 'image/png' })
@@ -345,6 +351,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
   const [qrDataUrl, setQrDataUrl] = useState('')
   const investmentId = investment.id
+  const referralCode = useMemberReferralCode()
   const { data: certificate, isLoading: certificateLoading } = useSWR(
     investmentId == null ? null : ['investment-certificate', investmentId],
     () => getInvestmentCertificate(investmentId!),
@@ -354,7 +361,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
-  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin)
+  const verifyUrl = investmentCertificateVerifyUrl(investment, certificate, origin, referralCode)
 
   useEffect(() => {
     let active = true
@@ -365,16 +372,17 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   }, [verifyUrl])
 
   const view = useMemo(
-    () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl }),
-    [investment, certificate, memberName, origin, qrDataUrl],
+    () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode }),
+    [investment, certificate, memberName, origin, qrDataUrl, referralCode],
   )
   const publicShareUrl = view.verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) ?? undefined : undefined
+  const publicShareWithRef = publicShareUrl ? withReferralCode(publicShareUrl, referralCode) : view.plansUrl
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`, [view.svg])
 
   async function createFile() {
     if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
     const qr = qrDataUrl || await makeQrDataUrl(verifyUrl)
-    const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr })
+    const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr, referralCode })
     const blob = await renderPng(exportView.svg, 1080, 1350)
     return new File([blob], `madallion-certificate-${exportView.certificateId}.png`, { type: 'image/png' })
   }
@@ -474,14 +482,12 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
         <button type="button" disabled={!view.canGenerate || busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] disabled:cursor-not-allowed disabled:opacity-40 lg:border-white/15 lg:text-white">
           <Download size={14} aria-hidden="true" /> Download
         </button>
-        <a href={`https://wa.me/?text=${encodeURIComponent(view.caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
-          <MessageCircle size={14} aria-hidden="true" /> WhatsApp
-        </a>
+        <SocialShareButtons url={publicShareWithRef} text={view.caption} className="w-full sm:w-auto sm:grid-cols-3" />
         <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
           {copied ? <CheckCircle2 size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? 'Caption copied' : 'Copy caption'}
         </button>
         {publicShareUrl ? (
-          <a href={publicShareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
+          <a href={publicShareWithRef} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#dfe8e2] px-4 py-2.5 text-xs font-semibold text-[#0b4537] hover:bg-[#f4f8f3] lg:border-white/15 lg:text-white lg:hover:bg-white/5">
             <Link2 size={14} aria-hidden="true" /> Public link
           </a>
         ) : (

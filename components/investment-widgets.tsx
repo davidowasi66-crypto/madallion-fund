@@ -6,11 +6,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CalendarPlus, Check, Lock, PlusCircle, RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan, type PendingPlan } from '@/lib/plan-links'
-import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
+import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, growthModeRateBps, isTrialPlan, lockBoostRateBps } from '@/lib/payout-cadence'
-import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
+import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
@@ -101,6 +101,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
   const [activating, setActivating] = useState(false)
   const [activationError, setActivationError] = useState('')
   const [activationMessage, setActivationMessage] = useState('')
+  const [rolloverOnActivation, setRolloverOnActivation] = useState(false)
   const [autoRetry, setAutoRetry] = useState(0)
   const [shareInvestment, setShareInvestment] = useState<Investment | null>(null)
   useEffect(() => {
@@ -137,6 +138,11 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       : 0
   const pendingRemaining = pendingPlan ? Math.max(0, pendingPlan.principal - walletBalance) : 0
 
+  // Seed the choice when the pending plan changes; the member's clicks own the state afterward.
+  useEffect(() => {
+    setRolloverOnActivation(pendingPlan?.rollover_enabled ?? false)
+  }, [pendingPlan?.plan_id])
+
   useEffect(() => {
     if (!pendingPlan || !catalogue?.plans.length) return
     const config = catalogue.plans.find((plan) => Number(plan.id) === pendingPlan.plan_id)
@@ -148,7 +154,10 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
       : Math.max(pendingPlan.principal, minimum || 0)
     if (target > 0 && target !== pendingPlan.principal) {
       setPendingPlan({ ...pendingPlan, principal: target })
-      rememberPendingPlan(config, target)
+      rememberPendingPlan(config, target, {
+        rollover_enabled: pendingPlan.rollover_enabled,
+        rollover_mode: pendingPlan.rollover_mode,
+      })
     }
   }, [catalogue, pendingPlan])
 
@@ -176,9 +185,8 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         plan_id: pendingPlan.plan_id,
         principal: principalMinor,
         ...(pendingPlan.currency ? { currency: pendingPlan.currency } : {}),
-        rollover_enabled: true,
-        rollover_mode: 'both',
-        rollover_terms: 'one_term',
+        rollover_enabled: rolloverOnActivation,
+        ...(rolloverOnActivation ? { rollover_mode: pendingPlan.rollover_mode ?? 'both', rollover_terms: 'one_term' } : {}),
       })
       if (!result) throw new Error('Xano did not accept this investment.')
       clearPendingPlan()
@@ -296,6 +304,27 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
               ? `Your wallet has the ${money(pendingPlan.principal)} needed. Activate the plan to start the maturity clock.`
               : `You have ${money(walletBalance)} available. Add ${money(pendingRemaining)} to activate. Maturity tracking starts after activation.`}
           </p>
+          <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Maturity preference">
+            <button
+              type="button"
+              aria-pressed={!rolloverOnActivation}
+              onClick={() => setRolloverOnActivation(false)}
+              className={`rounded-xl border px-3 py-2 text-left text-[11px] font-semibold transition ${!rolloverOnActivation ? 'border-transparent bg-[#0b4537] text-white' : 'border-[#c9dfb8] bg-white text-[#315b3d]'}`}
+            >
+              Payout at maturity
+              <span className={`mt-1 block text-[10px] font-normal ${!rolloverOnActivation ? 'text-white/75' : 'text-[#60716b]'}`}>Principal + settled earnings to your wallet.</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={rolloverOnActivation}
+              onClick={() => setRolloverOnActivation(true)}
+              className={`rounded-xl border px-3 py-2 text-left text-[11px] font-semibold transition ${rolloverOnActivation ? 'border-transparent bg-[#0b4537] text-white' : 'border-[#c9dfb8] bg-white text-[#315b3d]'}`}
+            >
+              Auto-rollover +bonus
+              <span className={`mt-1 block text-[10px] font-normal ${rolloverOnActivation ? 'text-white/75' : 'text-[#60716b]'}`}>Renew at maturity. The live plan sets any bonus.</span>
+            </button>
+          </div>
+          <p className="mt-2 text-[10px] leading-4 text-[#60716b]">Choose before activating. You can change this later from the investment.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -315,11 +344,6 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
           {activationError && (
             <div role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
               <p>{activationError}</p>
-              {isActiveTierConflict(activationError) && (
-                <Link href="/dashboard/investments" className="mt-2 inline-block text-xs font-semibold underline">
-                  View your active position
-                </Link>
-              )}
             </div>
           )}
           {activationMessage && (
@@ -949,15 +973,19 @@ export function AutoRolloverToggle({
 export function InvestmentTopUpCard({
   investment,
   onUpdated,
+  onCompounded,
 }: {
   investment: Investment
   onUpdated?: (principal: number) => void
+  onCompounded?: (principal: number, accrued: number) => void
 }) {
   const plan = investmentPlan(investment)
   const theme = planTheme(plan)
   const cap = planMaximum(plan)
   const principal = Math.max(0, Number(investment.principal ?? 0))
   const room = cap > 0 ? Math.max(0, cap - principal) : null
+  const accrued = Math.max(0, Number(investment.net_accrued_total ?? investment.accrued_total ?? 0))
+  const compoundAmount = room == null ? accrued : Math.min(accrued, room)
   const dailyPercent =
     investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
   const status = String(investment.status ?? 'active').toLowerCase()
@@ -969,7 +997,13 @@ export function InvestmentTopUpCard({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [busyCompound, setBusyCompound] = useState(false)
+  const [compoundMessage, setCompoundMessage] = useState('')
+  const [compoundError, setCompoundError] = useState('')
+  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const parsed = Number(amount)
+  const boundary = room != null && parsed > room ? tierCapBoundary(plan, principal + parsed, catalogue?.plans ?? []) : null
+  const atCapTarget = room === 0 ? nextPlanForValue(catalogue?.plans ?? [], plan, principal + accrued) : null
   const amountError =
     amount === ''
       ? ''
@@ -980,7 +1014,8 @@ export function InvestmentTopUpCard({
           : room != null && parsed > room
             ? `This position has ${money(room)} of room left under the ${money(cap)} tier cap.`
             : ''
-  const canSubmit = !busy && parsed >= MIN_DEPOSIT_USDT && (room == null || parsed <= room)
+  const canSubmit = !busy && !busyCompound && parsed >= MIN_DEPOSIT_USDT && (room == null || parsed <= room)
+  const canCompound = !busy && !busyCompound && compoundAmount >= 1
 
   if (!live || investment.id == null) return null
 
@@ -997,6 +1032,21 @@ export function InvestmentTopUpCard({
             <p className="plan-muted mt-1 text-xs leading-5">
               This position is at the {plan.name} cap of {money(cap)}. Choose a higher tier to add more principal.
             </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {atCapTarget ? (
+                <Link
+                  href={planDepositHref(atCapTarget)}
+                  onClick={() => rememberPendingPlan(atCapTarget)}
+                  className="plan-cta inline-flex min-h-9 items-center rounded-lg px-3 text-[11px] font-semibold"
+                >
+                  Open {atCapTarget.name}
+                </Link>
+              ) : (
+                <Link href="/plans" className="plan-inset plan-muted inline-flex min-h-9 items-center rounded-lg border px-3 text-[11px] font-semibold">
+                  See all tiers
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -1029,6 +1079,32 @@ export function InvestmentTopUpCard({
     }
   }
 
+  async function compound() {
+    if (!canCompound || investment.id == null) return
+    setBusyCompound(true)
+    setCompoundError('')
+    setCompoundMessage('')
+    try {
+      const result = await topUpInvestment(investment.id, Math.round(compoundAmount * 100), 'accrued')
+      if (!result) {
+        setCompoundError('Compounding is not enabled on this ledger yet.')
+        return
+      }
+      if (result.success === false) {
+        setCompoundError(result.message ?? 'The ledger did not accept this compound.')
+        return
+      }
+      const nextPrincipal = principal + compoundAmount
+      const nextAccrued = Math.max(0, accrued - compoundAmount)
+      setCompoundMessage(result.message ?? `Compounded ${money(compoundAmount)}. New principal ${money(nextPrincipal)}.`)
+      onCompounded?.(nextPrincipal, nextAccrued)
+    } catch (cause) {
+      setCompoundError(cause instanceof Error ? cause.message : 'Unable to compound accrued yield.')
+    } finally {
+      setBusyCompound(false)
+    }
+  }
+
   return (
     <section className="plan-card relative rounded-[1.6rem] border p-4 sm:p-5" style={planThemeStyle(theme)} aria-labelledby={`top-up-${investment.id}`}>
       <div className="relative flex items-start gap-3">
@@ -1043,6 +1119,36 @@ export function InvestmentTopUpCard({
           </p>
         </div>
       </div>
+
+      {accrued > 0 && (
+        <div className="plan-inset relative mt-4 rounded-xl border px-3 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Compound accrued yield</p>
+              <p className="plan-accent mt-1 text-xl font-semibold tabular-nums">{compoundAmount >= 1 ? money(compoundAmount) : '—'}</p>
+              <p className="plan-muted mt-1 max-w-md text-[10px] leading-4">
+                {compoundAmount >= 1
+                  ? `Roll ${money(compoundAmount)} of ${money(accrued)} accrued interest into principal. Same rate, same maturity.`
+                  : `You have ${money(accrued)} in accrued interest.`}
+                {room != null && accrued > room ? ` Capped by ${money(room)} of tier room.` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!canCompound}
+              onClick={() => void compound()}
+              className="plan-cta inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {busyCompound ? 'Compounding…' : compoundAmount >= 1 ? `Compound ${money(compoundAmount)}` : 'Compound'}
+            </button>
+          </div>
+          {compoundAmount < 1 && (
+            <p className="plan-muted mt-2 text-[10px]">
+              {room != null && room < 1 ? 'This position is at its tier cap. Open a new position to keep earning.' : 'Accrued yield is below the 1 USDT minimum.'}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="relative mt-4 grid gap-3 sm:grid-cols-2">
         <div className="plan-inset rounded-xl border px-3 py-3">
@@ -1102,10 +1208,41 @@ export function InvestmentTopUpCard({
         </div>
       </div>
 
+      {boundary && (
+        <div className="plan-inset relative mt-3 rounded-xl border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-3" role="alert">
+          <p className="text-[11px] leading-5 text-[#F3E4BE]">{boundary.message}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setAmount(String(room ?? 0))}
+              className="plan-inset plan-muted inline-flex min-h-9 items-center rounded-lg border px-3 text-[11px] font-semibold"
+            >
+              Top up {money(room ?? 0)}
+            </button>
+            {boundary.nextPlan && (
+              <Link
+                href={planDepositHref(boundary.nextPlan, boundary.nextPlanAmount)}
+                onClick={() => rememberPendingPlan(boundary.nextPlan!, boundary.nextPlanAmount)}
+                className="plan-cta inline-flex min-h-9 items-center rounded-lg px-3 text-[11px] font-semibold"
+              >
+                Open {boundary.nextPlan.name} with {money(boundary.nextPlanAmount)}
+              </Link>
+            )}
+          </div>
+          {boundary.leftover > 0 && (
+            <p className="mt-2 text-[10px] leading-4 text-[#F3E4BE]">
+              {money(boundary.leftover)} will remain after that tier. The deposit page will suggest the next active tier for it.
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="relative mt-3 min-h-5" aria-live="polite">
-        {amountError && <p role="alert" className="text-[11px] leading-5 text-rose-300">{amountError}</p>}
+        {amountError && !boundary && <p role="alert" className="text-[11px] leading-5 text-rose-300">{amountError}</p>}
         {message && <p role="status" className="plan-accent text-[11px] leading-5">{message}</p>}
+        {compoundMessage && <p role="status" className="plan-accent text-[11px] leading-5">{compoundMessage}</p>}
         {error && <p role="alert" className="text-[11px] leading-5 text-rose-300">{error}</p>}
+        {compoundError && <p role="alert" className="text-[11px] leading-5 text-rose-300">{compoundError}</p>}
       </div>
     </section>
   )
@@ -1251,9 +1388,14 @@ export function TierMigrationNotice({
   const projectedValue = investmentProjectedValue(investment)
   const crossed = cap > 0 && currentValue > cap
   const projectedCross = cap > 0 && !crossed && projectedValue > cap
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
-  const target = cap > 0 ? nextPlanForValue(catalogue?.plans ?? [], plan, crossed ? currentValue : projectedValue) : null
-  const targetFits = target ? planFitsAmount(target, crossed ? currentValue : projectedValue) : false
+  const { data: catalogue, isLoading: plansLoading } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
+  const targetValue = crossed ? currentValue : projectedValue
+  const target = cap > 0 ? nextPlanForValue(catalogue?.plans ?? [], plan, targetValue) : null
+  const targetFits = target ? planFitsAmount(target, targetValue) : false
+  const targetMinimum = target ? planMinimum(target) : 0
+  const targetMaximum = target ? planMaximum(target) : 0
+  const topUpGap = target && !targetFits && targetMinimum > targetValue ? targetMinimum - targetValue : 0
+  const capOverflow = target && !targetFits && targetMaximum > 0 && targetValue > targetMaximum ? targetValue - targetMaximum : 0
   const targetCanMigrate = Boolean(target && Number(target.id) > 0 && targetFits)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -1319,13 +1461,19 @@ export function TierMigrationNotice({
               : `At maturity this position is projected to reach ${money(projectedValue)}, above the ${money(cap)} ${plan.name} cap.`}
             {target
               ? targetFits
-                ? ` ${target.name} is the next tier that can hold it (${money(planMinimum(target))}${planMaximum(target) ? `–${money(planMaximum(target))}` : '+'}).`
-                : ` ${target.name} is the next tier, but it starts at ${money(planMinimum(target))}. A top-up is needed before migration.`
-              : ' No higher active tier can hold this value yet, so support will review it.'}
+                ? ` ${target.name} is the next tier that can hold it (${money(targetMinimum)}${targetMaximum ? `–${money(targetMaximum)}` : '+'}).`
+                : topUpGap > 0
+                  ? ` ${target.name} is the next tier, but it starts at ${money(targetMinimum)}. Top up ${money(topUpGap)} to reach it, or keep this position under review.`
+                  : capOverflow > 0
+                    ? ` ${target.name} caps at ${money(targetMaximum)}. The extra ${money(capOverflow)} needs a higher tier or support review.`
+                    : ` ${target.name} cannot absorb this value yet, so support will review it.`
+              : plansLoading
+                ? ' Loading the next active tier…'
+                : ' No higher active tier can hold this value yet, so support will review it.'}
           </p>
         </div>
         <span className="shrink-0 rounded-full border border-[#C7A566]/30 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]">
-          {crossed ? migrated ? 'Migrated' : 'Auto-migrating' : 'Monitor'}
+          {crossed ? (migrated ? 'Migrated' : busy ? 'Migrating' : targetCanMigrate ? 'Auto-migrating' : 'Review needed') : 'Monitor'}
         </span>
       </div>
 
@@ -1340,20 +1488,38 @@ export function TierMigrationNotice({
         </div>
         <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
           <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Next tier</p>
-          <p className="mt-1 text-xs font-semibold">{target?.name ?? 'Support review'}</p>
+          <p className="mt-1 text-xs font-semibold">{target?.name ?? (plansLoading ? 'Loading…' : 'Support review')}</p>
         </div>
       </div>
 
-      {crossed && target && targetCanMigrate && !migrated && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void migrate(false)}
-          className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208] disabled:cursor-wait disabled:opacity-60"
-        >
-          {busy ? 'Migrating…' : error ? 'Retry migration' : `Review ${target.name} migration`}
-        </button>
-      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {crossed && target && targetCanMigrate && !migrated && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void migrate(false)}
+            className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208] disabled:cursor-wait disabled:opacity-60"
+          >
+            {busy ? 'Migrating…' : error ? 'Retry migration' : `Queue ${target.name} migration`}
+          </button>
+        )}
+        {crossed && topUpGap > 0 && target && (
+          <Link
+            href={`/dashboard/investments#investment-${investmentId}`}
+            className="inline-flex min-h-9 items-center rounded-lg border border-[#C7A566]/40 px-3 text-[11px] font-semibold text-[#E7D3A1]"
+          >
+            Top up {money(topUpGap)} to reach {target.name}
+          </Link>
+        )}
+        {(capOverflow > 0 || !target) && !plansLoading && (
+          <Link
+            href="/plans"
+            className="inline-flex min-h-9 items-center rounded-lg border border-white/15 px-3 text-[11px] font-semibold text-[#EAF2ED]"
+          >
+            See all tiers
+          </Link>
+        )}
+      </div>
       {message && <p role="status" className="mt-2 text-[11px] leading-5 text-[#E7D3A1]">{message}</p>}
       {error && <p role="alert" className="mt-2 text-[11px] leading-5 text-rose-300">{error}</p>}
     </section>
@@ -1372,7 +1538,8 @@ export function PortfolioSummary({ investments }: { investments: Investment[] })
     const dailyPercent = item.daily_rate_bps != null ? Number(item.daily_rate_bps) / 100 : planDailyRate(item.plan)
     if (itemPrincipal <= 0 || dailyPercent <= 0 || !Number.isFinite(dailyPercent)) return sum
     const dailyRate = dailyPercent / 100
-    const compounds = Boolean(item.auto_compound_enabled ?? item.auto_compound ?? false)
+    const growthMode = item.rollover_mode === 'growth' && item.rollover_enabled !== false
+    const compounds = growthMode || Boolean(item.auto_compound_enabled ?? item.auto_compound ?? false)
     const apy = (compounds ? Math.pow(1 + dailyRate, 365) - 1 : dailyRate * 365) * 100
     return Number.isFinite(apy) ? sum + apy * itemPrincipal : sum
   }, 0)

@@ -10,6 +10,9 @@ import { referralRewardForPlan } from '@/lib/referral-rewards'
 import { buildInvestmentCertificateView, shareInvestmentCertificate } from '@/components/investment-certificate'
 import { makeQrDataUrl, renderPng, safeHttpsUrl, saveFile } from '@/lib/shareable-image'
 import { createPublicShare } from '@/lib/share-api'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
+import { SocialShareButtons } from '@/components/social-share-buttons'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
@@ -66,6 +69,7 @@ function InvestmentRewardPoster({
   const [message, setMessage] = useState('')
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkMessage, setLinkMessage] = useState('')
+  const referralCode = useMemberReferralCode()
   const { data: certificate, mutate: mutateCertificate } = useSWR(
     investment.id == null ? null : ['investment-certificate', investment.id],
     () => getInvestmentCertificate(investment.id!),
@@ -88,8 +92,8 @@ function InvestmentRewardPoster({
   }, [onClose])
 
   const view = useMemo(
-    () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl }),
-    [investment, certificate, memberName, origin, qrDataUrl],
+    () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode }),
+    [investment, certificate, memberName, origin, qrDataUrl, referralCode],
   )
 
   useEffect(() => {
@@ -111,7 +115,7 @@ function InvestmentRewardPoster({
     setBusy(true)
     setMessage('')
     try {
-      const result = await shareInvestmentCertificate(investment, memberName)
+      const result = await shareInvestmentCertificate(investment, memberName, referralCode)
       setMessage(result === 'shared' ? 'Investment card shared.' : 'Card downloaded — share it anywhere.')
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return
@@ -125,10 +129,10 @@ function InvestmentRewardPoster({
     setLinkBusy(true)
     setLinkMessage('')
     try {
-      let url = signedUrl
+      let url = signedUrl ? withReferralCode(signedUrl, referralCode) : ''
       if (!url && investment.id != null) {
         const share = await createPublicShare(investment.id, 30)
-        url = share?.url ?? ''
+        url = share?.url ? withReferralCode(share.url, referralCode) : ''
         if (share?.url) {
           await mutateCertificate(
             certificate ? { ...certificate, signed_share_url: share.url } : { signed_share_url: share.url },
@@ -151,7 +155,7 @@ function InvestmentRewardPoster({
     setMessage('')
     try {
       const qr = qrDataUrl || await makeQrDataUrl(view.verifyUrl)
-      const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr })
+      const exportView = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl: qr, referralCode })
       const blob = await renderPng(exportView.svg, 1080, 1350)
       saveFile(new File([blob], `madallion-certificate-${exportView.certificateId}.png`, { type: 'image/png' }))
       setMessage('Investment card downloaded.')
@@ -259,7 +263,7 @@ function InvestmentRewardPoster({
             <img src={previewSrc} alt={`Shareable Madallion investment card for ${view.holder}`} className="block w-full rounded-xl" />
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06130F] to-transparent" />
             <a
-              href={signedUrl || '/dashboard/investments'}
+              href={signedUrl ? withReferralCode(signedUrl, referralCode) : '/dashboard/investments'}
               target={signedUrl ? '_blank' : undefined}
               rel={signedUrl ? 'noopener noreferrer' : undefined}
               className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/90 px-3 py-1 text-[10px] font-semibold text-[#E7D3A1]"
@@ -276,6 +280,7 @@ function InvestmentRewardPoster({
           >
             <Share2 size={17} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share investment card'}
           </button>
+          <SocialShareButtons url={withReferralCode(signedUrl || view.plansUrl, referralCode)} text={view.caption} className="mt-2" />
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"

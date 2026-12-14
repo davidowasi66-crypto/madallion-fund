@@ -10,11 +10,9 @@ export type CadenceSource = {
   first_settlement_day?: number
   settlement_day_of_month?: number
   early_exit_allowed?: boolean
-  early_exit_penalty_bps?: number
 }
 
 export const MONTHLY_SETTLEMENT_DAY = 30
-export const MAX_SETTLEMENT_TERM_SHARE = 0.25
 export const ROLLOVER_OFFER_DAYS_BEFORE = 3
 export const GROWTH_MODE_COMPOUND_PCT = 100
 export const LOCK_BOOST_EXTENSION_OPTIONS = [7, 14, 30] as const
@@ -52,9 +50,10 @@ export function isTrialPlan(plan: CadenceSource | null | undefined): boolean {
 
 export function planPayoutMode(plan: CadenceSource | null | undefined): PayoutMode {
   if (!plan) return 'at_maturity'
+  if (isTrialPlan(plan)) return 'upfront'
   return normalizePayoutMode(plan.payout_mode)
     ?? normalizePayoutMode(plan.payout_cadence)
-    ?? (isTrialPlan(plan) ? 'upfront' : 'at_maturity')
+    ?? 'at_maturity'
 }
 
 export function settlementIntervalDays(plan: CadenceSource | null | undefined): number {
@@ -64,24 +63,12 @@ export function settlementIntervalDays(plan: CadenceSource | null | undefined): 
   if (mode === 'upfront') return 0
 
   const explicit = Number(plan.settlement_interval_days ?? 0)
-  let requested = explicit > 0
-    ? explicit
-    : mode === 'daily'
-      ? 1
-      : mode === 'weekly'
-        ? duration >= 60 ? 14 : 7
-        : mode === 'biweekly'
-          ? 14
-          : mode === 'monthly'
-            ? 30
-            : duration
-
-  if (!(requested > 0)) return 0
-  if ((mode === 'weekly' || mode === 'biweekly') && duration > 0) {
-    const cap = Math.max(1, Math.floor(duration * MAX_SETTLEMENT_TERM_SHARE))
-    requested = Math.min(requested, cap)
-  }
-  return requested
+  if (explicit > 0) return explicit
+  if (mode === 'daily') return 1
+  if (mode === 'weekly') return 7
+  if (mode === 'biweekly') return 14
+  if (mode === 'monthly') return 30
+  return duration
 }
 
 export function firstSettlementDay(plan: CadenceSource | null | undefined): number | null {
@@ -91,13 +78,7 @@ export function firstSettlementDay(plan: CadenceSource | null | undefined): numb
   if (mode === 'upfront') return 0
 
   const explicit = Number(plan.first_settlement_day ?? 0)
-  if (explicit > 0) {
-    const interval = settlementIntervalDays(plan)
-    const bounded = (mode === 'weekly' || mode === 'biweekly') && interval > 0
-      ? Math.min(explicit, interval)
-      : explicit
-    return duration > 0 ? Math.min(bounded, duration) : bounded
-  }
+  if (explicit > 0) return duration > 0 ? Math.min(explicit, duration) : explicit
   const interval = settlementIntervalDays(plan)
   if (interval > 0) return duration > 0 ? Math.min(interval, duration) : interval
   return duration > 0 ? duration : null
@@ -108,8 +89,32 @@ export function settlementDayOfMonth(plan: CadenceSource | null | undefined): nu
   return explicit >= 1 && explicit <= 31 ? explicit : MONTHLY_SETTLEMENT_DAY
 }
 
+/** Monthly plans clamp the configured day to the last day of shorter months (for example, February). */
+export function settlementDayLabel(plan: CadenceSource | null | undefined): string {
+  const day = settlementDayOfMonth(plan)
+  return day >= 29
+    ? `${ordinal(day)} of each month (or the last day when the month is shorter)`
+    : `${ordinal(day)} of each month`
+}
+
+export function settlementDayShortLabel(plan: CadenceSource | null | undefined): string {
+  const day = settlementDayOfMonth(plan)
+  return day >= 29 ? `${ordinal(day)} / month-end` : `${ordinal(day)} of each month`
+}
+
 export function cadenceLabel(plan: CadenceSource | null | undefined): string {
-  switch (planPayoutMode(plan)) {
+  const mode = planPayoutMode(plan)
+  if (mode === 'daily' || mode === 'weekly' || mode === 'biweekly') {
+    const interval = settlementIntervalDays(plan)
+    const standard = mode === 'daily' ? 1 : mode === 'weekly' ? 7 : 14
+    if (interval > 0 && interval !== standard) {
+      if (interval === 1) return 'Daily'
+      if (interval === 7) return 'Weekly'
+      if (interval === 14) return 'Biweekly'
+      return `Every ${interval} days`
+    }
+  }
+  switch (mode) {
     case 'upfront': return 'Upfront'
     case 'daily': return 'Daily'
     case 'weekly': return 'Weekly'
@@ -128,13 +133,14 @@ export function cadenceDescription(plan: CadenceSource | null | undefined): stri
     case 'upfront':
       return 'Interest is paid at deposit. Principal stays locked until maturity. No early withdrawal.'
     case 'daily':
-      return 'Accrues daily and settles every day.'
+      return interval > 1 ? `Accrues daily and settles every ${interval} days.` : 'Accrues daily and settles every day.'
     case 'weekly':
-      return `Accrues daily and settles every ${interval} days${first ? `, first on day ${first}` : ''}.`
     case 'biweekly':
-      return `Accrues daily and settles every ${interval} days${first ? `, first on day ${first}` : ''}.`
+      return interval === 1
+        ? `Accrues daily and settles every day${first ? `, first on day ${first}` : ''}.`
+        : `Accrues daily and settles every ${interval} days${first ? `, first on day ${first}` : ''}.`
     case 'monthly':
-      return `Accrues daily and settles on the ${ordinal(settlementDayOfMonth(plan))} of each month, with the final settlement at maturity.`
+      return `Accrues daily and settles on the ${settlementDayLabel(plan)}, with the final settlement at maturity.`
     default:
       return 'Accrues daily and settles once at maturity.'
   }

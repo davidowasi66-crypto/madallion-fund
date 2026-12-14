@@ -5,6 +5,8 @@ import { Copy, Link2, Trash2 } from 'lucide-react'
 import { createPublicShare, revokePublicShare, safeShareUrl, shareExpiry } from '@/lib/share-api'
 import { memberSafeError } from '@/lib/member-routes'
 import { formatTimestamp } from '@/lib/pending-route'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
 
 const EXPIRY_OPTIONS = [
   { days: 7, label: '7 days' },
@@ -19,6 +21,7 @@ export function ShareLinkManager({
   investmentId: string | number
   existingUrl?: string
 }) {
+  const referralCode = useMemberReferralCode()
   const [link, setLink] = useState(() => safeShareUrl(existingUrl))
   const [shareId, setShareId] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
@@ -53,10 +56,12 @@ export function ShareLinkManager({
     }
   }
 
+  const displayLink = link ? withReferralCode(link, referralCode) : ''
+
   async function copy() {
-    if (!link) return
+    if (!displayLink) return
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(displayLink)
       setMessage('Link copied.')
     } catch {
       setError('Copy is unavailable in this browser — select the link and copy it manually.')
@@ -91,7 +96,7 @@ export function ShareLinkManager({
 
       {link ? (
         <>
-          <p className="mt-2 break-all font-mono text-[11px] leading-4 text-[#0b4537] lg:text-[#F3F6F2]">{link}</p>
+          <p className="mt-2 break-all font-mono text-[11px] leading-4 text-[#0b4537] lg:text-[#F3F6F2]">{displayLink}</p>
           {expiresAt && <p className="mt-1 text-[11px] text-[#829088] lg:text-[#A8C7B8]">Expires {formatTimestamp(expiresAt)}</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             <button

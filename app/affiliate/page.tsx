@@ -58,7 +58,7 @@ export default function AffiliatePage() {
       }
     },
   )
-  const { data: credits, isLoading: creditsLoading } = useSWR(
+  const { data: credits } = useSWR(
     hasSession ? 'referral-credits' : null,
     getReferralCredits,
   )
@@ -248,38 +248,7 @@ export default function AffiliatePage() {
           </div>
         )}
 
-        {!hasSession ? (
-          <ReferralSampleLedger tiers={mounted ? rewardTiers : []} />
-        ) : (
-          <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-credit-title">
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral ledger</p>
-            <h2 id="referral-credit-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral wallet</h2>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {[
-                ['Available to withdraw', credits?.available],
-                ['Pending hold', credits?.pending_hold],
-                ['Lifetime credited', credits?.lifetime],
-                ['Per-member cap', credits?.cap],
-              ].map(([label, amount]) => (
-                <div key={label} className="rounded-2xl border border-white/10 soft-3d-soft p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
-                  <p className="mt-2 text-sm font-semibold text-[#A8C7B8]">
-                    {creditsLoading ? 'Loading…' : credits ? money(amount) : 'Unavailable'}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <p role="status" className="mt-4 text-xs leading-5 text-[#94A69D]">
-              {creditsLoading
-                ? 'Loading your latest ledger credits.'
-                : credits
-                  ? credits.lifetime > 0 || credits.available > 0 || credits.pending_hold > 0
-                    ? 'Referral payments are credited to your wallet and update as qualified invites are recorded.'
-                    : 'No referral payment yet. Your first payment appears after an invited member funds their wallet and makes an investment.'
-                  : 'Referral payment details are temporarily unavailable. Your invite link remains ready to share.'}
-            </p>
-          </section>
-        )}
+        {!hasSession && <ReferralSampleLedger tiers={mounted ? rewardTiers : []} />}
 
         {hasSession && (
           <>
@@ -324,7 +293,7 @@ export default function AffiliatePage() {
               <h2 className="mt-1 text-lg font-semibold text-[#F3F6F2]">Referral leaderboard</h2>
             </div>
             {data?.available && (
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Live</span>
+              <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-200">Live</span>
             )}
           </div>
           <div className="mt-4" aria-live="polite">

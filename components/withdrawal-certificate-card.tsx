@@ -8,6 +8,8 @@ import { certificateIsVerified } from '@/lib/certificate-verification'
 import { getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { dateLabel, makeQrDataUrl, money, safeHttpsUrl, stableShareId } from '@/lib/shareable-image'
 import type { WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
 
 function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -24,6 +26,7 @@ export function WithdrawalCertificateCard({
 }) {
   const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
   const [qrDataUrl, setQrDataUrl] = useState('')
+  const referralCode = useMemberReferralCode()
   const withdrawalId = withdrawal?.id
   const { data: certificate, isLoading } = useSWR(
     withdrawalId == null ? null : ['withdrawal-certificate', withdrawalId],
@@ -42,8 +45,8 @@ export function WithdrawalCertificateCard({
   const reference = String(certificate?.reference ?? certificate?.payout_reference ?? withdrawal?.reference ?? 'Ledger entry').slice(0, 34)
   const date = dateLabel(certificate?.settled_at ?? certificate?.created_at ?? withdrawal?.createdAt, 'Today')
   const proofId = certificate?.certificate_id ?? stableShareId('MDF-P', [withdrawalId ?? reference, date, 'withdrawal'])
-  const verifyUrl = signedUrl || `${origin}/proof?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`
-  const plansUrl = `${origin}/plans?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`
+  const verifyUrl = withReferralCode(signedUrl || `${origin}/proof?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`, referralCode)
+  const plansUrl = withReferralCode(`${origin}/plans?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`, referralCode)
   const displayHost = origin.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const certificateDisplayUrl = (() => {
     if (!signedUrl) return `${displayHost}/proof`
@@ -60,6 +63,7 @@ export function WithdrawalCertificateCard({
   const statusLabel = `${titleCase(status)}${network ? ` · ${network}` : ''}`
 
   useEffect(() => {
+    if (!withdrawal) return
     let active = true
     makeQrDataUrl(verifyUrl)
       .then((value) => {
@@ -69,11 +73,11 @@ export function WithdrawalCertificateCard({
     return () => {
       active = false
     }
-  }, [verifyUrl])
+  }, [verifyUrl, withdrawal])
 
   const svg = useMemo(
     () =>
-      proofSvg({
+      !withdrawal ? '' : proofSvg({
         typeLabel: 'WITHDRAWAL PROOF',
         headline: 'Payout confirmed',
         holder,
@@ -83,7 +87,7 @@ export function WithdrawalCertificateCard({
         reference,
         proofId,
         displayUrl: certificateDisplayUrl,
-        plansUrl: `${displayHost}/plans`,
+        plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
         qrDataUrl,
         accentA: '#ffd38a',
         accentB: '#f5b84b',
@@ -93,7 +97,7 @@ export function WithdrawalCertificateCard({
         network,
         addressMasked,
       }),
-    [holder, amount, statusLabel, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked],
+    [withdrawal, holder, amount, statusLabel, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked, referralCode],
   )
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -159,7 +163,7 @@ export function WithdrawalCertificateCard({
           </button>
         )}
         {signedUrl && (
-          <a href={signedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b9f47f] underline underline-offset-4">
+          <a href={verifyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b9f47f] underline underline-offset-4">
             Public certificate <ArrowRight size={12} aria-hidden="true" />
           </a>
         )}

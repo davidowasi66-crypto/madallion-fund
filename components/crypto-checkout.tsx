@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { verifyCryptoOrder } from '@/lib/payment-operations-api'
+import { verifyCryptoOrder, verifyDeposit } from '@/lib/payment-operations-api'
+import { getDepositAddress } from '@/lib/deposit-address'
+import { networksForAsset, NETWORK_LABELS, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 
 type Payment = {
   order_id: string
@@ -15,21 +18,47 @@ type Payment = {
   provider?: string
   instructions?: string | null
   confirmations?: number | null
+  expires_at?: string | null
 }
 
-const NETWORKS = [
-  { value: 'TRC20', label: 'USDT · Tron (TRC20)' },
-  { value: 'BEP20', label: 'USDT · BNB Smart Chain (BEP20)' },
-]
+const ORDER_TTL_MS = 30 * 60 * 1000
+const DEFAULT_CONFIRMATIONS = 3
 
 const statusClass = (status: string) => {
   if (status === 'paid') return 'bg-emerald-400/10 text-emerald-300 border-emerald-400/30'
   if (status === 'pending') return 'bg-amber-400/10 text-amber-300 border-amber-400/30'
+  if (status === 'expired' || status === 'failed') return 'bg-rose-400/10 text-rose-300 border-rose-400/30'
   return 'bg-slate-700/40 text-slate-300 border-slate-600/40'
 }
 
-export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: string; defaultNetwork?: string }) {
-  const [network, setNetwork] = useState(defaultNetwork)
+function formatCountdown(ms: number) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+export function CryptoCheckout({
+  userId,
+  asset = 'USDT',
+  defaultNetwork = 'TRC20',
+  onAssetChange,
+  onNetworkChange,
+}: {
+  userId: string
+  asset?: Stablecoin
+  defaultNetwork?: CryptoNetwork
+  onAssetChange?: (asset: Stablecoin) => void
+  onNetworkChange?: (network: CryptoNetwork) => void
+}) {
+  const networks = networksForAsset(asset).map((value) => ({
+    value,
+    label: `${asset} · ${NETWORK_LABELS[value]}`,
+    short: NETWORK_LABELS[value],
+  }))
+  const [network, setNetwork] = useState<CryptoNetwork>(() =>
+    networksForAsset(asset).includes(defaultNetwork) ? defaultNetwork : networksForAsset(asset)[0],
+  )
   const [amount, setAmount] = useState('')
   const [payment, setPayment] = useState<Payment | null>(null)
   const [qr, setQr] = useState('')
@@ -37,11 +66,55 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copiedAmount, setCopiedAmount] = useState(false)
   const [txHash, setTxHash] = useState('')
   const [verifying, setVerifying] = useState(false)
   const [verifyMessage, setVerifyMessage] = useState('')
+  const [now, setNow] = useState(() => Date.now())
+  const [expiresAt, setExpiresAt] = useState<number | null>(null)
+
+  useEffect(() => {
+    const allowed = networksForAsset(asset)
+    setNetwork((current) => (allowed.includes(current) ? current : allowed.includes(defaultNetwork) ? defaultNetwork : allowed[0]))
+  }, [asset, defaultNetwork])
+
+  useEffect(() => {
+    onNetworkChange?.(network)
+  }, [network, onNetworkChange])
+
+  useEffect(() => {
+    setPayment(null)
+    setQr('')
+    setStatus('')
+    setError('')
+    setVerifyMessage('')
+    setExpiresAt(null)
+  }, [asset, network])
+
+  function changeAmount(value: string) {
+    setAmount(value)
+    setPayment(null)
+    setQr('')
+    setStatus('')
+    setError('')
+    setVerifyMessage('')
+    setExpiresAt(null)
+  }
 
   async function createPayment() {
+    const numericAmount = amount ? Number(amount) : null
+    if (numericAmount != null && (!Number.isFinite(numericAmount) || numericAmount <= 0)) {
+      setError('Enter a valid amount greater than zero.')
+      return
+    }
+    if (numericAmount != null && numericAmount < MIN_DEPOSIT_USDT) {
+      setError(`The minimum deposit is ${MIN_DEPOSIT_USDT} ${asset}.`)
+      return
+    }
+    if (numericAmount != null && numericAmount > MAX_DEPOSIT_USDT) {
+      setError(`The maximum deposit is ${MAX_DEPOSIT_USDT} ${asset}.`)
+      return
+    }
     setBusy(true)
     setError('')
     setPayment(null)
@@ -49,16 +122,53 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
     setStatus('')
     setTxHash('')
     setVerifyMessage('')
+    setCopied(false)
+    setCopiedAmount(false)
+    setExpiresAt(null)
+    setNow(Date.now())
     try {
+      const automated = asset === 'USDT' && (network === 'TRC20' || network === 'BEP20')
+      if (!automated) {
+        const info = await getDepositAddress(asset, network)
+        if (!info.configured || !info.address) {
+          throw new Error(`No active ${asset} deposit address is configured for ${NETWORK_LABELS[network]}.`)
+        }
+        if (numericAmount != null && info.min_amount > 0 && numericAmount * 100 < info.min_amount) {
+          throw new Error(`The minimum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
+        }
+        const maxAmount = info.max_amount ?? 0
+        if (numericAmount != null && maxAmount > 0 && numericAmount * 100 > maxAmount) {
+          throw new Error(`The maximum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(maxAmount / 100).toLocaleString('en-US')} ${asset}.`)
+        }
+        setPayment({
+          order_id: `static_${network}_${Date.now()}`,
+          network,
+          currency: asset,
+          address_in: info.address,
+          amount: numericAmount,
+          minimum: info.min_amount > 0 ? String(info.min_amount / 100) : undefined,
+          order_status: 'pending',
+          provider: 'static',
+          instructions: info.instructions,
+          confirmations: info.confirmations,
+          expires_at: null,
+        })
+        setStatus('pending')
+        setQr(await QRCode.toDataURL(info.address, { margin: 1, width: 240 }))
+        return
+      }
       const res = await fetch('/api/crypto/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, network, amount: amount ? Number(amount) : undefined }),
+        body: JSON.stringify({ userId, asset, network, amount: numericAmount ?? undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Unable to create payment')
+      const expiry = data.expires_at ? Date.parse(data.expires_at) : NaN
       setPayment(data)
       setStatus(data.order_status ?? 'pending')
+      setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
+      setNow(Date.now())
       setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong')
@@ -79,16 +189,26 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
   }
 
   useEffect(() => {
-    if (!payment || status === 'paid') return
+    if (!payment || status === 'paid' || payment.provider === 'static') return
     const id = setInterval(refreshStatus, 6000)
     return () => clearInterval(id)
   }, [payment, status])
 
-  async function copyAddress() {
-    if (!payment) return
-    await navigator.clipboard.writeText(payment.address_in)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  useEffect(() => {
+    if (!payment || status === 'paid' || payment.provider === 'static') return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [payment, status])
+
+  async function copyToClipboard(value: string, mark: (value: boolean) => void) {
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+      mark(true)
+      setTimeout(() => mark(false), 1500)
+    } catch {
+      mark(false)
+    }
   }
 
   async function verifyPayment() {
@@ -96,12 +216,22 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
     setVerifying(true)
     setVerifyMessage('')
     try {
-      const result = await verifyCryptoOrder(payment.order_id, txHash.trim())
-      if (result.credited) {
-        setStatus('paid')
-        setVerifyMessage('Payment verified and credited to your wallet.')
+      if (payment.provider === 'static') {
+        const result = await verifyDeposit(txHash.trim())
+        if (result.success || result.verified || result.auto_credit?.credited) {
+          setStatus('paid')
+          setVerifyMessage('Payment verified and credited to your wallet.')
+        } else {
+          setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
+        }
       } else {
-        setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
+        const result = await verifyCryptoOrder(payment.order_id, txHash.trim())
+        if (result.credited) {
+          setStatus('paid')
+          setVerifyMessage('Payment verified and credited to your wallet.')
+        } else {
+          setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
+        }
       }
     } catch (cause) {
       setVerifyMessage(cause instanceof Error ? cause.message : 'Verification failed')
@@ -110,46 +240,102 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
     }
   }
 
+  const networkMeta = payment ? networks.find((item) => item.value === payment.network) : null
+  const networkShort = networkMeta?.short ?? payment?.network ?? ''
+  const confirmationCount = (() => {
+    const value = Number(payment?.confirmations ?? DEFAULT_CONFIRMATIONS)
+    return Number.isFinite(value) && value > 0 ? value : DEFAULT_CONFIRMATIONS
+  })()
+  const confirmationWindow = confirmationCount >= 20 ? '~2–5 min' : '~1–3 min'
+  const remainingMs = expiresAt != null ? Math.max(0, expiresAt - now) : null
+  const quoteExpired = remainingMs === 0 || status === 'expired'
+  const amountLabel = payment
+    ? payment.amount != null
+      ? `${payment.amount} ${payment.currency}`
+      : payment.minimum
+        ? `at least ${payment.minimum} ${payment.currency}`
+        : `— ${payment.currency}`
+    : ''
+  const copyAmountValue = payment?.amount != null ? String(payment.amount) : payment?.minimum ?? ''
+
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-slate-100">
       <div className="mb-4">
-        <h2 className="text-lg font-semibold">Pay with crypto</h2>
-        <p className="text-sm text-slate-400">Send USDT to the address below. The order confirms automatically.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Deposit funds</h2>
+          <span className="rounded-full border border-slate-700 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">
+            {payment ? 'Step 2 · Send & verify' : 'Step 1 · Choose asset'}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-slate-400">
+          USDT on TRC20 or BEP20 confirms automatically. USDC and other networks use the configured deposit address with one transaction-hash check.
+        </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_140px_auto] sm:items-end">
-        <label className="block text-sm">
-          <span className="text-slate-400">Network</span>
-          <select
-            value={network}
-            onChange={(event) => setNetwork(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+      {!payment && (
+        <>
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_140px_auto] sm:items-end">
+          <label className="block text-sm">
+            <span className="text-slate-400">Asset</span>
+            <select
+              value={asset}
+              onChange={(event) => onAssetChange?.(event.target.value as Stablecoin)}
+              disabled={!onAssetChange}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:opacity-60"
+            >
+              {STABLECOINS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-400">Deposit network</span>
+            <select
+              value={network}
+              onChange={(event) => setNetwork(event.target.value as CryptoNetwork)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            >
+              {networks.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-400">Amount ({asset})</span>
+            <input
+              value={amount}
+              onChange={(event) => changeAmount(event.target.value)}
+              inputMode="decimal"
+              placeholder="100"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            />
+          </label>
+          <button
+            onClick={createPayment}
+            disabled={busy}
+            className="h-10 rounded-lg bg-emerald-500 px-4 font-medium text-slate-950 disabled:opacity-50"
           >
-            {NETWORKS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="text-slate-400">Amount (USDT)</span>
-          <input
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            inputMode="decimal"
-            placeholder="100"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-          />
-        </label>
-        <button
-          onClick={createPayment}
-          disabled={busy}
-          className="h-10 rounded-lg bg-emerald-500 px-4 font-medium text-slate-950 disabled:opacity-50"
-        >
-          {busy ? 'Creating…' : 'Generate address'}
-        </button>
-      </div>
+            {busy ? 'Preparing…' : 'Continue'}
+          </button>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {DEPOSIT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => changeAmount(String(preset))}
+              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-slate-500"
+            >
+              {preset} {asset}
+            </button>
+          ))}
+        </div>
+        </>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
@@ -159,29 +345,85 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
 
       {payment && (
         <div className="mt-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">Step 2 · Send and verify</p>
+            <button
+              type="button"
+              onClick={() => changeAmount(amount)}
+              className="text-xs font-medium text-emerald-300 hover:text-emerald-200"
+            >
+              Change amount
+            </button>
+          </div>
           <div className="grid gap-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-[240px_1fr]">
-            <div className="flex items-center justify-center rounded-lg bg-white p-2">
-              {qr ? <img src={qr} alt="Deposit address QR code" width={224} height={224} /> : null}
+            <div className="space-y-2">
+              <div className="rounded-lg border-2 border-rose-400/70 bg-rose-500/15 p-3 text-center text-xs font-bold leading-5 text-rose-100">
+                <p>Send only {asset} on {networkShort}.</p>
+                <p className="text-rose-200/90">Any other asset or network may be lost permanently.</p>
+              </div>
+              <div className="flex items-center justify-center rounded-lg bg-white p-2">
+                {qr ? <img src={qr} alt="Deposit address QR code" width={224} height={224} /> : null}
+              </div>
             </div>
             <div className="min-w-0">
-              <div className="mb-3 flex items-center gap-2">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>
                   {status || 'pending'}
                 </span>
-                <span className="text-xs text-slate-400">{payment.network}</span>
+                <span className="text-xs text-slate-400">{networkShort}</span>
               </div>
-              <p className="text-xs uppercase tracking-wide text-slate-500">Exact amount</p>
-              <p className="mb-3 text-xl font-semibold">
-                {payment.amount != null
-                  ? `${payment.amount} ${payment.currency}`
-                  : `at least ${payment.minimum ?? '—'} ${payment.currency}`}
+
+              {status !== 'paid' && remainingMs != null && (
+                <div className={`mb-3 flex flex-wrap items-center gap-2 text-xs ${quoteExpired ? 'text-rose-300' : 'text-slate-400'}`}>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-semibold ${
+                      quoteExpired ? 'border-rose-400/40 bg-rose-400/10' : 'border-slate-700 bg-slate-900'
+                    }`}
+                  >
+                    {quoteExpired ? 'Quote expired' : `Quote expires in ${formatCountdown(remainingMs)}`}
+                  </span>
+                  {quoteExpired && (
+                    <button
+                      type="button"
+                      onClick={createPayment}
+                      disabled={busy}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50"
+                    >
+                      Generate fresh address
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <p className="text-xs text-slate-400">
+                {status === 'paid'
+                  ? 'Payment confirmed.'
+                  : `Estimated confirmation: ${confirmationWindow} · ${confirmationCount} confirmations`}
               </p>
+
+              <p className="mt-3 text-xs uppercase tracking-wide text-slate-500">Exact amount</p>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <p className="text-xl font-semibold">{amountLabel}</p>
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(copyAmountValue, (value) => setCopiedAmount(value))}
+                  disabled={!copyAmountValue}
+                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50"
+                >
+                  {copiedAmount ? 'Copied' : 'Copy amount'}
+                </button>
+              </div>
+
               <p className="text-xs uppercase tracking-wide text-slate-500">Deposit address</p>
               <div className="mt-1 flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-sm">
                   {payment.address_in}
                 </code>
-                <button onClick={copyAddress} className="rounded-lg border border-slate-700 px-3 py-2 text-sm">
+                <button
+                  type="button"
+                  onClick={() => void copyToClipboard(payment.address_in, (value) => setCopied(value))}
+                  className="rounded-lg border border-slate-700 px-3 py-2 text-sm"
+                >
                   {copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
@@ -191,7 +433,7 @@ export function CryptoCheckout({ userId, defaultNetwork = 'TRC20' }: { userId: s
 
           {payment.provider === 'static' && (
             <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">
-              {payment.instructions || 'This is a fixed deposit address. After sending USDT, paste the transaction hash below to verify and credit your wallet.'}
+              {payment.instructions || `This is a fixed deposit address. After sending ${asset}, paste the transaction hash below to verify and credit your wallet.`}
             </p>
           )}
 

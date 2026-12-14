@@ -41,6 +41,9 @@ export type FeePolicyLike = {
   max_withdrawal_fee?: number
 }
 
+export const EARLY_EXIT_FEE_BPS = 500
+export const EARLY_EXIT_FEE_PCT = 5
+
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
 export const formatFeePct = (bps: number): string =>
@@ -124,14 +127,15 @@ export function buildFeeSchedule(policy: FeePolicyLike | null | undefined): FeeS
       numberOrZero(source.on_demand_withdrawal_max_fee ?? defaultMaxFee),
       'Later wallet withdrawals follow the published fee rate and minimum.',
     ),
+    // The early-exit rate is fixed by policy; plan or fee-policy metadata cannot lower it.
     early_exit: rule(
       'early_exit',
       'Early exit penalty',
-      numberOrZero(source.early_exit_fee_bps),
+      EARLY_EXIT_FEE_BPS,
       numberOrZero(source.early_exit_min_amount),
-      numberOrZero(source.early_exit_min_fee),
-      numberOrZero(source.early_exit_max_fee),
-      'Withdrawing before your lock period ends follows the early exit penalty.',
+      0,
+      0,
+      `Withdrawing before your lock period ends carries the fixed ${formatFeePct(EARLY_EXIT_FEE_BPS)} early exit penalty.`,
     ),
   }
 }

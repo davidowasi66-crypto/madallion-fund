@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import { HelpCircle } from 'lucide-react'
 import {
@@ -5,9 +7,14 @@ import {
   REFERRAL_DAILY_CREDITED_LIMIT,
   SELF_REFERRAL_MAX_LINKED_ACCOUNTS,
 } from '@/lib/referral-rewards'
+import { MIN_WITHDRAWAL_USDT, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
+import { formatFeePct } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 
 const feeScheduleText =
   'Fees and minimums follow the live ledger fee policy. The plans page, calculator, and withdrawal screens show the current rates and minimums before you confirm.'
+
+const EARLY_EXIT_QUESTION = 'What happens if I need my money early?'
 
 const items: Array<[string, string]> = [
   [
@@ -16,11 +23,11 @@ const items: Array<[string, string]> = [
   ],
   [
     'How do payouts work?',
-    'Interest accrues daily and settles internally on the cadence shown on each live plan: daily for Trial, Starter, Bronze and Silver; monthly for Gold and Platinum; at maturity for Diamond. Principal returns automatically at maturity with no claim step.',
+    'Payout cadence follows the plan. Trial pays all interest upfront at deposit. Starter, Bronze and Silver settle daily; Gold and Platinum settle monthly; Diamond settles at maturity. Monthly settlements use the configured day, or the last day when the month is shorter. Principal returns automatically at maturity with no claim step.',
   ],
   [
     'What happens if I need my money early?',
-    'Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. The penalty is 3% of the amount exited. Unpaid accrued interest on that slice is paid with the exit, and the remaining principal keeps the same rate and maturity date.',
+    'Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. The penalty follows the live ledger fee policy. Unpaid accrued interest on that slice is paid with the exit, and the remaining principal keeps the same rate and maturity date.',
   ],
   [
     'What is growth mode?',
@@ -45,7 +52,7 @@ const items: Array<[string, string]> = [
   ['What fees apply?', feeScheduleText],
   [
     'What are the minimums?',
-    'The headline withdrawal minimum is 10 USDT. Rail minimums are lower: Polygon 5 USDT, BEP20 10 USDT, and TRC20 25 USDT. The first withdrawal is free on Polygon. Each plan card shows its investment minimum and maximum before you invest.',
+    `The headline withdrawal minimum is ${MIN_WITHDRAWAL_USDT} USDT. Rail minimums are lower: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT, BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT, and TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT. The first withdrawal is free on Polygon. Each plan card shows its investment minimum and maximum before you invest.`,
   ],
   [
     'How do referral payments work?',
@@ -70,24 +77,33 @@ const items: Array<[string, string]> = [
 ]
 
 export default function FaqPage() {
+  const { policy } = useFeeSchedule()
+  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExitAnswer =
+    `Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. ` +
+    `The penalty follows the live ledger fee policy${earlyExitBps != null ? ` and is currently ${formatFeePct(earlyExitBps)} of the amount exited` : ''}. ` +
+    `Unpaid accrued interest on that slice is paid with the exit, and the remaining principal keeps the same rate and maturity date.`
+  const resolvedItems = items.map(([question, answer]) =>
+    question === EARLY_EXIT_QUESTION ? [question, earlyExitAnswer] as [string, string] : [question, answer] as [string, string],
+  )
   return (
-    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
+    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#F3F6F2] sm:px-8">
       <div className="mx-auto max-w-3xl">
-        <Link href="/" className="font-bold text-[#0b4537]">Madallion fund</Link>
+        <Link href="/" className="font-bold text-[#F3F6F2]">Madallion fund</Link>
         <div className="mt-20">
-          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">
+          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]">
             <HelpCircle size={14} aria-hidden="true" /> FAQ
           </p>
-          <h1 className="mt-3 text-5xl font-semibold tracking-[-.06em] text-[#0b4537]">Good questions deserve clear answers.</h1>
+          <h1 className="mt-3 text-5xl font-semibold tracking-[-.06em] text-[#F3F6F2]">Good questions deserve clear answers.</h1>
         </div>
-        <div className="mt-12 divide-y divide-[#dfe8e2] border-y border-[#dfe8e2]">
-          {items.map(([q, a]) => (
+        <div className="mt-12 divide-y divide-white/10 border-y border-white/10">
+          {resolvedItems.map(([q, a]) => (
             <article key={q} className="py-7">
-              <h2 className="flex items-start gap-2.5 text-xl font-semibold text-[#0b4537]">
-                <HelpCircle size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <h2 className="flex items-start gap-2.5 text-xl font-semibold text-[#F3F6F2]">
+                <HelpCircle size={20} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />
                 {q}
               </h2>
-              <p className="mt-3 text-sm leading-7 text-[#708079]">{a}</p>
+              <p className="mt-3 text-sm leading-7 text-[#9EB0A8]">{a}</p>
             </article>
           ))}
         </div>

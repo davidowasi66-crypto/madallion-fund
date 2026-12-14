@@ -35,10 +35,16 @@ export type PendingPlan = {
   plan_name: string
   principal: number
   currency?: string
+  rollover_enabled?: boolean
+  rollover_mode?: 'both' | 'principal_only' | 'growth'
   created_at: number
 }
 
-export function rememberPendingPlan(plan: Partial<Plan>, amount?: number) {
+export function rememberPendingPlan(
+  plan: Partial<Plan>,
+  amount?: number,
+  preference?: { rollover_enabled?: boolean; rollover_mode?: 'both' | 'principal_only' | 'growth' },
+) {
   if (typeof window === 'undefined') return
   const planId = Number(plan.id)
   const principal = positiveAmount(amount ?? plan.min_amount)
@@ -52,6 +58,8 @@ export function rememberPendingPlan(plan: Partial<Plan>, amount?: number) {
     plan_name: plan.name || `Plan #${planId}`,
     principal,
     ...(plan.currency ? { currency: plan.currency } : {}),
+    ...(typeof preference?.rollover_enabled === 'boolean' ? { rollover_enabled: preference.rollover_enabled } : {}),
+    ...(preference?.rollover_mode ? { rollover_mode: preference.rollover_mode } : {}),
     created_at: Date.now(),
   }
   window.localStorage.setItem(PENDING_PLAN_KEY, JSON.stringify(pending))
@@ -75,6 +83,10 @@ export function getPendingPlan(): PendingPlan | null {
       plan_name: String(parsed.plan_name ?? `Plan #${planId}`),
       principal,
       ...(parsed.currency ? { currency: String(parsed.currency) } : {}),
+      ...(typeof parsed.rollover_enabled === 'boolean' ? { rollover_enabled: parsed.rollover_enabled } : {}),
+      ...(parsed.rollover_mode === 'both' || parsed.rollover_mode === 'principal_only' || parsed.rollover_mode === 'growth'
+        ? { rollover_mode: parsed.rollover_mode }
+        : {}),
       created_at: createdAt,
     }
   } catch {

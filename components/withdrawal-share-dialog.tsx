@@ -21,6 +21,9 @@ import {
   getWithdrawalCertificate,
 } from '@/lib/withdrawal-certificate-api'
 import { dateLabel, makeQrDataUrl, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId } from '@/lib/shareable-image'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
+import { SocialShareButtons } from '@/components/social-share-buttons'
 
 export type WithdrawalShareDetails = {
   id?: string | number
@@ -91,6 +94,7 @@ function WithdrawalRewardPoster({
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const [shareError, setShareError] = useState('')
+  const referralCode = useMemberReferralCode()
 
   const withdrawalId = withdrawal.id
   const { data: certificate, isLoading: certificateLoading, mutate: mutateCertificate } = useSWR(
@@ -122,8 +126,8 @@ function WithdrawalRewardPoster({
   ).slice(0, 34)
   const date = dateLabel(certificate?.settled_at ?? certificate?.created_at ?? withdrawal.createdAt, 'Today')
   const proofId = certificate?.certificate_id ?? stableShareId('MDF-P', [withdrawalId ?? reference, date, 'withdrawal'])
-  const verifyUrl = signedUrl || `${origin}/proof?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`
-  const plansUrl = `${origin}/plans?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`
+  const verifyUrl = withReferralCode(signedUrl || `${origin}/proof?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`, referralCode)
+  const plansUrl = withReferralCode(`${origin}/plans?utm_source=withdrawal_certificate&utm_medium=share&utm_campaign=withdrawal`, referralCode)
   const displayHost = origin.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const certificateDisplayUrl = (() => {
     if (!signedUrl) return `${displayHost}/proof`
@@ -155,7 +159,7 @@ function WithdrawalRewardPoster({
       reference,
       proofId,
       displayUrl: certificateDisplayUrl,
-      plansUrl: `${displayHost}/plans`,
+      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
       qrDataUrl,
       accentA: '#ffd38a',
       accentB: '#f5b84b',
@@ -165,7 +169,7 @@ function WithdrawalRewardPoster({
       network,
       addressMasked,
     }),
-    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked],
+    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked, referralCode],
   )
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -181,7 +185,7 @@ function WithdrawalRewardPoster({
       reference,
       proofId,
       displayUrl: certificateDisplayUrl,
-      plansUrl: `${displayHost}/plans`,
+      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
       qrDataUrl: qr,
       accentA: '#ffd38a',
       accentB: '#f5b84b',
@@ -344,7 +348,7 @@ function WithdrawalRewardPoster({
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06130F] to-transparent" />
             {signedUrl ? (
               <a
-                href={signedUrl}
+                href={verifyUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/90 px-3 py-1 text-[10px] font-semibold text-[#E7D3A1]"
@@ -366,6 +370,7 @@ function WithdrawalRewardPoster({
           >
             <Share2 size={17} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share withdrawal certificate'}
           </button>
+          <SocialShareButtons url={verifyUrl} text={caption} className="mt-2" />
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -391,7 +396,7 @@ function WithdrawalRewardPoster({
             <div className="flex items-center justify-between gap-2">
               <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{verified ? 'Verified withdrawal certificate' : 'Withdrawal certificate'}</p>
               {signedUrl && (
-                <a href={signedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#b9f47f]">
+                <a href={verifyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#b9f47f]">
                   <Link2 size={10} aria-hidden="true" /> Public link
                 </a>
               )}

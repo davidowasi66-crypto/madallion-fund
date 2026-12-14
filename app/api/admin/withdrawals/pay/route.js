@@ -152,6 +152,62 @@ export async function POST(request) {
       }, { status: 502 })
     }
 
+    // Broadcast through the public route, falling back to the shared helper if the internal call fails.
+    try {
+      const { sendTelegramProof, withdrawalProofUrl, plansUrl } = await import('../../../../../lib/telegram-broadcast')
+      const memberName =
+        context?.user?.name ??
+        context?.member?.name ??
+        withdrawal.user?.name ??
+        withdrawal.member?.name ??
+        withdrawal.user_name ??
+        withdrawal.member_name ??
+        withdrawal.display_name ??
+        ''
+      const txHash =
+        payout?.txid ?? payout?.tx_id ?? payout?.transaction_id ?? payout?.tx_hash ?? payout?.hash ?? payout?.transactionHash ??
+        payout?.data?.txid ?? payout?.data?.tx_id ?? payout?.data?.transaction_id ??
+        payout?.data?.tx_hash ?? payout?.data?.hash ?? payout?.data?.transactionHash ?? ''
+      const payload = {
+        kind: 'withdrawal',
+        amount: net,
+        asset: withdrawal.currency,
+        network,
+        member: memberName,
+        reference: withdrawal.reference,
+        txHash,
+        verifyUrl: withdrawalProofUrl(withdrawalId),
+        plansUrl: plansUrl(),
+      }
+      let delivered = false
+      try {
+        const secret = String(process.env.TELEGRAM_BROADCAST_SECRET || '').trim()
+        const response = await fetch(`${new URL(request.url).origin}/api/telegram/broadcast`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(secret
+              ? { 'x-telegram-broadcast-secret': secret }
+              : token
+                ? { Authorization: `Bearer ${token}` }
+                : {}),
+          },
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        })
+        delivered = response.ok
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '')
+          console.warn('[withdrawals/pay] telegram route failed', response.status, detail.slice(0, 300))
+        }
+      } catch (error) {
+        console.warn('[withdrawals/pay] telegram route unreachable', error)
+      }
+      if (!delivered) await sendTelegramProof(payload)
+    } catch (error) {
+      console.error('[withdrawals/pay] telegram broadcast failed', error)
+    }
+
     return NextResponse.json({ ok: true, status: 'paid', plan, payout, ledger })
   } catch (error) {
     const status = Number(error?.status) || 502

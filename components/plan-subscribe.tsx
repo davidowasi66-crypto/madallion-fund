@@ -10,9 +10,11 @@ import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, 
 import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
-import { isActiveTierConflict, memberSafeError, qualifyReferral } from '@/lib/member-routes'
+import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
 import { cadenceDescription, cadenceLabel } from '@/lib/payout-cadence'
+import { formatFeePct } from '@/lib/fee-schedule'
+import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
 
 const money = (value: number) => `${value.toLocaleString('en-NG')} USDT`
@@ -37,16 +39,16 @@ function createdInvestment(result: unknown, plan: Plan, amount: number): Investm
 export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant?: 'light' | 'dark' | 'gold' | 'plan' }) {
   const router = useRouter()
   const { mutate } = useSWRConfig()
+  const { policy } = useFeeSchedule()
   const { data: planCatalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
-  const [rollover, setRollover] = useState(true)
+  const [rollover, setRollover] = useState(false)
   const [mode, setMode] = useState<'both' | 'principal_only' | 'growth'>('both')
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [tierConflict, setTierConflict] = useState(false)
   const [shareInvestment, setShareInvestment] = useState<Investment | null>(null)
 
   useEffect(() => {
@@ -58,6 +60,13 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
   const minimum = Math.max(0, Number(plan.min_amount ?? 0))
   const maximum = Math.max(0, Number(plan.max_amount ?? 0))
   const growthBonusBps = plan.growth_bonus_bps
+  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExitText =
+    plan.early_exit_allowed === false
+      ? 'Early exit: not available on this plan. First Polygon withdrawal is free.'
+      : earlyExitBps != null
+        ? `Liquidity: exit up to 30% of your original principal once, after day 7 and before the final 7 days. ${formatFeePct(earlyExitBps)} penalty on the exited amount. First Polygon withdrawal is free.`
+        : 'Liquidity: exit up to 30% of your original principal once, after day 7. Live fee applies. First Polygon withdrawal is free.'
   const ctaClass =
     variant === 'plan'
       ? 'plan-cta'
@@ -118,7 +127,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     const nextMaximum = planMaximum(next)
     const safe = Math.max(nextMinimum, nextMaximum > 0 ? Math.min(value, nextMaximum) : value)
     if (!Number.isFinite(safe) || safe <= 0) return
-    rememberPendingPlan(next, safe)
+    rememberPendingPlan(next, safe, { rollover_enabled: rollover, ...(rollover ? { rollover_mode: mode } : {}) })
     setOpen(false)
     router.push(authenticated ? planDepositHref(next, safe) : registerForPlanHref(next, safe))
   }
@@ -135,7 +144,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       return
     }
     setError('')
-    rememberPendingPlan(plan, Number(amount))
+    rememberPendingPlan(plan, Number(amount), { rollover_enabled: rollover, ...(rollover ? { rollover_mode: mode } : {}) })
     setOpen(false)
     router.push(planDepositHref(plan, Number(amount)))
   }
@@ -148,7 +157,6 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     }
     setSubmitting(true)
     setError('')
-    setTierConflict(false)
     setMessage('')
     try {
       const principalMinor = Math.round(Number(amount) * 100)
@@ -157,9 +165,9 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         principal: principalMinor,
         ...(plan.currency ? { currency: plan.currency } : {}),
         rollover_enabled: rollover,
-        rollover_mode: mode === 'growth' ? 'both' : mode,
-        growth: mode === 'growth',
-        rollover_terms: 'one_term',
+        ...(rollover ? { rollover_mode: mode === 'growth' ? 'both' : mode } : {}),
+        ...(rollover ? { growth: mode === 'growth' } : {}),
+        ...(rollover ? { rollover_terms: 'one_term' } : {}),
         ...(plan.cancel_before_days != null ? { cancel_before_days: plan.cancel_before_days } : {}),
       })
       if (!result) {
@@ -171,13 +179,11 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
       if (referralPayoutFrom(result) || referred) await mutate(isReferralSwrKey)
       setMessage('Investment created. Your certificate is ready to share.')
-      setTierConflict(false)
-      setShareInvestment(createdInvestment(result, plan, Number(amount)))
+        setShareInvestment(createdInvestment(result, plan, Number(amount)))
       setOpen(false)
       setAmount('')
     } catch (cause) {
       setError(memberSafeError(cause, 'Unable to create the investment.'))
-      setTierConflict(isActiveTierConflict(cause))
     } finally {
       setSubmitting(false)
     }
@@ -190,8 +196,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         onClick={() => {
           setAmount(minimum ? String(minimum) : '')
           setError('')
-          setTierConflict(false)
-          setOpen(true)
+                setOpen(true)
         }}
         className={`mt-8 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566] focus-visible:ring-offset-2 ${ctaClass}`}
       >
@@ -246,13 +251,18 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                   {capBoundary.nextPlan && (
                     <button
                       type="button"
-                      onClick={() => choosePlanAmount(capBoundary.nextPlan!, Math.max(0, capBoundary.amount - capBoundary.cap))}
+                      onClick={() => choosePlanAmount(capBoundary.nextPlan!, capBoundary.nextPlanAmount)}
                       className="inline-flex min-h-9 items-center rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
                     >
-                      Open {capBoundary.nextPlan.name}
+                      Open {capBoundary.nextPlan.name} with {money(capBoundary.nextPlanAmount)}
                     </button>
                   )}
                 </div>
+                {capBoundary.leftover > 0 && (
+                  <p className="mt-2 text-[10px] leading-4 text-[#F3E4BE]">
+                    {money(capBoundary.leftover)} will remain after that tier. The deposit page will suggest the next active tier for it.
+                  </p>
+                )}
               </div>
             )}
 
@@ -280,53 +290,63 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Settlement</p>
               <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">{cadenceLabel(plan)}</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">{cadenceDescription(plan)}</p>
-              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Early exit: not available</p>
-              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">One active position per tier. Additional deposits in the same tier are blocked until it matures.</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">{earlyExitText}</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Each position keeps its own maturity date. Use Top up to add to an existing position, or open another position in this tier.</p>
               <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">Principal returns automatically at maturity. No claim step.</p>
             </div>
 
             <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Reinvestment preference</p>
-                  <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Auto-reinvest & growth</p>
-                  <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
-                    At maturity, principal returns automatically. Turn this on only if you want to renew the plan with your chosen balance.
-                    {growthBonusBps != null ? `Growth mode compounds 100% daily at +${(growthBonusBps / 100).toFixed(2)}%/day with no settlements for the fixed term. This is a standing preference, not a one-time action.` : 'Growth mode compounds 100% daily for the fixed term with no settlements. The live plan sets the bonus rate. This is a standing preference, not a one-time action.'}
-                  </p>
-                </div>
+              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#94A69D]">At maturity</p>
+              <p className="mt-1 text-sm font-semibold text-[#EAF2ED]">Choose what happens to this position</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
+                Payout is the default. Auto-rollover renews the position at maturity; the live plan sets any rollover or growth bonus. You can change this later.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Maturity preference">
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={rollover}
-                  aria-label={`Auto-reinvest earnings is ${rollover ? 'on' : 'off'}. Turn ${rollover ? 'off' : 'on'}.`}
-                  onClick={() => setRollover((current) => !current)}
-                  className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[10px] font-bold transition ${rollover ? 'border-transparent bg-[#C7A566] text-[#171208]' : 'border-white/10 bg-white/5 text-[#EAF2ED]'}`}
+                  aria-pressed={!rollover}
+                  onClick={() => setRollover(false)}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${!rollover ? 'border-transparent bg-[#C7A566] text-[#171208]' : 'border-white/10 bg-white/5 text-[#EAF2ED]'}`}
                 >
-                  <span className={`relative inline-flex h-4 w-7 rounded-full transition ${rollover ? 'bg-black/20' : 'bg-white/15'}`} aria-hidden="true">
-                    <span className={`absolute top-0.5 size-3 rounded-full bg-current transition-transform ${rollover ? 'translate-x-3' : 'translate-x-0.5'}`} />
-                  </span>
-                  {rollover ? 'On' : 'Off'}
+                  Payout at maturity
+                  <span className={`mt-1 block text-[10px] font-normal ${!rollover ? 'text-[#171208]/70' : 'text-[#94A69D]'}`}>Principal + settled earnings to your wallet.</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={rollover}
+                  onClick={() => setRollover(true)}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${rollover ? 'border-transparent bg-[#C7A566] text-[#171208]' : 'border-white/10 bg-white/5 text-[#EAF2ED]'}`}
+                >
+                  Auto-rollover +bonus
+                  <span className={`mt-1 block text-[10px] font-normal ${rollover ? 'text-[#171208]/70' : 'text-[#94A69D]'}`}>Renew at maturity. The live plan sets any bonus.</span>
                 </button>
               </div>
-              <label className="mt-3 block">
-                <span className="text-xs text-[#94A69D]">What gets reinvested</span>
-                <select value={mode} onChange={(e) => {
-                  const next = e.target.value as 'both' | 'principal_only' | 'growth'
-                  setMode(next)
-                  if (next === 'growth') setRollover(true)
-                }} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
-                  <option value="both">Principal + earnings</option>
-                  <option value="principal_only">Principal only (earnings to wallet)</option>
-                  <option value="growth">{growthBonusBps != null ? `Growth · 100% compounds, no settlements (+${(growthBonusBps / 100).toFixed(2)}%/day)` : 'Growth · 100% compounds, no settlements'}</option>
-                </select>
-              </label>
-              <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">
-                {mode === 'growth'
-                  ? 'Frequency: daily compounding · no settlements · Destination: same plan · fixed term.'
-                  : 'Frequency: at maturity · Destination: same plan.'}{' '}
-                You can change this later from the investment.
-              </p>
+              {rollover ? (
+                <>
+                  <label className="mt-3 block">
+                    <span className="text-xs text-[#94A69D]">What gets reinvested</span>
+                    <select value={mode} onChange={(e) => {
+                      const next = e.target.value as 'both' | 'principal_only' | 'growth'
+                      setMode(next)
+                      if (next === 'growth') setRollover(true)
+                    }} className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-[#EAF2ED] outline-none focus:border-[#C7A566]">
+                      <option value="both">Principal + earnings</option>
+                      <option value="principal_only">Principal only (earnings to wallet)</option>
+                      <option value="growth">{growthBonusBps != null ? `Growth · 100% compounds, no settlements (+${(growthBonusBps / 100).toFixed(2)}%/day)` : 'Growth · 100% compounds, no settlements'}</option>
+                    </select>
+                  </label>
+                  <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">
+                    {mode === 'growth'
+                      ? 'Frequency: daily compounding · no settlements · Destination: same plan · fixed term.'
+                      : 'Frequency: at maturity · Destination: same plan.'}{' '}
+                    You can change this later from the investment.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-[10px] leading-4 text-[#94A69D]">
+                  Principal and settled earnings return to your wallet automatically at maturity. No claim step.
+                </p>
+              )}
             </div>
 
             <button disabled={submitting || Boolean(amountError())} className="plan-cta mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-60">
@@ -350,11 +370,6 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             {error && (
               <div role="alert" className="mt-3 rounded-xl border border-rose-300/30 bg-rose-300/10 p-3 text-xs text-rose-200">
                 <p>{error}</p>
-                {tierConflict && (
-                  <Link href="/dashboard/investments" className="mt-2 inline-block font-semibold underline">
-                    View your active position
-                  </Link>
-                )}
               </div>
             )}
           </form>

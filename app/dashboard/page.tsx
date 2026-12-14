@@ -3,27 +3,38 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import {
   Activity,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   Bell,
   ChevronRight,
   CircleCheck,
   Clock3,
+  Download,
   FileText,
   Gift,
   Layers,
   LogOut,
   Menu,
+  Sparkles,
   Users,
   Wallet,
+  X,
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
+import { ReferralPayoutPrompt, SettledWithdrawalPrompt } from '@/components/share-prompts'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
+import { getMyInvestments, type Investment } from '@/lib/investment-api'
+import { loadPayoutDestination, PAYOUT_DESTINATION_SWR_KEY } from '@/lib/payout-destination'
+import { toTimestamp } from '@/lib/pending-route'
+import { antiThrottleSwrConfig } from '@/lib/swr'
+import { downloadCsv, type CsvValue } from '@/lib/csv'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
 import { getReferralCredits, type ReferralCredits } from '@/lib/member-routes'
 import {
@@ -75,12 +86,16 @@ export default function DashboardPage() {
   const [hideBalance, setHideBalance] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [showInvestmentTracking, setShowInvestmentTracking] = useState(false)
+  const [memberInvestmentsKey, setMemberInvestmentsKey] = useState<string | null>(null)
+  const [showPayoutCheck, setShowPayoutCheck] = useState(false)
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false)
 
   useEffect(() => {
     let mounted = true
 
     async function load() {
-      if (!getXanoSession()?.authenticated) {
+      const session = getXanoSession()
+      if (!session?.authenticated) {
         clearXanoSession()
         router.replace('/login?next=/dashboard')
         return
@@ -210,6 +225,28 @@ export default function DashboardPage() {
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetries])
 
+  const { data: memberInvestments = [] } = useSWR<Investment[]>(
+    memberInvestmentsKey,
+    getMyInvestments,
+    { ...antiThrottleSwrConfig, revalidateOnFocus: false },
+  )
+  const { data: payoutDestination } = useSWR(
+    showPayoutCheck ? PAYOUT_DESTINATION_SWR_KEY : null,
+    loadPayoutDestination,
+    { ...antiThrottleSwrConfig, revalidateOnFocus: false },
+  )
+
+  useEffect(() => {
+    const userId = getXanoSession()?.user_id ?? 'me'
+    setOnboardingDismissed(window.localStorage.getItem(`madallion-onboarding-dismissed-${userId}`) === '1')
+  }, [])
+
+  function dismissOnboarding() {
+    const userId = getXanoSession()?.user_id ?? 'me'
+    window.localStorage.setItem(`madallion-onboarding-dismissed-${userId}`, '1')
+    setOnboardingDismissed(true)
+  }
+
   async function loadStatement(accountId: string) {
     setStatementAccount(accountId)
     setStatement(null)
@@ -234,6 +271,24 @@ export default function DashboardPage() {
 
   const role = String(profile?.role ?? '').toLowerCase()
   const isAdmin = role === 'admin' || role === 'superadmin'
+
+  useEffect(() => {
+    if (!ready || rateLimited || isAdmin) return
+    const session = getXanoSession()
+    if (!session?.authenticated) return
+    const timer = window.setTimeout(
+      () => setMemberInvestmentsKey(`member-investments-${session.user_id || 'me'}`),
+      3_500,
+    )
+    return () => window.clearTimeout(timer)
+  }, [ready, rateLimited, isAdmin])
+
+  useEffect(() => {
+    if (!ready || rateLimited || isAdmin) return
+    const timer = window.setTimeout(() => setShowPayoutCheck(true), 4_000)
+    return () => window.clearTimeout(timer)
+  }, [ready, rateLimited, isAdmin])
+
   const currency = String(profile?.currency ?? profile?.base_currency ?? accounts[0]?.currency ?? 'USDT')
   const referralAvailable = Math.max(0, toNumeric(referralCredits?.available))
   const referralAccountIncluded = accounts.some((account) =>
@@ -256,7 +311,75 @@ export default function DashboardPage() {
   )
   const deposits = useMemo(() => transactionTotal(transactions, 'deposit'), [transactions])
   const withdrawals = useMemo(() => transactionTotal(transactions, 'withdraw'), [transactions])
+  const activeMemberInvestments = useMemo(
+    () =>
+      memberInvestments.filter((investment) => {
+        const status = String(investment.status ?? 'active').toLowerCase()
+        if (/settled|completed|closed|paid|matured|refunded|cancelled/.test(status)) return false
+        const maturity = toTimestamp(
+          investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
+        )
+        return maturity == null || maturity > Date.now()
+      }),
+    [memberInvestments],
+  )
+  const depositDone = deposits > 0 || balance > 0
+  const planDone = activeMemberInvestments.length > 0
+  const payoutDone = Boolean(payoutDestination)
+  const onboardingComplete = depositDone && planDone && payoutDone
+  const showOnboarding = !isAdmin && !onboardingDismissed && !onboardingComplete
+  const onboardingSteps = [
+    {
+      title: 'Deposit USDT',
+      detail: 'Fund your wallet with at least 10 USDT. Polygon is the lowest-friction rail.',
+      href: '/dashboard/wallet?mode=deposit',
+      done: depositDone,
+    },
+    {
+      title: 'Activate a plan',
+      detail: 'Start with the Trial plan or pick a term that fits your timeline.',
+      href: '/plans',
+      done: planDone,
+    },
+    {
+      title: 'Save payout wallet',
+      detail: 'Add the USDT address where withdrawals should land.',
+      href: '/dashboard/wallet?mode=withdraw',
+      done: payoutDone,
+    },
+  ]
+  const onboardingDoneCount = onboardingSteps.filter((step) => step.done).length
   const statementRows = rowsFrom(statement, 'postings', 'entries', 'transactions', 'items', 'data')
+
+  function downloadStatementCsv() {
+    if (!statement) return
+    const selected = accounts.find((account) => String(account.id ?? account.account_id ?? '') === statementAccount)
+    const accountName = String(selected?.name ?? selected?.account_name ?? (statementAccount || 'account'))
+    const opening = fromMinorUnits(statement.opening_balance ?? statement.openingBalance)
+    const closing = fromMinorUnits(statement.closing_balance ?? statement.closingBalance)
+    const rows: CsvValue[][] = [
+      ['Madallion Fund account statement'],
+      ['Account', accountName],
+      ['Currency', String(statement.currency ?? currency)],
+      ['Opening balance', opening.toFixed(2)],
+      ['Closing balance', closing.toFixed(2)],
+      ['Generated at', new Date().toISOString()],
+      [],
+      ['Date', 'Description', 'Reference', 'Type', 'Amount', 'Currency', 'Status'],
+      ...statementRows.map((entry) => [
+        String(entry.date ?? entry.created_at ?? entry.posted_at ?? ''),
+        String(entry.description ?? entry.narration ?? entry.reference ?? 'Posting'),
+        String(entry.reference ?? entry.id ?? ''),
+        String(entry.type ?? entry.kind ?? entry.category ?? ''),
+        fromMinorUnits(entry.amount ?? entry.value).toFixed(2),
+        String(entry.currency ?? statement.currency ?? currency),
+        String(entry.status ?? ''),
+      ]),
+    ]
+    const safeName = accountName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'account'
+    downloadCsv(`madallion-statement-${safeName}-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+  }
+
   const displayName = String(profile?.name ?? profile?.full_name ?? profile?.email ?? 'Member')
   const greeting = useMemo(() => {
     const hour = new Date().getHours()
@@ -447,6 +570,59 @@ export default function DashboardPage() {
             </div>
           )}
 
+          {showOnboarding && (
+            <section className="mt-4 rounded-3xl border border-[#d7e8c9] bg-[#f7fbf3] p-5 soft-3d" aria-labelledby="first-60-title">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#65a85c]">
+                    <Sparkles size={13} aria-hidden="true" />
+                    First 60 seconds
+                  </p>
+                  <h2 id="first-60-title" className="mt-1 text-lg font-semibold text-[#0b4537]">Three steps to your first payout</h2>
+                  <p className="mt-1 text-xs leading-5 text-[#60716b]">Follow the lowest-friction path: deposit, activate the Trial plan, then save where payouts should land.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissOnboarding}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-[#708079] hover:bg-white"
+                  aria-label="Hide onboarding checklist"
+                >
+                  <X size={13} aria-hidden="true" /> Hide
+                </button>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e3edde]">
+                  <div className="h-full rounded-full bg-[#2f7a4a] transition-all" style={{ width: `${(onboardingDoneCount / onboardingSteps.length) * 100}%` }} />
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#60716b]">{onboardingDoneCount}/{onboardingSteps.length}</span>
+              </div>
+
+              <ol className="mt-4 space-y-2">
+                {onboardingSteps.map((step, index) => (
+                  <li key={step.title}>
+                    <Link
+                      href={step.href}
+                      className={`flex items-start gap-3 rounded-2xl border px-3.5 py-3 transition ${step.done ? 'border-[#cfe4c1] bg-white' : 'border-[#dfe8e2] bg-white hover:border-[#9bc37f]'}`}
+                    >
+                      <span className={`mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full ${step.done ? 'bg-[#2f7a4a] text-white' : 'bg-[#eef4ea] text-[#315b3d]'}`}>
+                        {step.done ? <CircleCheck size={16} aria-hidden="true" /> : <span className="text-xs font-bold">{index + 1}</span>}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#0b4537]">
+                          {step.title}
+                          {step.done && <span className="text-[10px] font-bold uppercase tracking-[.12em] text-[#2f7a4a]">Done</span>}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-[#60716b]">{step.detail}</span>
+                      </span>
+                      {!step.done && <ArrowRight size={15} className="mt-1 shrink-0 text-[#2f7a4a]" aria-hidden="true" />}
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           <div className="mt-5 grid grid-cols-4 gap-3">
             <QuickTile href="/dashboard/investments" label="Invest" icon={<Layers size={18} />} tone="violet" />
             <QuickTile href="/dashboard/activity" label="Activity" icon={<FileText size={18} />} tone="blue" />
@@ -551,6 +727,15 @@ export default function DashboardPage() {
                 <FileText size={16} />
                 {statementLoading ? 'Loading…' : 'Load statement'}
               </button>
+              <button
+                type="button"
+                disabled={!statement || statementLoading}
+                onClick={downloadStatementCsv}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#dfe8e2] bg-white px-4 py-2 text-sm font-semibold text-[#0b4537] disabled:opacity-50"
+              >
+                <Download size={16} />
+                Download CSV statement
+              </button>
             </div>
             {statementError && (
               <p role="alert" className="mt-4 text-sm text-red-600">
@@ -582,6 +767,8 @@ export default function DashboardPage() {
       </div>
 
       <InviteEarnPopup />
+      <SettledWithdrawalPrompt transactions={transactions} />
+      <ReferralPayoutPrompt transactions={transactions} />
       <MemberTabBar />
     </main>
   )

@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
-import { CheckCircle2, Copy, Download, Link2, MessageCircle, Share2, X } from 'lucide-react'
+import { CheckCircle2, Copy, Download, Link2, Share2, X } from 'lucide-react'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
 import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { certificateIsVerified } from '@/lib/certificate-verification'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
+import { SocialShareButtons } from '@/components/social-share-buttons'
 
 type Row = Record<string, any>
 
@@ -198,6 +201,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const [shareError, setShareError] = useState('')
+  const referralCode = useMemberReferralCode()
   const kind = String(transaction.type ?? transaction.kind ?? transaction.description ?? '').toLowerCase()
   const rawTransactionAmount = Number(transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
   const withdrawal = /withdraw|cash.?out|payout|disbur/.test(kind) || rawTransactionAmount < 0
@@ -226,8 +230,8 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   ).slice(0, 34)
   const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
   const proofId = certificate?.certificate_id ?? stableShareId(withdrawal ? 'MDF-P' : 'MDF-D', [transaction.id ?? reference, date, kind])
-  const verifyUrl = signedUrl || `${origin}/proof?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`
-  const plansUrl = `${origin}/plans?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`
+  const verifyUrl = withReferralCode(signedUrl || `${origin}/proof?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`, referralCode)
+  const plansUrl = withReferralCode(`${origin}/plans?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`, referralCode)
   const displayHost = origin.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const certificateDisplayUrl = (() => {
     if (!signedUrl) return `${displayHost}/proof`
@@ -259,7 +263,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       reference,
       proofId,
       displayUrl: certificateDisplayUrl,
-      plansUrl: `${displayHost}/plans`,
+      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
       qrDataUrl,
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
@@ -269,7 +273,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       network,
       addressMasked,
     }),
-    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified, asset, network, addressMasked],
+    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified, asset, network, addressMasked, referralCode],
   )
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
 
@@ -287,7 +291,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       reference,
       proofId,
       displayUrl: certificateDisplayUrl,
-      plansUrl: `${displayHost}/plans`,
+      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
       qrDataUrl: qr,
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
@@ -420,9 +424,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
               <button type="button" disabled={busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-50">
                 <Download size={14} aria-hidden="true" /> Download
               </button>
-              <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
-                <MessageCircle size={14} aria-hidden="true" /> WhatsApp
-              </a>
+              <SocialShareButtons url={safeHttpsUrl(verifyUrl) || plansUrl} text={caption} className="w-full" />
               <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
                 {copied ? <CheckCircle2 size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? 'Caption copied' : 'Copy caption'}
               </button>

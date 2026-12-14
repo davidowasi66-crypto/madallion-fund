@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import useSWR from 'swr'
 import {
   ArrowDownToLine,
   ArrowLeftRight,
@@ -34,6 +35,7 @@ import {
   X,
 } from 'lucide-react'
 import { clearXanoSession, xanoMe } from '@/lib/xano-auth'
+import { getAdminDashboard } from '@/lib/xano-admin'
 
 type JsonRecord = Record<string, unknown>
 
@@ -53,12 +55,15 @@ const groups: { label: string; items: { href: string; label: string; icon: Lucid
   { label: 'People', items: [
     { href: '/admin/users', label: 'Users', icon: UsersRound },
     { href: '/admin/referrals', label: 'Referrals', icon: Gift },
+    { href: '/admin/partners', label: 'Partners', icon: Handshake },
   ] },
-  { label: 'Money', items: [
+  { label: 'Ledger', items: [
     { href: '/admin/liabilities', label: 'Liability & Settlement', icon: Scale },
     { href: '/admin/ledger', label: 'Ledger', icon: BookOpen },
     { href: '/admin/ledger-tools', label: 'Ledger Tools', icon: Wrench },
     { href: '/admin/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  ] },
+  { label: 'Payments', items: [
     { href: '/admin/deposits', label: 'Deposits', icon: ArrowDownToLine },
     { href: '/admin/withdrawals', label: 'Withdrawals', icon: ArrowUpFromLine },
     { href: '/admin/disbursements', label: 'Disbursements', icon: Banknote },
@@ -69,13 +74,22 @@ const groups: { label: string; items: { href: string; label: string; icon: Lucid
     { href: '/admin/wallet-sweeps', label: 'Wallet Sweeps', icon: Snowflake },
     { href: '/admin/payment-events', label: 'Payment Events', icon: Webhook },
     { href: '/admin/reconciliation', label: 'Reconciliation', icon: ShieldAlert },
-    { href: '/admin/partners', label: 'Partners', icon: Handshake },
+  ] },
+  { label: 'Products', items: [
     { href: '/admin/accruals', label: 'Accruals', icon: CalendarClock },
     { href: '/admin/maturities', label: 'Maturity Payouts', icon: CalendarClock },
     { href: '/admin/certificates', label: 'Certificates', icon: ShieldCheck },
   ] },
   { label: 'System', items: [{ href: '/admin/settings', label: 'Settings', icon: Settings }] },
 ]
+
+function pendingBadge(href: string, counts?: { total_pending_approvals: number; pending_deposits: number; pending_withdrawals: number }): number {
+  if (!counts) return 0
+  if (href === '/admin/approvals') return counts.total_pending_approvals
+  if (href === '/admin/deposits') return counts.pending_deposits
+  if (href === '/admin/withdrawals') return counts.pending_withdrawals
+  return 0
+}
 
 export function AdminShell({ children, title, eyebrow }: { children: React.ReactNode; title: string; eyebrow: string }) {
   const pathname = usePathname()
@@ -84,6 +98,13 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
   const [checking, setChecking] = useState(true)
   const [allowed, setAllowed] = useState(false)
   const [role, setRole] = useState('')
+  const { data: dashboard } = useSWR(allowed ? 'admin-dashboard' : null, getAdminDashboard, {
+    revalidateOnFocus: false,
+    revalidateIfStale: false,
+    refreshInterval: 60_000,
+    dedupingInterval: 60_000,
+  })
+  const counts = dashboard?.counts
 
   useEffect(() => {
     xanoMe()
@@ -107,7 +128,38 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
     <aside className={`fixed inset-y-0 left-0 z-50 w-60 overflow-y-auto border-r border-slate-800 bg-[#0d1522] p-4 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
       <div className="flex items-center justify-between"><Link href="/" className="flex items-center gap-2 font-semibold text-white"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-300">M</span> Madallion</Link><button className="rounded-lg border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X size={16} /></button></div>
       <div className="mt-7 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2"><p className="text-[9px] uppercase tracking-[.18em] text-slate-500">Environment</p><p className="mt-1 text-sm font-medium text-slate-200">Production</p></div>
-      <nav className="mt-7 space-y-6" aria-label="Admin navigation">{groups.map((group) => <div key={group.label}><p className="mb-2 px-2 text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p><div className="space-y-1">{group.items.map((item) => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${pathname === item.href ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-800/60'}`}><Icon size={16} strokeWidth={2} className={pathname === item.href ? 'text-emerald-300' : 'text-slate-400'} /><span>{item.label}</span></Link> })}</div></div>)}</nav>
+      <nav className="mt-7 space-y-6" aria-label="Admin navigation">
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="mb-2 px-2 text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon
+                const active = pathname === item.href
+                const badge = pendingBadge(item.href, counts)
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${active ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-800/60'}`}
+                  >
+                    <Icon size={16} strokeWidth={2} className={active ? 'text-emerald-300' : 'text-slate-400'} />
+                    <span>{item.label}</span>
+                    {badge > 0 && (
+                      <span
+                        className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+                        aria-label={`${badge} pending`}
+                      >
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
       <div className="mt-8 rounded-xl border border-emerald-400/15 bg-emerald-400/5 p-3"><p className="text-xs font-semibold text-emerald-300">Access role</p><p className="mt-1 text-sm text-white">{role}</p></div>
     </aside>
     <div className="lg:pl-60"><header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0a111c]/90 px-5 py-3 backdrop-blur-xl sm:px-7"><div className="flex items-center gap-4"><button className="rounded-xl border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button><div><p className="text-[10px] uppercase tracking-[.18em] text-slate-500">{eyebrow}</p><h1 className="mt-1 text-xl font-semibold text-white">{title}</h1></div></div></header><main className="p-5 sm:p-7">{children}</main></div>

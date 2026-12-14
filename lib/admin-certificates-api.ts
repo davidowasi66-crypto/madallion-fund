@@ -4,6 +4,7 @@ import { certificateIsVerified, investmentCertificateIsVerified } from '@/lib/ce
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { safeShareUrl } from '@/lib/share-api'
 import { getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
+import { getAdminInvestments, getAdminPending } from '@/lib/xano-admin'
 
 export type AdminCertificateKind = 'withdrawal' | 'investment'
 
@@ -130,4 +131,67 @@ export async function createAdminCertificateShare(
     if (isPendingRoute(cause)) return null
     throw cause
   }
+}
+
+function isoFromTimestamp(value: unknown): string | undefined {
+  if (value == null || value === '') return undefined
+  const numeric = Number(value)
+  if (Number.isFinite(numeric) && numeric > 0) {
+    const ms = numeric < 1e12 ? numeric * 1000 : numeric
+    return new Date(ms).toISOString()
+  }
+  const parsed = Date.parse(String(value))
+  return Number.isNaN(parsed) ? undefined : new Date(parsed).toISOString()
+}
+
+function normalizeRecentWithdrawal(row: Record<string, unknown>): AdminCertificateRecord {
+  const user = (row.user ?? {}) as Record<string, unknown>
+  const status = String(row.status ?? 'pending')
+  return {
+    kind: 'withdrawal',
+    id: String(row.id ?? ''),
+    certificateId: String(row.certificate_id ?? row.reference ?? row.id ?? ''),
+    status,
+    verified: certificateIsVerified(row.is_verified, status),
+    amount: optionalNumber(row.amount),
+    currency: optionalString(row.currency) ?? 'USDT',
+    holder: optionalString(user.name ?? user.email ?? row.masked_member_name ?? row.member_alias),
+    reference: optionalString(row.reference ?? row.gateway_ref ?? row.tx_hash),
+    issuedAt: isoFromTimestamp(row.settled_at ?? row.created_at),
+    raw: row,
+  }
+}
+
+function normalizeRecentInvestment(row: Record<string, unknown>): AdminCertificateRecord {
+  const user = (row.user ?? {}) as Record<string, unknown>
+  const plan = (row.plan ?? {}) as Record<string, unknown>
+  const status = String(row.status ?? '')
+  return {
+    kind: 'investment',
+    id: String(row.id ?? ''),
+    certificateId: String(row.certificate_id ?? row.id ?? ''),
+    status,
+    verified: investmentCertificateIsVerified(row.is_verified, status),
+    amount: optionalNumber(row.principal ?? row.amount),
+    currency: optionalString(row.currency) ?? 'USDT',
+    holder: optionalString(user.name ?? user.email),
+    reference: optionalString(plan.name ?? row.plan_name),
+    issuedAt: isoFromTimestamp(row.created_at),
+    raw: row,
+  }
+}
+
+/** Recent withdrawal and investment records, normalized for the certificate console. */
+export async function loadRecentAdminCertificates(limit = 8): Promise<AdminCertificateRecord[]> {
+  const [withdrawals, investments] = await Promise.all([
+    getAdminPending({ p_kind: 'withdrawals', per_page: limit }),
+    getAdminInvestments({ per_page: limit }),
+  ])
+  return [
+    ...withdrawals.items.map((row) => normalizeRecentWithdrawal(row as unknown as Record<string, unknown>)),
+    ...investments.items.map((row) => normalizeRecentInvestment(row as unknown as Record<string, unknown>)),
+  ]
+    .filter((record) => record.id)
+    .sort((a, b) => (Date.parse(b.issuedAt ?? '') || 0) - (Date.parse(a.issuedAt ?? '') || 0))
+    .slice(0, limit)
 }

@@ -12,7 +12,7 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
   const params = await searchParams
-  const raw = params.withdrawal_id ?? params.id
+  const raw = params.withdrawal_id ?? params.id ?? params.ref
   const id = Array.isArray(raw) ? raw[0] : raw
   const certificate = id ? await getPublicWithdrawalCertificate(id).catch(() => null) : null
   if (!certificate) return { title: 'Public ledger proof — Madallion Fund' }
@@ -31,13 +31,13 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 
 export default function ProofPage() {
   return (
-    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
+    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#F3F6F2] sm:px-8">
       <div className="mx-auto max-w-5xl">
-        <Link href="/" className="font-bold text-[#0b4537]">Madallion fund</Link>
+        <Link href="/" className="font-bold text-[#F3F6F2]">Madallion fund</Link>
         <header className="mt-20 max-w-2xl">
-          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]"><FileCheck2 size={14} aria-hidden="true" /> Public ledger activity</p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] text-[#0b4537] sm:text-5xl">Proof, in public.</h1>
-          <p className="mt-5 text-base leading-7 text-[#60716b] sm:text-lg">
+          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]"><FileCheck2 size={14} aria-hidden="true" /> Public ledger activity</p>
+          <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] text-[#F3F6F2] sm:text-5xl">Proof, in public.</h1>
+          <p className="mt-5 text-base leading-7 text-[#9EB0A8] sm:text-lg">
             Live deposits, withdrawals, and payouts appear here when returned by the ledger. Sample activity is shown only as a preview until live entries arrive. Investor names are masked.
           </p>
         </header>
@@ -47,7 +47,7 @@ export default function ProofPage() {
         </section>
         <Suspense fallback={null}><PublicProofVerification /></Suspense>
         <PaymentProofGallery />
-        <Link href="/register" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#0b4537] px-5 py-3 text-sm font-semibold text-white">
+        <Link href="/register" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#C7A566] px-5 py-3 text-sm font-semibold text-[#171208] transition hover:brightness-105">
           <ArrowRight size={16} aria-hidden="true" />
           Create your account
         </Link>

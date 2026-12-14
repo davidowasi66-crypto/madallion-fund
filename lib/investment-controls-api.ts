@@ -1,5 +1,6 @@
 import { xanoRequest } from '@/lib/xano-auth'
 import { isPendingRoute } from '@/lib/pending-route'
+import { EARLY_EXIT_FEE_BPS, EARLY_EXIT_FEE_PCT } from '@/lib/fee-schedule'
 
 /** GET /api:ledger-api/fee-policy — published fee schedule for the member's currency. */
 export type InvestmentFeePolicy = {
@@ -95,6 +96,7 @@ export type InvestmentTopUpResult = {
   investment_id?: string
   principal?: number
   new_principal?: number
+  accrued_total?: number
   added_amount?: number
   cap?: number
   topup_ref?: string
@@ -217,12 +219,11 @@ export async function getFeePolicy(asset?: string, network?: string): Promise<In
       withdrawal_fee_pct: withdrawalPct,
       deposit_fee_bps: optionalNumber(body.deposit_fee_bps),
       rollover_fee_bps: optionalNumber(body.rollover_fee_bps),
-      early_exit_fee_bps:
-        optionalNumber(body.early_exit_fee_bps) ?? optionalNumber(body.early_exit_penalty_bps),
-      early_exit_penalty_pct: optionalNumber(body.early_exit_penalty_pct),
+      early_exit_fee_bps: EARLY_EXIT_FEE_BPS,
+      early_exit_penalty_pct: EARLY_EXIT_FEE_PCT,
       early_exit_min_amount: optionalNumber(body.early_exit_min_amount),
-      early_exit_min_fee: optionalNumber(body.early_exit_min_fee),
-      early_exit_max_fee: optionalNumber(body.early_exit_max_fee),
+      early_exit_min_fee: 0,
+      early_exit_max_fee: 0,
       min_withdrawal_fee: optionalNumber(body.min_withdrawal_fee),
       max_withdrawal_fee: optionalNumber(body.max_withdrawal_fee),
       maturity_principal_fee_bps: optionalNumber(body.maturity_principal_fee_bps),
@@ -439,6 +440,7 @@ export async function acceptRolloverOffer(
 export async function topUpInvestment(
   investmentId: string | number,
   amount: number,
+  source: 'wallet' | 'direct' | 'accrued' = 'wallet',
 ): Promise<InvestmentTopUpResult | null> {
   try {
     const body = unwrap(
@@ -449,7 +451,7 @@ export async function topUpInvestment(
           method: 'POST',
           body: JSON.stringify({
             amount,
-            source: 'wallet',
+            source,
             idempotency_key: idempotencyKey(),
           }),
         },
@@ -465,6 +467,7 @@ export async function topUpInvestment(
       investment_id: optionalString(body.investment_id) ?? String(investmentId),
       principal: optionalNumber(body.principal),
       new_principal: optionalNumber(body.new_principal),
+      accrued_total: optionalNumber(body.accrued_total),
       added_amount: optionalNumber(body.added_amount),
       cap: optionalNumber(body.cap),
       topup_ref: optionalString(body.topup_ref),

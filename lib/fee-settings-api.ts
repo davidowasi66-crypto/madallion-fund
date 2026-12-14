@@ -1,5 +1,6 @@
 import { xanoAdminFunctionRequest } from '@/lib/xano-auth'
 import type { CryptoNetwork, Stablecoin } from '@/lib/stablecoins'
+import { EARLY_EXIT_FEE_BPS } from '@/lib/fee-schedule'
 
 export type FeeKey =
   | 'deposit'
@@ -57,20 +58,23 @@ export async function getFeeSettings(): Promise<FeeSettingRecord[]> {
 }
 
 export async function saveFeeSetting(input: FeeSettingInput): Promise<FeeSettingRecord | null> {
+  const normalized: FeeSettingInput = input.fee_key === 'early_exit'
+    ? { ...input, enabled: true, fee_bps: EARLY_EXIT_FEE_BPS, min_fee: 0, max_fee: 0 }
+    : input
   const response = await xanoAdminFunctionRequest<Record<string, any>>('/admin/fee-settings', {
     method: 'POST',
     body: JSON.stringify({
-      ...(input.id ? { id: input.id } : {}),
-      fee_key: input.fee_key,
-      label: input.label,
-      enabled: input.enabled,
-      fee_bps: input.fee_bps,
-      min_fee: input.min_fee,
-      max_fee: input.max_fee,
-      min_amount: input.min_amount,
-      asset: input.asset,
-      network: input.network,
-      notes: input.notes ?? null,
+      ...(normalized.id ? { id: normalized.id } : {}),
+      fee_key: normalized.fee_key,
+      label: normalized.label,
+      enabled: normalized.enabled,
+      fee_bps: normalized.fee_bps,
+      min_fee: normalized.min_fee,
+      max_fee: normalized.max_fee,
+      min_amount: normalized.min_amount,
+      asset: normalized.asset,
+      network: normalized.network,
+      notes: normalized.notes ?? null,
     }),
   })
   const body = asRecord(response)

@@ -78,11 +78,6 @@ export function backendMessage(cause: unknown): string {
     .trim()
 }
 
-/** Xano enforces one active position per plan tier; this detects its rejection. */
-export function isActiveTierConflict(cause: unknown): boolean {
-  return /already have an active (position|investment|deposit)|active position in (that|this) tier/i.test(backendMessage(cause))
-}
-
 /** Member-facing friendly error — never surface backend/provider names or raw stack. */
 export function memberSafeError(cause: unknown, fallback = 'Something went wrong. Please try again.'): string {
   const raw = backendMessage(cause)

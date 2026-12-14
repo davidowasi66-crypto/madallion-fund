@@ -8,6 +8,8 @@ import { buildInvestmentCertificateView } from '@/components/investment-certific
 import { getInvestmentCertificate } from '@/lib/member-routes'
 import { makeQrDataUrl, safeHttpsUrl } from '@/lib/shareable-image'
 import type { Investment } from '@/lib/investment-api'
+import { useMemberReferralCode } from '@/lib/member-referral-code'
+import { withReferralCode } from '@/lib/referral-invite'
 
 export function InvestmentCertificateCard({
   investment,
@@ -20,6 +22,7 @@ export function InvestmentCertificateCard({
 }) {
   const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
   const [qrDataUrl, setQrDataUrl] = useState('')
+  const referralCode = useMemberReferralCode()
   const investmentId = investment?.id
   const { data: certificate, isLoading } = useSWR(
     investmentId == null ? null : ['investment-certificate', investmentId],
@@ -32,8 +35,8 @@ export function InvestmentCertificateCard({
   }, [])
 
   const view = useMemo(
-    () => (investment ? buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl }) : null),
-    [investment, certificate, memberName, origin, qrDataUrl],
+    () => (investment ? buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode }) : null),
+    [investment, certificate, memberName, origin, qrDataUrl, referralCode],
   )
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function InvestmentCertificateCard({
   }
 
   const publicUrl = view.verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : ''
+  const shareUrl = withReferralCode(publicUrl || view.verifyUrl, referralCode)
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(view.svg)}`
 
   return (
@@ -114,7 +118,7 @@ export function InvestmentCertificateCard({
           </button>
         )}
         {(publicUrl || view.verifyUrl) && (
-          <a href={publicUrl || view.verifyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b9f47f] underline underline-offset-4">
+          <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b9f47f] underline underline-offset-4">
             {view.verified ? 'Public certificate' : 'Verification page'} <ArrowRight size={12} aria-hidden="true" />
           </a>
         )}

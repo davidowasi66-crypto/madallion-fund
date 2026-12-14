@@ -31,3 +31,15 @@ export function referralSiteOrigin(): string {
     (hostname.endsWith('.vercel.app') && hostname !== 'madallion-fund.vercel.app')
   return isLocalhost || isPreview ? 'https://madallion-fund.vercel.app' : window.location.origin
 }
+
+/** Adds the member's referral code to a public link without overwriting an existing ref. */
+export function withReferralCode(url: string, code: string): string {
+  if (!code || !/^[A-Za-z0-9_-]{1,64}$/.test(code)) return url
+  try {
+    const parsed = new URL(url)
+    if (!parsed.searchParams.has('ref')) parsed.searchParams.set('ref', code)
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}

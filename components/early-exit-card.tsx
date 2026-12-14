@@ -60,7 +60,7 @@ export function EarlyExitCard({
   const beforeDaySeven = daySeven != null && Date.now() < daySeven
   const insideFinalSeven = finalSeven != null && Date.now() > finalSeven
   const matured = maturity != null && maturity <= Date.now()
-  const allowed = (plan ?? investment.plan)?.early_exit_allowed === true
+  const allowed = (plan ?? investment.plan)?.early_exit_allowed !== false
   const feeBps = policy?.early_exit_fee_bps
   const rateBps = Number(investment.daily_rate_bps ?? plan?.daily_rate_bps ?? 0)
 

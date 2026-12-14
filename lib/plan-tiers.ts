@@ -19,6 +19,27 @@ function comparableMaximum(plan: Partial<Plan> | null | undefined): number {
   return maximum > 0 ? maximum : Number.MAX_SAFE_INTEGER
 }
 
+/** How far an amount is from fitting a plan: below its minimum or above its maximum. */
+function distanceToFit(plan: Plan, amount: number): number {
+  const minimum = planMinimum(plan)
+  const maximum = planMaximum(plan)
+  if (amount < minimum) return minimum - amount
+  if (maximum > 0 && amount > maximum) return amount - maximum
+  return 0
+}
+
+/** Prefer a plan that fits; otherwise choose the tier with the smallest top-up or overflow gap. */
+function closestPlanForAmount(candidates: Plan[], amount: number): Plan | null {
+  return (
+    [...candidates].sort(
+      (a, b) =>
+        distanceToFit(a, amount) - distanceToFit(b, amount) ||
+        planMinimum(a) - planMinimum(b) ||
+        comparableMaximum(a) - comparableMaximum(b),
+    )[0] ?? null
+  )
+}
+
 export function planIsAvailable(plan: Partial<Plan> | null | undefined): boolean {
   if (!plan || planIsPaused(plan)) return false
   if (plan.sold_out === true || plan.availability_status === 'sold_out') return false
@@ -42,6 +63,11 @@ export type TierCapBoundary = {
   cap: number
   overBy: number
   nextPlan: Plan | null
+  /** Amount to open in the next plan; clamped to its minimum/maximum. */
+  nextPlanAmount: number
+  nextPlanFits: boolean
+  /** Remainder that the next plan cannot absorb and needs another tier or support. */
+  leftover: number
   message: string
 }
 
@@ -57,24 +83,33 @@ export function tierCapBoundary(
   if (!plan) return null
   const cap = planMaximum(plan)
   if (!(cap > 0) || !(amount > cap)) return null
-  const nextPlan =
-    plans
-      .filter(
-        (candidate) =>
-          candidate.id !== plan.id &&
-          planIsAvailable(candidate) &&
-          (planMaximum(candidate) === 0 || planMaximum(candidate) > cap || planMinimum(candidate) > cap),
-      )
-      .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))[0] ?? null
+  const remainder = amount - cap
+  const candidates = plans.filter(
+    (candidate) =>
+      candidate.id !== plan.id &&
+      planIsAvailable(candidate) &&
+      (planMaximum(candidate) === 0 || planMaximum(candidate) > cap || planMinimum(candidate) > cap),
+  )
+  const nextPlan = closestPlanForAmount(candidates, remainder)
   const planName = plan.name ?? 'This plan'
   const nextMinimum = nextPlan ? planMinimum(nextPlan) : 0
+  const nextMaximum = nextPlan ? planMaximum(nextPlan) : 0
+  const nextPlanFits = Boolean(nextPlan && planFitsAmount(nextPlan, remainder))
+  const nextPlanAmount = nextPlan
+    ? nextPlanFits
+      ? remainder
+      : Math.max(nextMinimum, nextMaximum > 0 ? Math.min(remainder, nextMaximum) : remainder)
+    : 0
+  const leftover = nextPlan ? Math.max(0, remainder - nextPlanAmount) : remainder
   const nextStep = nextPlan
-    ? amount - cap >= nextMinimum
-      ? `deposit ${amountLabel(cap)} and open a ${nextPlan.name} position for the remainder`
-      : `deposit ${amountLabel(cap)} and open a ${nextPlan.name} position from ${amountLabel(nextMinimum)}`
-    : `deposit ${amountLabel(cap)} and contact support for the remainder`
+    ? nextPlanFits
+      ? `deposit ${amountLabel(cap)} and open a ${nextPlan.name} position for the ${amountLabel(remainder)} remainder`
+      : remainder < nextMinimum
+        ? `deposit ${amountLabel(cap)} and open a ${nextPlan.name} position from ${amountLabel(nextMinimum)}`
+        : `deposit ${amountLabel(cap)} and open a ${nextPlan.name} position with up to ${amountLabel(nextPlanAmount)}; place the remaining ${amountLabel(leftover)} in a higher tier`
+    : `deposit ${amountLabel(cap)} and contact support for the ${amountLabel(remainder)} remainder`
   const message = `${planName} caps at ${amountLabel(cap)} USDT — ${nextStep}.`
-  return { plan, amount, cap, overBy: amount - cap, nextPlan, message }
+  return { plan, amount, cap, overBy: remainder, nextPlan, nextPlanAmount, nextPlanFits, leftover, message }
 }
 
 export function findPlansForAmount(plans: Plan[], amount: number, excludePlanId?: number): Plan[] {
@@ -90,10 +125,10 @@ export function nextPlanForValue(
 ): Plan | null {
   const currentMaximum = planMaximum(currentPlan)
   if (currentMaximum <= 0 || value <= currentMaximum) return null
-  const candidates = plans
-    .filter((plan) => planIsAvailable(plan) && plan.id !== currentPlan?.id && comparableMaximum(plan) > currentMaximum)
-    .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))
-  return candidates.find((plan) => planFitsAmount(plan, value)) ?? candidates[0] ?? null
+  const candidates = plans.filter(
+    (plan) => planIsAvailable(plan) && plan.id !== currentPlan?.id && comparableMaximum(plan) > currentMaximum,
+  )
+  return closestPlanForAmount(candidates, value)
 }
 
 export function investmentCurrentValue(investment: Investment): number {

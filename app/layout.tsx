@@ -19,13 +19,13 @@ const bodyFont = Manrope({
 })
 
 export const metadata: Metadata = {
-  title: 'Madallion Fund — USDT Investment Plans with Clear Terms',
+  title: 'Madallion Fund — Structured USDT & USDC Yield',
   description:
-    'Compare daily rates, terms, minimums, and maturity dates before you invest. Track deposits, accruals, and payouts in a ledger-backed account.',
+    'Structured USDT and USDC yield backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.',
   openGraph: {
-    title: 'Madallion Fund — USDT Investment Plans with Clear Terms',
+    title: 'Madallion Fund — Structured USDT & USDC Yield',
     description:
-      'Compare plan terms before you commit and track every deposit, accrual, and payout in one account.',
+      'Backed by a double-entry ledger and verifiable payouts. Compare plan terms before you commit and track every account movement in one place.',
     type: 'website',
   },
   generator: 'v0.app',

@@ -7,6 +7,7 @@ import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } fr
 
 import { useState } from 'react'
 import { Check, Copy, Mail, MessageCircle, Send, Share2 } from 'lucide-react'
+import { XLogo } from '@/components/social-share-buttons'
 
 function shareText(inviteUrl: string, code: string | undefined, rewardLabel: string | null): string {
   const codeLine = code ? ` Use invite code ${code}.` : ''
@@ -57,7 +58,7 @@ export function ReferralShareActions({ inviteUrl, code }: { inviteUrl: string; c
         <Share2 size={16} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         <button
           type="button"
           onClick={() => void nativeShare()}
@@ -80,6 +81,14 @@ export function ReferralShareActions({ inviteUrl, code }: { inviteUrl: string; c
           className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[.06] px-2.5 py-2 text-[11px] font-semibold text-[#F3F6F2]"
         >
           <Send size={12} aria-hidden="true" /> Telegram
+        </a>
+        <a
+          href={`https://twitter.com/intent/tweet?text=${encodedText}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[.06] px-2.5 py-2 text-[11px] font-semibold text-[#F3F6F2]"
+        >
+          <XLogo size={12} /> X
         </a>
         <a
           href={`mailto:?subject=${encodeURIComponent('Madallion Fund invite')}&body=${encodedText}`}

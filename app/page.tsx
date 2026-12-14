@@ -72,8 +72,8 @@ const steps = [
   {
     number: '01',
     icon: UserPlus,
-    title: 'Create and fund',
-    copy: 'Set up your account, choose a plan, and add a payout destination.',
+    title: 'Create account & save payout wallet',
+    copy: 'Open your account and add the verified USDT or USDC wallet for withdrawals.',
     offset: 'sm:ml-16',
   },
   {
@@ -178,7 +178,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-2 text-center text-[10px] font-semibold tracking-[.08em] sm:text-[11px] lg:px-8">
           <ShieldCheck size={13} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
           Ledger-backed records · Clear plan terms · Verified payouts
-          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion USDT</span>
+          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion USDT &amp; USDC</span>
         </div>
       </div>
 
@@ -280,12 +280,12 @@ export default function Home() {
 
         <div className="relative mx-auto grid max-w-7xl gap-12 px-5 pb-24 pt-16 sm:pt-20 lg:grid-cols-12 lg:px-8 lg:pb-32 lg:pt-24">
           <div className="relative z-10 lg:col-span-7">
-            <Eyebrow light>Structured USDT investment plans</Eyebrow>
+            <Eyebrow light>Institutional digital asset yield</Eyebrow>
             <h1 className="cinematic-display mt-7 max-w-3xl text-6xl font-semibold leading-[.9] tracking-[-.065em] text-[#F3F6F2] sm:text-7xl lg:text-[6.4rem]">
-              Put your USDT <span className="text-[#C7A566]">to work</span> with terms you can read.
+              Structured <span className="text-[#C7A566]">USDT &amp; USDC</span> yield.
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
-              Compare daily rates, terms, minimums, and maturity dates before you commit. Track every deposit, accrual, and payout in a ledger-backed account.
+              Backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -459,7 +459,7 @@ export default function Home() {
               A clear path from account to payout.
             </h2>
             <p className="mt-5 max-w-md text-sm leading-7 text-[#9EB0A8]">
-              No mystery steps. You see the plan terms before you commit, and your account records what happens next.
+              Each stage is documented. Plan terms are disclosed before commitment, and every account movement is recorded in the ledger.
             </p>
             <Link href="/register" className="mt-7 inline-flex items-center gap-2 border-b border-white/15 pb-1 text-sm font-semibold text-[#F3F6F2] transition hover:border-[#C7A566] hover:text-[#C7A566]">
               Open an account <ArrowRight size={15} aria-hidden="true" />
@@ -555,7 +555,7 @@ export default function Home() {
               { icon: Wallet, title: 'Payout destination', copy: 'Add and verify the USDT or USDC wallet where withdrawals should land.' },
               { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
               { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
-              { icon: ShieldCheck, title: 'Payout controls', copy: 'Manage the crypto wallet where withdrawals land.' },
+              { icon: ShieldCheck, title: 'Cold-hot custody split', copy: 'Deposits are split between cold storage and a hot wallet reserved for payouts.' },
             ].map(({ icon: Icon, title, copy }, index) => (
               <article
                 key={title}
@@ -581,10 +581,10 @@ export default function Home() {
               Member tools
             </p>
             <h2 className="cinematic-display mt-5 max-w-xl text-4xl font-semibold leading-[.96] tracking-[-.05em] sm:text-5xl">
-              Keep your plan moving after you invest.
+              Manage the position after allocation.
             </h2>
             <p className="mt-4 max-w-md text-sm leading-7 text-[#4A3818]/85">
-              Stay on top of maturity, choose what happens next, and share the platform when you are ready.
+              Track maturity, select the reinvestment path, and refer new members when appropriate.
             </p>
             <Link href="/dashboard/investments" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#171208] underline underline-offset-4">
               Open dashboard <ArrowRight size={15} aria-hidden="true" />
@@ -602,15 +602,15 @@ export default function Home() {
               {
                 icon: Clock3,
                 title: 'Maturity tracking',
-                copy: 'See progress, payout dates, and reinvestment status without guessing.',
+                copy: 'View progress, payout dates, and reinvestment status.',
                 href: '/dashboard/investments',
               },
               {
                 icon: CircleDollarSign,
                 title: 'Referral program',
                 copy: referralRange.max > 0
-                  ? `Earn ${referralRewardRangeLabel(referralRange)} when someone you invite funds their wallet and invests.`
-                  : 'Rewards follow the plan your invitee activates; the live plan catalogue shows each amount.',
+                  ? `Earn ${referralRewardRangeLabel(referralRange)} when a referred member funds their wallet and invests.`
+                  : 'Rewards follow the plan the referred member activates; the live catalogue shows each amount.',
                 href: '/affiliate',
               },
             ].map(({ icon: Icon, title, copy, href }) => (
@@ -689,12 +689,12 @@ export default function Home() {
           </div>
           <div className="relative grid gap-8 lg:grid-cols-[1.2fr_.8fr] lg:items-end">
             <div>
-              <Eyebrow light>Start with clarity</Eyebrow>
+              <Eyebrow light>Review before allocation</Eyebrow>
               <h2 className="cinematic-display mt-5 max-w-2xl text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
-                Your next plan should make sense on paper.
+                Terms that stand up to review.
               </h2>
               <p className="mt-5 max-w-xl text-sm leading-7 text-[#9EB0A8]">
-                Compare live plan terms, see illustrative outcomes, and track every movement from one account.
+                Compare live plan terms, illustrative outcomes, and ledger activity from one account.
               </p>
             </div>
             <div className="flex flex-col gap-3">
@@ -720,7 +720,7 @@ export default function Home() {
               {BRAND}
             </Link>
             <p className="mt-2 max-w-sm text-xs leading-5 text-[#72857C]">
-              Structured USDT investment plans with transparent terms and ledger-backed account activity.
+              Structured USDT &amp; USDC yield with transparent terms and ledger-backed account activity.
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] font-semibold uppercase tracking-[.12em]" aria-label="Footer navigation">

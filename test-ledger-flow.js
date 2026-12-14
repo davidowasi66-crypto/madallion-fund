@@ -8,13 +8,13 @@
  * fakes: no network calls, no real money. This is required because the point is
  * to verify the math, and hitting production would move funds.
  *
- * Settings come from the environment (EARLY_WITHDRAWAL_FEE_RATE,
- * LOCK_PERIOD_DAYS). Run with `node --env-file=.env test-ledger-flow.js` to use
- * the .env values, or plain `node test-ledger-flow.js` for the defaults.
+ * The early withdrawal fee is fixed at 5% in ledger-core.js. LOCK_PERIOD_DAYS
+ * can come from the environment. Run with `node --env-file=.env test-ledger-flow.js`
+ * to use the .env lock value, or plain `node test-ledger-flow.js` for the default.
  */
 
 const crypto = require('node:crypto')
-const { getConfig, round6, DAY_MS } = require('./ledger-core')
+const { getConfig, round6, DAY_MS, EARLY_WITHDRAWAL_FEE_BPS } = require('./ledger-core')
 const { handleWithdrawRequest } = require('./xano-withdraw-handler')
 const { handleDepositWebhook } = require('./xano-webhook-handler')
 const { signRequest } = require('./crypto-chief-client')
@@ -126,7 +126,9 @@ async function main() {
     early,
   )
   report('EARLY WITHDRAWAL (inside lock)', 500, earlyResult, early)
-  const expectedFee = round6(500 * cfg.feeRate)
+  const expectedFee = round6(500 * 0.05)
+  check('fee bps constant is 500', EARLY_WITHDRAWAL_FEE_BPS === 500)
+  check('fee rate is fixed at 5%', cfg.feeRate === 0.05)
   check('is_early is true', earlyResult.isEarly === true)
   check(`fee is ${pct(cfg.feeRate)} of requested`, earlyResult.fee === expectedFee)
   check('net is requested minus fee', earlyResult.net === round6(500 - expectedFee))

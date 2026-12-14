@@ -26,17 +26,17 @@ export default function PlansPage() {
 
 
   return (
-    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] px-4 py-6 text-[#eaf2ed] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
+    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] px-4 py-6 text-[#F3F6F2] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
       <div className="mx-auto max-w-6xl">
-        <Link href="/" className="font-bold text-[#0b4537]">
+        <Link href="/" className="font-bold text-[#F3F6F2]">
           Madallion fund
         </Link>
         <div className="mt-12 max-w-2xl sm:mt-20">
-          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]"><Layers size={14} aria-hidden="true" /> Live plan table</p>
-          <h1 className="mt-3 text-5xl font-semibold tracking-[-.06em] text-[#0b4537]">
+          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]"><Layers size={14} aria-hidden="true" /> Live plan table</p>
+          <h1 className="mt-3 text-5xl font-semibold tracking-[-.06em] text-[#F3F6F2]">
             Choose your pace of growth.
           </h1>
-          <p className="mt-5 text-lg leading-8 text-[#60716b]">
+          <p className="mt-5 text-lg leading-8 text-[#9EB0A8]">
             Plan terms and availability are loaded from the investment system, so every page stays in sync. Any usage limits attach to an investment plan; they are not separate membership subscriptions.
           </p>
         </div>
@@ -44,7 +44,7 @@ export default function PlansPage() {
           <ActivityTicker variant="landing" />
         </div>
         {isLoading ? (
-          <p className="mt-12 text-sm text-[#60716b]">Loading available plans…</p>
+          <p className="mt-12 text-sm text-[#9EB0A8]">Loading available plans…</p>
         ) : (
           <>
             <div id="catalogue" className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:mt-12 xl:grid-cols-3 xl:gap-5">
@@ -61,7 +61,7 @@ export default function PlansPage() {
         <div className="mt-10">
           <PlanCalculator plans={plans} sourceNote={sourceNote} />
         </div>
-        <p className="mt-10 text-xs leading-5 text-[#829088]">
+        <p className="mt-10 text-xs leading-5 text-[#9EB0A8]">
           Returns shown are illustrative targets, not guarantees. Investment involves risk and capital may be at risk.{' '}
           {sourceNote}
         </p>

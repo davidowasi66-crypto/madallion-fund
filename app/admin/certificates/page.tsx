@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { BadgeCheck, Copy, Link2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BadgeCheck, Clock3, Copy, Link2, Loader2, RefreshCw, Search, Send, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { AdminShell, SectionCard } from '@/components/admin-shell'
 import {
   createAdminCertificateShare,
   loadAdminCertificate,
+  loadRecentAdminCertificates,
   type AdminCertificateKind,
   type AdminCertificateRecord,
 } from '@/lib/admin-certificates-api'
@@ -30,6 +31,82 @@ export default function AdminCertificatesPage() {
   const [sharing, setSharing] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [recent, setRecent] = useState<AdminCertificateRecord[]>([])
+  const [recentLoading, setRecentLoading] = useState(true)
+  const [recentError, setRecentError] = useState('')
+  const [broadcasting, setBroadcasting] = useState('')
+  const [broadcastMessage, setBroadcastMessage] = useState('')
+  const [broadcastError, setBroadcastError] = useState('')
+
+  async function loadRecent() {
+    setRecentLoading(true)
+    setRecentError('')
+    try {
+      setRecent(await loadRecentAdminCertificates(8))
+    } catch (cause) {
+      setRecentError(cause instanceof Error ? cause.message : 'Unable to load recent certificates.')
+    } finally {
+      setRecentLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadRecent()
+  }, [])
+
+  function selectRecord(next: AdminCertificateRecord) {
+    setKind(next.kind)
+    setId(next.id)
+    setRecord(next)
+    setShareUrl(next.signedShareUrl ?? '')
+    setExpiresAt(next.expiresAt ?? '')
+    setError('')
+    setMessage('')
+  }
+
+  async function broadcastCertificate(next: AdminCertificateRecord) {
+    const key = `${next.kind}:${next.id}`
+    setBroadcasting(key)
+    setBroadcastMessage('')
+    setBroadcastError('')
+    try {
+      let url = next.signedShareUrl ?? ''
+      if (!url) {
+        const share = await createAdminCertificateShare(next.kind, next.id)
+        if (!share) throw new Error('The ledger did not return a public certificate link.')
+        url = share.url
+        setRecent((current) => current.map((item) => item.kind === next.kind && item.id === next.id ? { ...item, signedShareUrl: share.url, expiresAt: share.expiresAt } : item))
+        setRecord((current) => current && current.kind === next.kind && current.id === next.id ? { ...current, signedShareUrl: share.url, expiresAt: share.expiresAt } : current)
+        if (kind === next.kind && id === next.id) {
+          setShareUrl(share.url)
+          setExpiresAt(share.expiresAt ?? '')
+        }
+      }
+      const holder = String(next.holder ?? '').trim()
+      const holderParts = holder.split(/\s+/).filter(Boolean)
+      const maskedHolder = holderParts.length
+        ? `${holderParts[0].slice(0, 1)}***${holderParts.length > 1 ? ` ${holderParts[holderParts.length - 1].slice(0, 1)}.` : ''}`
+        : 'Madallion member'
+      const caption = `${next.verified ? 'Verified' : 'Pending'} ${KIND_LABEL[next.kind].toLowerCase()} · ${maskedHolder} · ${money(next)}`
+      const response = await fetch('/api/admin/certificates/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, caption, kind: next.kind, certificateId: next.certificateId, verified: next.verified }),
+      })
+      const payload = await response.json().catch(() => null) as { ok?: boolean; mode?: string; shareUrl?: string; error?: string } | null
+      if (!response.ok) throw new Error(payload?.error ?? 'Unable to broadcast this certificate.')
+      if (payload?.mode === 'unconfigured' && payload.shareUrl) {
+        window.open(payload.shareUrl, '_blank', 'noopener,noreferrer')
+        setBroadcastMessage('Telegram bot is not configured. Opened the Telegram share dialog instead.')
+      } else {
+        setBroadcastMessage('Certificate broadcast to Telegram.')
+      }
+    } catch (cause) {
+      setBroadcastError(cause instanceof Error ? cause.message : 'Unable to broadcast this certificate.')
+    } finally {
+      setBroadcasting('')
+    }
+  }
 
   async function lookup() {
     setLoading(true)
@@ -45,6 +122,8 @@ export default function AdminCertificatesPage() {
         return
       }
       setRecord(found)
+      setShareUrl(found.signedShareUrl ?? '')
+      setExpiresAt(found.expiresAt ?? '')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load this certificate.')
     } finally {
@@ -65,6 +144,7 @@ export default function AdminCertificatesPage() {
       }
       setShareUrl(share.url)
       setExpiresAt(share.expiresAt ?? '')
+      setRecord((current) => current ? { ...current, signedShareUrl: share.url, expiresAt: share.expiresAt } : current)
       setMessage('Admin public link created. It can be opened without the member session.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to create a public link.')
@@ -85,6 +165,80 @@ export default function AdminCertificatesPage() {
 
   return (
     <AdminShell eyebrow="Admin" title="Certificates">
+      <div className="mb-6">
+        <SectionCard title="Recent certificates" action={recentLoading ? 'Loading' : `${recent.length} records`} icon={Clock3}>
+          <div className="mb-3 flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+            <p>Latest withdrawal and investment records. Verified records can be broadcast to the Telegram channel.</p>
+            <button
+              type="button"
+              onClick={() => void loadRecent()}
+              disabled={recentLoading}
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold text-slate-200 disabled:opacity-50"
+            >
+              <RefreshCw size={12} className={recentLoading ? 'animate-spin' : ''} aria-hidden="true" /> Refresh
+            </button>
+          </div>
+          {recentError && <p role="alert" className="mb-3 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{recentError}</p>}
+          {broadcastMessage && <p role="status" className="mb-3 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">{broadcastMessage}</p>}
+          {broadcastError && <p role="alert" className="mb-3 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{broadcastError}</p>}
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead>
+                <tr className="text-slate-400">
+                  <th className="pb-3 pr-4">Type</th>
+                  <th className="pb-3 pr-4">Record</th>
+                  <th className="pb-3 pr-4">Holder</th>
+                  <th className="pb-3 pr-4">Amount</th>
+                  <th className="pb-3 pr-4">Status</th>
+                  <th className="pb-3 pr-4">Verified</th>
+                  <th className="pb-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((item) => {
+                  const key = `${item.kind}:${item.id}`
+                  return (
+                    <tr key={key} className="border-t border-slate-800 text-slate-200">
+                      <td className="py-3 pr-4">{item.kind === 'withdrawal' ? 'Withdrawal' : 'Investment'}</td>
+                      <td className="py-3 pr-4 font-mono text-xs">{item.certificateId || item.id}</td>
+                      <td className="py-3 pr-4">{item.holder ?? '—'}</td>
+                      <td className="py-3 pr-4 font-medium">{money(item)}</td>
+                      <td className="py-3 pr-4">{item.status || '—'}</td>
+                      <td className="py-3 pr-4">
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${item.verified ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
+                          {item.verified ? <ShieldCheck size={11} aria-hidden="true" /> : <ShieldAlert size={11} aria-hidden="true" />}
+                          {item.verified ? 'Verified' : 'Pending'}
+                        </span>
+                      </td>
+                      <td className="py-3">
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => selectRecord(item)} className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800">
+                            Load
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void broadcastCertificate(item)}
+                            disabled={broadcasting === key}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 disabled:opacity-50"
+                          >
+                            {broadcasting === key ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Send size={11} aria-hidden="true" />}
+                            {broadcasting === key ? 'Sending…' : 'Telegram'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {!recentLoading && recent.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500">No recent certificates returned by the ledger.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
+      </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <SectionCard title="Look up a certificate" action="Read-only ledger view" icon={Search}>
           <form
@@ -205,6 +359,15 @@ export default function AdminCertificatesPage() {
                     <Copy size={14} aria-hidden="true" /> Copy link
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void broadcastCertificate({ ...record, signedShareUrl: shareUrl || record.signedShareUrl })}
+                  disabled={broadcasting === `${record.kind}:${record.id}`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-2 text-sm font-semibold text-[#E7D3A1] disabled:cursor-wait disabled:opacity-50"
+                >
+                  {broadcasting === `${record.kind}:${record.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
+                  {broadcasting === `${record.kind}:${record.id}` ? 'Broadcasting…' : 'Broadcast to Telegram'}
+                </button>
               </div>
 
               {shareUrl && (

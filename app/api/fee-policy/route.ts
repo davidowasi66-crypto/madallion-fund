@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { EARLY_EXIT_FEE_BPS, EARLY_EXIT_FEE_PCT } from '@/lib/fee-schedule'
 
 const TTL_MS = 5 * 60_000
 const STALE_MS = 60 * 60_000
@@ -25,9 +26,9 @@ const FALLBACK: Policy = {
   on_demand_withdrawal_min_amount: 1000,
   on_demand_withdrawal_min_fee: 35,
   on_demand_withdrawal_max_fee: 0,
-  early_exit_fee_bps: 500,
-  early_exit_penalty_bps: 500,
-  early_exit_penalty_pct: 5,
+  early_exit_fee_bps: EARLY_EXIT_FEE_BPS,
+  early_exit_penalty_bps: EARLY_EXIT_FEE_BPS,
+  early_exit_penalty_pct: EARLY_EXIT_FEE_PCT,
   early_exit_min_amount: 1000,
   early_exit_min_fee: 0,
   early_exit_max_fee: 0,
@@ -36,6 +37,21 @@ const FALLBACK: Policy = {
   maturity_principal_fee_bps: 0,
   management_fee_bps: 0,
   rollover_fee_bps: 0,
+}
+
+function enforceEarlyExit(policy: Policy): Policy {
+  const upstream = Number(policy.early_exit_fee_bps ?? policy.early_exit_penalty_bps)
+  if (Number.isFinite(upstream) && upstream !== EARLY_EXIT_FEE_BPS) {
+    console.warn(`[fee-policy] Xano early_exit ${upstream} bps overridden to ${EARLY_EXIT_FEE_BPS} bps`)
+  }
+  return {
+    ...policy,
+    early_exit_fee_bps: EARLY_EXIT_FEE_BPS,
+    early_exit_penalty_bps: EARLY_EXIT_FEE_BPS,
+    early_exit_penalty_pct: EARLY_EXIT_FEE_PCT,
+    early_exit_min_fee: 0,
+    early_exit_max_fee: 0,
+  }
 }
 
 function ledgerBase(): string {
@@ -74,7 +90,7 @@ export async function GET(request: Request) {
   const cached = cache.get(key)
 
   if (cached && now - cached.at < TTL_MS) {
-    return NextResponse.json(cached.body, {
+    return NextResponse.json(enforceEarlyExit(cached.body), {
       headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600', 'X-Fee-Policy': 'hit' },
     })
   }
@@ -86,18 +102,19 @@ export async function GET(request: Request) {
   }
   const fresh = await pending
   if (fresh) {
-    cache.set(key, { at: now, body: fresh })
-    return NextResponse.json(fresh, {
+    const enforced = enforceEarlyExit(fresh)
+    cache.set(key, { at: now, body: enforced })
+    return NextResponse.json(enforced, {
       headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600', 'X-Fee-Policy': 'miss' },
     })
   }
   if (cached && now - cached.at < STALE_MS) {
-    return NextResponse.json(cached.body, {
+    return NextResponse.json(enforceEarlyExit(cached.body), {
       headers: { 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=600', 'X-Fee-Policy': 'stale' },
     })
   }
   return NextResponse.json(
-    { ...FALLBACK, asset: asset || 'ALL', network: network || 'ALL', fallback: true },
+    enforceEarlyExit({ ...FALLBACK, asset: asset || 'ALL', network: network || 'ALL', fallback: true }),
     { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=600', 'X-Fee-Policy': 'fallback' } },
   )
 }

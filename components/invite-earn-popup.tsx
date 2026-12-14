@@ -10,9 +10,12 @@ import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
 import { antiThrottleSwrConfig } from '@/lib/swr'
+import { SocialShareButtons } from '@/components/social-share-buttons'
 
 const DISMISS_KEY = 'madallion_invite_prompt_dismissed_until'
 const DISMISS_DAYS = 14
+const OPEN_DELAY_MS = 8_000
+const PLANS_DELAY_MS = 1_500
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
 export function InviteEarnPopup() {
@@ -20,23 +23,35 @@ export function InviteEarnPopup() {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const [plansReady, setPlansReady] = useState(false)
 
   useEffect(() => {
     const current = getXanoSession()
     if (!current?.authenticated) return
     setSession({ userId: String(current.user_id ?? '') })
+    const onOpen = () => setOpen(true)
+    window.addEventListener('madallion:open-invite-popup', onOpen)
     const until = Number(window.localStorage.getItem(DISMISS_KEY) ?? 0)
-    if (until > Date.now()) return
-    const timer = window.setTimeout(() => setOpen(true), 2_400)
-    return () => window.clearTimeout(timer)
+    if (until > Date.now()) return () => window.removeEventListener('madallion:open-invite-popup', onOpen)
+    const timer = window.setTimeout(() => setOpen(true), OPEN_DELAY_MS)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('madallion:open-invite-popup', onOpen)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const timer = window.setTimeout(() => setPlansReady(true), PLANS_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [open])
 
   const { data: referral } = useSWR(
     open && session ? ['invite-earn-referral', session.userId] : null,
     getReferralMe,
     antiThrottleSwrConfig,
   )
-  const { data: catalogue } = useSWR(open ? PLANS_KEY : null, getPlans, antiThrottleSwrConfig)
+  const { data: catalogue } = useSWR(open && plansReady ? PLANS_KEY : null, getPlans, antiThrottleSwrConfig)
   const tiers = useMemo(() => referralRewardTiers(catalogue?.plans), [catalogue])
   const range = useMemo(() => referralRewardRange(tiers), [tiers])
   const rewardLabel = range.max > 0 ? referralRewardRangeLabel(range) : ''
@@ -50,6 +65,7 @@ export function InviteEarnPopup() {
   )
   const referralCount = Number(referral?.referrals ?? 0)
   const earned = Number(referral?.lifetime ?? referral?.credits ?? referral?.available ?? 0)
+  const shareText = `I invest with Madallion Fund. ${rewardLabel ? `Earn ${rewardLabel} when you fund and invest.` : 'Referral rewards follow the plan you choose.'}`
 
   useEffect(() => {
     if (!open) return
@@ -88,7 +104,7 @@ export function InviteEarnPopup() {
       setError('Your invite link is still loading. Try again in a moment.')
       return
     }
-    const text = `I invest with Madallion Fund. ${rewardLabel ? `Earn ${rewardLabel} when you fund and invest.` : 'Referral rewards follow the plan you choose.'} ${inviteUrl}`
+    const text = `${shareText} ${inviteUrl}`
     if (typeof navigator.share !== 'function') {
       await copyInvite()
       return
@@ -207,6 +223,7 @@ export function InviteEarnPopup() {
             </button>
           </div>
 
+          <SocialShareButtons url={inviteUrl} text={shareText} className="mt-2" />
           {error && <p role="alert" className="mt-3 text-center text-[11px] text-rose-300">{error}</p>}
 
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-4">

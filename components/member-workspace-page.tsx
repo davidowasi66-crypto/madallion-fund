@@ -11,41 +11,43 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
-  CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock3,
   FileText,
   Layers,
   LogOut,
   Menu,
+  Settings2,
   Users,
 } from 'lucide-react'
 import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
 import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
-import { getMyInvestments, getPlans, initializeDeposit, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
-import { getDepositAddress } from '@/lib/deposit-address'
+import { getMyInvestments, getPlans, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
 import type { AddressGuard } from '@/lib/address-book'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
-import { DEPOSIT_PRESETS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT, WITHDRAWAL_PRESETS } from '@/lib/program-limits'
+import { WITHDRAWAL_PRESETS, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 import { calculateWithdrawal, formatFeePct, formatStable, hasPriorWithdrawal, withdrawalFeeBps, withdrawalMinimum } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, TierMigrationNotice } from '@/components/investment-widgets'
-import { InvestmentCertificate } from '@/components/investment-certificate'
+import { MemberPortfolioChart } from '@/components/member-portfolio-chart'
+import { InvestmentCertificateCard } from '@/components/investment-certificate-card'
+import { InvestmentShareDialog } from '@/components/investment-share-dialog'
+import { WithdrawalCertificateCard } from '@/components/withdrawal-certificate-card'
+import { MaturitySharePrompt, ReferralPayoutPrompt, SettledWithdrawalPrompt } from '@/components/share-prompts'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import type { PayoutDestination } from '@/lib/payout-destination'
-import { isNetworkAllowed, NETWORK_LABELS, NETWORK_SELECT_LABELS, networksForAsset, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { NETWORK_LABELS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { toTimestamp } from '@/lib/pending-route'
 import { MaturityActions } from '@/components/maturity-actions'
 import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
-import { DepositProof } from '@/components/deposit-proof'
-import { DepositNetworkPanel } from '@/components/deposit-network-panel'
 import { PaymentProof } from '@/components/payment-proof'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
 import { CryptoCheckout } from '@/components/crypto-checkout'
@@ -123,8 +125,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
   const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
-  const [depositConfirmOpen, setDepositConfirmOpen] = useState(false)
-  const [depositConfirmOpenedAt, setDepositConfirmOpenedAt] = useState<number | null>(null)
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
@@ -136,9 +136,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [memberName, setMemberName] = useState('')
   const [lockUntil, setLockUntil] = useState<number | null>(null)
   const [memberId, setMemberId] = useState('')
-  const [depositReference, setDepositReference] = useState('')
-  const [depositExpiresAt, setDepositExpiresAt] = useState('')
   const [withdrawalShare, setWithdrawalShare] = useState<WithdrawalShareDetails | null>(null)
+  const [investmentShare, setInvestmentShare] = useState<Investment | null>(null)
   const [referralCredits, setReferralCredits] = useState<ReferralCredits | null>(null)
   const [referralPosted, setReferralPosted] = useState(false)
   const handlePayoutReady = useCallback((ready: boolean) => setPayoutReady(ready), [])
@@ -268,6 +267,30 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     [walletInvestments],
   )
 
+  const latestWithdrawal = useMemo<WithdrawalShareDetails | null>(() => {
+    const rows = walletTransactions
+      .filter((row) => {
+        const text = [row.type, row.kind, row.description, row.narration, row.reference].filter(Boolean).join(' ').toLowerCase()
+        return /withdraw|cash.?out|payout|disbur/.test(text) || Number(row.amount ?? row.total_amount ?? row.value ?? 0) < 0
+      })
+      .flatMap((row) => {
+        const id = row.withdrawal_id ?? row.withdrawalId ?? row.id
+        if (id == null) return []
+        return [{
+          id: String(id),
+          amount: Math.abs(Number(row.amount ?? row.total_amount ?? row.value ?? 0)),
+          currency: row.currency,
+          network: row.payout_network ?? row.network,
+          addressMasked: row.payout_address_masked,
+          status: row.status,
+          reference: row.reference ?? row.id,
+          createdAt: row.settled_at ?? row.created_at ?? row.createdAt,
+        } satisfies WithdrawalShareDetails]
+      })
+      .sort((a, b) => (toTimestamp(b.createdAt) ?? 0) - (toTimestamp(a.createdAt) ?? 0))
+    return rows[0] ?? null
+  }, [walletTransactions])
+
   /** Unsettled interest: only active positions; settled positions already sit in Available. */
   const investmentAccrued = useMemo(
     () =>
@@ -353,30 +376,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       : `settles ${settlementDate(nextSettlement)}`
     : 'no settlement scheduled'
 
-  const depositPlan = useMemo(() => {
-    if (!planContext) return null
-    const needle = planContext.toLowerCase()
-    return catalogue?.plans.find((plan) => String(plan.id) === planContext || plan.name.toLowerCase() === needle) ?? null
-  }, [catalogue, planContext])
-
-  const firstDeposit = useMemo(() => {
-    if (section !== 'wallet') return false
-    return !walletTransactions.some((row) => {
-      const text = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      return /deposit|fund|credit/.test(text) && !/withdraw|payout|interest|referral|commission/.test(text)
-    })
-  }, [section, walletTransactions])
-
-  const depositSettlementDate = depositConfirmOpenedAt ? new Date(depositConfirmOpenedAt) : null
-  const depositMaturityDate = depositSettlementDate && depositPlan
-    ? new Date(depositSettlementDate.getTime() + Math.max(0, Number(depositPlan.duration_days ?? 0)) * 86_400_000)
-    : null
-  const formatConfirmDate = (date: Date | null) =>
-    date ? date.toLocaleDateString('en-US', { dateStyle: 'long' }) : 'Not set'
-
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
   const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
   const isEarly = lockUntil != null && Date.now() < lockUntil
@@ -390,151 +389,62 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setActionMessage('')
     setWithdrawalConfirmOpen(false)
     setWithdrawalConfirmed(false)
-    setDepositConfirmOpen(false)
   }
   const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
-  const networkError = !network
-    ? 'Choose the network for this asset.'
-    : !isNetworkAllowed(asset, network)
-      ? `${asset} is not supported on ${NETWORK_LABELS[network]}.`
-      : ''
-  const amountError = mode === 'deposit'
-    ? amountNum > 0 && amountNum < MIN_DEPOSIT_USDT
-      ? `Minimum deposit is ${formatStable(MIN_DEPOSIT_USDT, displayAsset)}.`
-      : amountNum > MAX_DEPOSIT_USDT
-        ? `Maximum deposit is ${formatStable(MAX_DEPOSIT_USDT, displayAsset)}.`
+  const amountError = !schedule
+    ? 'The live fee policy is unavailable. Withdrawals are paused.'
+    : amountNum > 0 && amountNum < withdrawalMin
+      ? `Minimum withdrawal is ${formatStable(withdrawalMin, displayAsset)}.`
+      : amountNum > walletBalance
+        ? 'Amount exceeds your available balance.'
         : ''
-    : !schedule
-      ? 'The live fee policy is unavailable. Withdrawals are paused.'
-      : amountNum > 0 && amountNum < withdrawalMin
-        ? `Minimum withdrawal is ${formatStable(withdrawalMin, displayAsset)}.`
-        : amountNum > walletBalance
-          ? 'Amount exceeds your available balance.'
-          : ''
 
-  async function submitWalletAction(confirmed = false) {
+  async function submitWithdrawal(confirmed = false) {
     setError('')
     setActionMessage('')
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       setError('Enter a valid amount greater than zero.')
       return
     }
-    if (mode === 'deposit' && amountNum < MIN_DEPOSIT_USDT) {
-      setError(`The minimum deposit is ${formatStable(MIN_DEPOSIT_USDT, displayAsset)}.`)
-      return
-    }
-    if (mode === 'deposit' && amountNum > MAX_DEPOSIT_USDT) {
-      setError(`The maximum deposit is ${formatStable(MAX_DEPOSIT_USDT, displayAsset)}.`)
-      return
-    }
-    if (mode === 'deposit' && !network) {
-      setError('Choose the network for this asset before continuing.')
-      return
-    }
-    if (mode === 'deposit' && network && !isNetworkAllowed(asset, network)) {
-      setError(`${asset} is not supported on ${NETWORK_LABELS[network]}. Choose another network.`)
-      return
-    }
-    if (mode === 'withdraw' && !schedule) {
+    if (!schedule) {
       setError('The live fee policy is unavailable. Withdrawals are paused.')
       return
     }
-    if (mode === 'withdraw' && amountNum < withdrawalMin) {
+    if (amountNum < withdrawalMin) {
       setError(`The minimum withdrawal is ${toMoney(withdrawalMin)}.`)
       return
     }
-    if (mode === 'withdraw' && amountNum > walletBalance) {
+    if (amountNum > walletBalance) {
       setError('The withdrawal amount is greater than your available balance.')
       return
     }
-    if (mode === 'withdraw' && !payoutReady) {
+    if (!payoutReady) {
       setError('Save a crypto payout wallet before requesting a withdrawal.')
       return
     }
-    if (mode === 'withdraw' && payoutGuard && !payoutGuard.allowed) {
+    if (payoutGuard && !payoutGuard.allowed) {
       setError(payoutGuard.message)
       return
     }
-    if (mode === 'withdraw' && !confirmed) {
+    if (!confirmed) {
       setWithdrawalConfirmOpen(true)
       setWithdrawalConfirmed(false)
-      return
-    }
-    if (mode === 'deposit' && network) {
-      try {
-        const deposit = await getDepositAddress(asset, network)
-        if (!deposit.address) {
-          setError(`The ${asset} deposit address on ${NETWORK_LABELS[network]} is not configured yet. Do not send funds.`)
-          return
-        }
-        const minor = Math.round(amountNum * 100)
-        if (deposit.min_amount && minor < deposit.min_amount) {
-          setError(`The minimum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(deposit.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
-          return
-        }
-        if (deposit.max_amount && minor > deposit.max_amount) {
-          setError(`The maximum ${asset} deposit on ${NETWORK_LABELS[network]} is ${(deposit.max_amount / 100).toLocaleString('en-US')} ${asset}.`)
-          return
-        }
-      } catch {
-        setError('Unable to load the deposit address. Do not send funds until it is available.')
-        return
-      }
-    }
-    if (mode === 'deposit' && firstDeposit && !confirmed) {
-      setDepositConfirmOpenedAt(Date.now())
-      setDepositConfirmOpen(true)
       return
     }
     setSubmitting(true)
     try {
       const minorUnits = Math.round(amountNum * 100)
-      const idempotencyKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-      const result: any = mode === 'deposit'
-        ? await initializeDeposit({ amount: minorUnits, currency: asset, network: network || undefined, idempotency_key: idempotencyKey })
-        : await requestWithdrawal({
-            amount: minorUnits,
-            currency: payoutDestination?.asset ?? asset,
-            network: payoutDestination?.network ?? (network || undefined),
-            withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
-            is_first_withdrawal: firstWithdrawal,
-          })
-      if (mode === 'deposit') {
-        const reference = result?.reference ?? result?.data?.reference
-        const expiresAt = result?.expires_at ?? result?.data?.expires_at
-        if (reference) setDepositReference(String(reference))
-        if (expiresAt) setDepositExpiresAt(String(expiresAt))
-      }
-      const redirect = result?.checkout_url ?? result?.payment_url ?? result?.authorization_url ?? result?.data?.checkout_url ?? result?.data?.payment_url
-      if (mode === 'deposit' && typeof redirect === 'string' && /^https:\/\//i.test(redirect)) {
-        window.location.assign(redirect)
-        return
-      }
-      if (mode === 'withdraw') {
-        const body = result?.withdrawal ?? result?.data?.withdrawal ?? result?.data ?? result ?? {}
-        const id = body?.withdrawal_id ?? body?.withdrawalId ?? body?.id ?? result?.withdrawal_id ?? result?.id
-        const reference = body?.reference ?? body?.payout_reference ?? result?.reference
-        const status = body?.status ?? result?.status
-        const shareDetails: WithdrawalShareDetails = {
-          id: id != null ? String(id) : undefined,
-          amount: amountNum,
-          currency: payoutDestination?.asset ?? asset,
-          network: payoutDestination?.network ?? (network || undefined),
-          addressMasked: payoutDestination?.address_masked ?? undefined,
-          status: status != null ? String(status) : undefined,
-          reference: reference != null ? String(reference) : undefined,
-          createdAt: body?.created_at ?? result?.created_at,
-        }
-        setWithdrawalShare(shareDetails)
-      }
-      setActionMessage(mode === 'deposit'
-        ? `Deposit intent ${depositReference || result?.reference || ''} created. Send ${asset} on ${network || 'the selected network'} and submit the transaction hash below.`
-        : 'Withdrawal request submitted. You can follow its status in History.')
+      await requestWithdrawal({
+        amount: minorUnits,
+        currency: payoutDestination?.asset ?? asset,
+        network: payoutDestination?.network ?? (network || undefined),
+        withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
+        is_first_withdrawal: firstWithdrawal,
+      })
+      setActionMessage('Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
     } catch (cause) {
-      setError(memberSafeError(cause, `Unable to submit your ${mode} request. Please try again.`))
+      setError(memberSafeError(cause, 'Unable to submit your withdrawal request. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -682,70 +592,56 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   {mode === 'withdraw' && (
                     <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} onGuard={handlePayoutGuard} />
                   )}
-                  <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">
-                      {mode === 'deposit' ? 'Deposit' : 'Withdraw'}
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">
-                      {mode === 'deposit' ? 'Add funds' : 'Cash out'}
-                    </h2>
-                    <p className="mt-1 text-xs leading-5 text-[#60716b]">
-                      {mode === 'deposit'
-                        ? 'Move money into your Madallion ledger.'
-                        : 'Request a payout to your saved crypto wallet.'}
-                    </p>
+              {mode === 'deposit' ? (
+                <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Deposit</p>
+                      <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">Add funds</h2>
+                      <p className="mt-1 text-xs leading-5 text-[#60716b]">
+                        Choose an asset, network, and amount. We will show the live order or the configured deposit address.
+                      </p>
+                    </div>
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
+                      <ArrowDownLeft size={18} />
+                    </span>
                   </div>
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
-                    {mode === 'deposit' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
-                  </span>
-                </div>
 
-                {planContext && mode === 'deposit' && (
-                  <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
-                    Funding plan #{planContext}. After the deposit clears, activate it from the plan table.
-                  </p>
-                )}
+                  {planContext && (
+                    <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
+                      Funding plan #{planContext}. After the deposit clears, activate it from the plan table.
+                    </p>
+                  )}
 
-                {mode === 'deposit' && (
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-asset">
-                      Asset
-                      <select
-                        id="wallet-asset"
-                        value={asset}
-                        onChange={(event) => {
-                          const next = event.target.value as Stablecoin
-                          setAsset(next)
-                          if (network && !isNetworkAllowed(next, network)) setNetwork('')
-                        }}
-                        className="w-full min-w-0 rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
-                      >
-                        {STABLECOINS.map((option) => <option key={option} value={option}>{option}</option>)}
-                      </select>
-                    </label>
-                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[#8eaea0]" htmlFor="wallet-network">
-                      Network
-                      <select
-                        id="wallet-network"
-                        value={network}
-                        onChange={(event) => setNetwork(event.target.value as CryptoNetwork | '')}
-                        className="w-full min-w-0 rounded-xl border border-white/15 bg-[#071a18] px-3 py-2.5 text-sm text-white outline-none focus:border-[#b9f47f]"
-                      >
-                        <option value="">Select network</option>
-                        {networksForAsset(asset).map((option) => <option key={option} value={option}>{NETWORK_SELECT_LABELS[option]}</option>)}
-                      </select>
-                    </label>
+                  {memberId ? (
+                    <div className="mt-4">
+                      <CryptoCheckout
+                        userId={memberId}
+                        asset={asset}
+                        defaultNetwork={network || 'TRC20'}
+                        onAssetChange={setAsset}
+                        onNetworkChange={setNetwork}
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-[#a8c7b8]">
+                      Sign in to load your deposit address.
+                    </p>
+                  )}
+                </section>
+              ) : (
+                <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Withdraw</p>
+                      <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">Cash out</h2>
+                      <p className="mt-1 text-xs leading-5 text-[#60716b]">Request a payout to your saved crypto wallet.</p>
+                    </div>
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
+                      <ArrowUpRight size={18} />
+                    </span>
                   </div>
-                )}
-                {mode === 'deposit' && network && <DepositNetworkPanel asset={asset} network={network} />}
-                {mode === 'deposit' && asset === 'USDT' && (network === 'TRC20' || network === 'BEP20') && memberId && (
-                  <div className="mt-4">
-                    <CryptoCheckout userId={memberId} defaultNetwork={network} />
-                  </div>
-                )}
-                {mode === 'withdraw' && (
+
                   <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
                     <p>
                       {payoutDestination
@@ -755,78 +651,78 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="mt-1">
                       {isEarly && lockUntil != null
                         ? `Early withdrawal: ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} fee and ${formatStable(withdrawalMin, displayAsset)} minimum until ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
-                        : 'First withdrawal is free on Polygon (minimum 5 USDT). Amounts under 50 USDT default to BEP20; Tron is available from 25 USDT.'}
+                        : `First withdrawal is free on Polygon (minimum ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). Amounts under 50 USDT default to BEP20; Tron is available from ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
                     </p>
                     {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
                   </div>
-                )}
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <p className="text-xs text-[#8eaea0]">Enter amount ({displayAsset})</p>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold text-[#b9f47f]">{displayAsset}</span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min={mode === 'deposit' ? MIN_DEPOSIT_USDT : withdrawalMin}
-                      max={mode === 'deposit' ? MAX_DEPOSIT_USDT : walletBalance}
-                      step="1"
-                      placeholder="0.00"
-                      value={amount}
-                      onChange={(e) => {
-                        setAmount(e.target.value)
-                        setError('')
-                      }}
-                      className="w-full min-w-0 bg-transparent text-4xl font-semibold text-white outline-none placeholder:text-white/30"
-                      aria-label="Amount"
-                      aria-invalid={Boolean(amountError)}
-                      aria-describedby={amountError ? 'amount-error' : undefined}
-                    />
+
+                  <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <p className="text-xs text-[#8eaea0]">Enter amount ({displayAsset})</p>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="text-2xl font-semibold text-[#b9f47f]">{displayAsset}</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={withdrawalMin}
+                        max={walletBalance}
+                        step="1"
+                        placeholder="0.00"
+                        value={amount}
+                        onChange={(e) => {
+                          setAmount(e.target.value)
+                          setError('')
+                        }}
+                        className="w-full min-w-0 bg-transparent text-4xl font-semibold text-white outline-none placeholder:text-white/30"
+                        aria-label="Amount"
+                        aria-invalid={Boolean(amountError)}
+                        aria-describedby={amountError ? 'amount-error' : undefined}
+                      />
+                    </div>
+                    {amountError && <p id="amount-error" role="alert" className="mt-2 text-xs font-medium text-rose-300">{amountError}</p>}
+                    <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
+                    {amountNum > 0 && (
+                      <p className="mt-1 text-xs text-[#8eaea0]">
+                        {isEarly ? 'Early withdrawal' : firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
+                      </p>
+                    )}
                   </div>
-                  {mode === 'deposit' && amountNum > 0 && networkError && <p className="mt-2 text-xs font-medium text-amber-200">{networkError}</p>}
-                  {amountError && <p id="amount-error" role="alert" className="mt-2 text-xs font-medium text-rose-300">{amountError}</p>}
-                  <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
-                  {mode === 'withdraw' && amountNum > 0 && (
-                    <p className="mt-1 text-xs text-[#8eaea0]">
-                      {isEarly ? 'Early withdrawal' : firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {WITHDRAWAL_PRESETS.filter((preset) => preset <= walletBalance).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAmount(String(preset))}
+                        className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#dcebe4]"
+                      >
+                        {formatStable(preset, displayAsset)}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={amountNum <= 0 || Boolean(amountError) || submitting || !payoutReady || !schedule || Boolean(payoutGuard && !payoutGuard.allowed)}
+                    className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+                    onClick={() => void submitWithdrawal()}
+                  >
+                    <ArrowUpRight size={16} />
+                    {submitting ? 'Submitting…' : 'Withdraw'}
+                  </button>
+
+                  {actionMessage && (
+                    <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                      {actionMessage}
                     </p>
                   )}
-                </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(mode === 'deposit' ? DEPOSIT_PRESETS : WITHDRAWAL_PRESETS.filter((preset) => preset <= walletBalance)).map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setAmount(String(preset))}
-                      className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#dcebe4]"
-                    >
-                      {formatStable(preset, displayAsset)}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={amountNum <= 0 || Boolean(amountError) || submitting || (mode === 'withdraw' && (!payoutReady || !schedule || Boolean(payoutGuard && !payoutGuard.allowed))) || (mode === 'deposit' && Boolean(networkError))}
-                  className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
-                  onClick={() => void submitWalletAction()}
-                >
-                  {mode === 'deposit' ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
-                  {submitting ? 'Submitting…' : mode === 'deposit' ? 'Continue deposit' : 'Withdraw'}
-                </button>
-
-                {actionMessage && (
-                  <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                    {actionMessage}
-                  </p>
-                )}
-
-                {error && (
-                  <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                    {error}
-                  </div>
-                )}
-              </section>
+                  {error && (
+                    <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                      {error}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {mode === 'withdraw' && (
                 <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
@@ -843,28 +739,14 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </section>
               )}
 
-              {mode === 'deposit' && (
-                <>
-                  <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#65a85c]">How deposits work</p>
-                    <p className="mt-2 text-sm leading-6 text-[#60716b]">
-                      Choose an amount, then complete funding through your configured payment channel. Credited balances
-                      update your available balance above.
-                    </p>
-                  </section>
-                  <DepositProof
-                    amount={amountNum}
-                    amountMinor={Number.isFinite(amountNum) && amountNum > 0 ? Math.round(amountNum * 100) : undefined}
-                    reference={depositReference}
-                    defaultAsset={asset}
-                    defaultNetwork={network}
-                    expiresAt={depositExpiresAt}
-                  />
-                </>
-              )}
                 </div>
 
                   <div className="space-y-4">
+                  <WithdrawalCertificateCard
+                    withdrawal={latestWithdrawal}
+                    memberName={memberName}
+                    onPreview={latestWithdrawal ? () => setWithdrawalShare(latestWithdrawal) : undefined}
+                  />
                   <section className="rounded-3xl border border-white/10 bg-white/[.035] p-4">
                     <div className="flex items-center justify-between gap-3">
                       <div>
@@ -935,6 +817,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               {!loading && section === 'investments' && (
                 <div className="mt-6 space-y-6">
                   <PortfolioSummary investments={investments} />
+                  {investments.length > 0 && <MemberPortfolioChart investments={investments} />}
                   <MaturityNudges investments={investments} />
                   {investments.length === 0 ? (
                     <div className="rounded-3xl border border-dashed border-[#dfe8e2] bg-white p-7 lg:border-white/10 lg:bg-transparent">
@@ -960,82 +843,103 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           className="scroll-mt-24 space-y-3"
                         >
                           <MaturityProgressBar investment={investment} />
-                          <TierMigrationNotice
-                            investment={investment}
-                            onMigrated={(target) =>
-                              setRows((current) =>
-                                current.map((row) =>
-                                  row.id != null && row.id === investment.id
-                                    ? { ...row, plan: target, plan_id: target.id, plan_name: target.name }
-                                    : row,
-                                ),
-                              )
-                            }
-                          />
-                          <MaturityActions investment={investment} />
-                          <EarlyExitCard
-                            investment={investment}
-                            plan={catalogue?.plans.find(
-                              (item) =>
-                                String(item.id) === String(investment.plan_id) ||
-                                item.name === investment.plan_name,
-                            )}
-                            onExited={(result) =>
-                              setRows((current) =>
-                                current.map((row) => {
-                                  if (String(row.id) !== String(investment.id)) return row
-                                  if (result.status === 'full_exit') return { ...row, status: 'cancelled', principal: 0 }
-                                  return {
-                                    ...row,
-                                    principal:
-                                      result.remaining_principal == null
-                                        ? row.principal
-                                        : fromMinorUnits(result.remaining_principal),
-                                  }
-                                }),
-                              )
-                            }
-                          />
-                          <InvestmentTopUpCard
-                            investment={investment}
-                            onUpdated={(principal) =>
-                              setRows((current) =>
-                                current.map((row) =>
-                                  row.id != null && row.id === investment.id ? { ...row, principal } : row,
-                                ),
-                              )
-                            }
-                          />
-                          <LockBoostCard
-                            investment={investment}
-                            onExtended={(nextMaturityAt) =>
-                              setRows((current) =>
-                                current.map((row) =>
-                                  row.id != null && row.id === investment.id
-                                    ? {
-                                        ...row,
-                                        maturity_at: nextMaturityAt,
-                                        ends_at: nextMaturityAt,
-                                        matures_at: nextMaturityAt,
-                                        maturity_date: nextMaturityAt,
-                                      }
-                                    : row,
-                                ),
-                              )
-                            }
-                          />
-                          <AutoRolloverToggle
-                            investment={investment}
-                            onChange={(enabled) =>
-                              setRows((current) =>
-                                current.map((row) =>
-                                  row.id != null && row.id === investment.id ? { ...row, rollover_enabled: enabled } : row,
-                                ),
-                              )
-                            }
-                          />
-                          <FeeBreakdown investment={investment} />
-                          <InvestmentCertificate investment={investment} memberName={memberName} />
+                          <details className="group rounded-2xl border border-white/10 bg-white/[.03]">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#F3F6F2] [&::-webkit-details-marker]:hidden">
+                              <span className="inline-flex items-center gap-2">
+                                <Settings2 size={15} className="text-[#C7A566]" aria-hidden="true" />
+                                Manage position
+                                <span className="text-[11px] font-normal text-[#8eaea0]">Top-up, early exit, rollover, certificate</span>
+                              </span>
+                              <ChevronDown size={16} className="shrink-0 text-[#8eaea0] transition group-open:rotate-180" aria-hidden="true" />
+                            </summary>
+                            <div className="space-y-3 border-t border-white/10 p-3 sm:p-4">
+                            <TierMigrationNotice
+                              investment={investment}
+                              onMigrated={(target) =>
+                                setRows((current) =>
+                                  current.map((row) =>
+                                    row.id != null && row.id === investment.id
+                                      ? { ...row, plan: target, plan_id: target.id, plan_name: target.name }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            />
+                            <MaturityActions investment={investment} />
+                            <EarlyExitCard
+                              investment={investment}
+                              plan={catalogue?.plans.find(
+                                (item) =>
+                                  String(item.id) === String(investment.plan_id) ||
+                                  item.name === investment.plan_name,
+                              )}
+                              onExited={(result) =>
+                                setRows((current) =>
+                                  current.map((row) => {
+                                    if (String(row.id) !== String(investment.id)) return row
+                                    if (result.status === 'full_exit') return { ...row, status: 'cancelled', principal: 0 }
+                                    return {
+                                      ...row,
+                                      principal:
+                                        result.remaining_principal == null
+                                          ? row.principal
+                                          : fromMinorUnits(result.remaining_principal),
+                                    }
+                                  }),
+                                )
+                              }
+                            />
+                            <InvestmentTopUpCard
+                              investment={investment}
+                              onUpdated={(principal) =>
+                                setRows((current) =>
+                                  current.map((row) =>
+                                    row.id != null && row.id === investment.id ? { ...row, principal } : row,
+                                  ),
+                                )
+                              }
+                              onCompounded={(principal, accrued) =>
+                                setRows((current) =>
+                                  current.map((row) =>
+                                    row.id != null && row.id === investment.id
+                                      ? { ...row, principal, accrued_total: accrued, net_accrued_total: accrued }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            />
+                            <LockBoostCard
+                              investment={investment}
+                              onExtended={(nextMaturityAt) =>
+                                setRows((current) =>
+                                  current.map((row) =>
+                                    row.id != null && row.id === investment.id
+                                      ? {
+                                          ...row,
+                                          maturity_at: nextMaturityAt,
+                                          ends_at: nextMaturityAt,
+                                          matures_at: nextMaturityAt,
+                                          maturity_date: nextMaturityAt,
+                                        }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            />
+                            <AutoRolloverToggle
+                              investment={investment}
+                              onChange={(enabled) =>
+                                setRows((current) =>
+                                  current.map((row) =>
+                                    row.id != null && row.id === investment.id ? { ...row, rollover_enabled: enabled } : row,
+                                  ),
+                                )
+                              }
+                            />
+                            <FeeBreakdown investment={investment} />
+                              <InvestmentCertificateCard investment={investment} memberName={memberName} onPreview={() => setInvestmentShare(investment)} />
+                            </div>
+                          </details>
                         </div>
                       ))}
                     </div>
@@ -1055,49 +959,6 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           </>
         )}
       </div>
-
-      {depositConfirmOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="deposit-confirm-title">
-          <div className="w-full max-w-md rounded-3xl border border-[#dfe8e2] bg-[#f4f8f3] p-5 text-[#0b4537] shadow-2xl">
-            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">
-              <CalendarDays size={13} aria-hidden="true" /> First deposit
-            </p>
-            <h2 id="deposit-confirm-title" className="mt-1 text-xl font-semibold">Confirm your first deposit</h2>
-            <p className="mt-1 text-xs leading-5 text-[#60716b]">
-              Check the amount, network, and dates before you continue. Your deposit is credited after the network confirms the transfer.
-            </p>
-            <dl className="mt-4 space-y-2 rounded-2xl border border-[#dfe8e2] bg-white p-4 text-sm">
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(amountNum, displayAsset)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Asset</dt><dd className="font-semibold">{asset}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{network ? NETWORK_LABELS[network] : '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Settlement date</dt><dd className="text-right font-semibold">{formatConfirmDate(depositSettlementDate)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Maturity date</dt><dd className="text-right font-semibold">{depositPlan ? formatConfirmDate(depositMaturityDate) : 'Set when you activate a plan'}</dd></div>
-              {depositPlan && (
-                <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="text-[#60716b]">Plan</dt><dd className="font-semibold">{depositPlan.name}</dd></div>
-              )}
-            </dl>
-            <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#60716b]">
-              <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[#65a85c]" aria-hidden="true" />
-              Dates are estimates. The plan term starts when the deposit clears and the plan is activated. Newly deposited funds become withdrawable 24 hours after they are credited.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setDepositConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDepositConfirmOpen(false)
-                  void submitWalletAction(true)
-                }}
-                className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white"
-              >
-                Confirm deposit
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {withdrawalConfirmOpen && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title">
@@ -1132,7 +993,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 disabled={!withdrawalConfirmed || submitting}
                 onClick={() => {
                   setWithdrawalConfirmOpen(false)
-                  void submitWalletAction(true)
+                  void submitWithdrawal(true)
                 }}
                 className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
               >
@@ -1184,6 +1045,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
       <InviteEarnPopup />
       <MemberTabBar />
+      {section === 'wallet' && <SettledWithdrawalPrompt transactions={walletTransactions} memberName={memberName} />}
+      {section === 'investments' && <MaturitySharePrompt investments={investments} memberName={memberName} />}
+      {section !== 'investments' && (
+        <ReferralPayoutPrompt transactions={section === 'wallet' ? walletTransactions : rows} />
+      )}
+      <InvestmentShareDialog investment={investmentShare} memberName={memberName} onClose={() => setInvestmentShare(null)} />
       <WithdrawalShareDialog
         withdrawal={withdrawalShare}
         memberName={memberName}

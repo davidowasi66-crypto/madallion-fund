@@ -1,6 +1,8 @@
 'use strict'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const EARLY_WITHDRAWAL_FEE_RATE = 0.05
+const EARLY_WITHDRAWAL_FEE_BPS = 500
 
 const round6 = (value) => Number(Number(value).toFixed(6))
 
@@ -13,9 +15,8 @@ function envNumber(env, key, fallback) {
 }
 
 function getConfig(env = process.env) {
-  const feeRate = envNumber(env, 'EARLY_WITHDRAWAL_FEE_RATE', 0.05)
+  const feeRate = EARLY_WITHDRAWAL_FEE_RATE
   const lockDays = envNumber(env, 'LOCK_PERIOD_DAYS', 30)
-  if (feeRate < 0 || feeRate >= 1) throw new Error('EARLY_WITHDRAWAL_FEE_RATE must be in [0, 1)')
   if (lockDays < 0) throw new Error('LOCK_PERIOD_DAYS must be >= 0')
   return {
     feeRate,
@@ -234,6 +235,8 @@ function buildWithdrawalRows(net, fee) {
 
 module.exports = {
   DAY_MS,
+  EARLY_WITHDRAWAL_FEE_RATE,
+  EARLY_WITHDRAWAL_FEE_BPS,
   round6,
   getConfig,
   requireConfig,

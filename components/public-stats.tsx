@@ -22,28 +22,19 @@ function useItems(stats: PublicStats | undefined) {
   ]
 }
 
-function UpdatedAt({ stats, light }: { stats: PublicStats | undefined; light: boolean }) {
+function UpdatedAt({ stats }: { stats: PublicStats | undefined }) {
   const live = stats?.source === 'live' || stats?.source === 'partial'
-  const tone = light ? 'text-[#60716b]' : 'text-[#72857C]'
   const badge = live
-    ? light
-      ? 'border-emerald-300/40 bg-emerald-50 text-emerald-700'
-      : 'border-[#B9F47F]/25 bg-[#B9F47F]/10 text-[#D9FFB2]'
-    : light
-      ? 'border-slate-200 bg-slate-50 text-slate-500'
-      : 'border-white/10 bg-white/5 text-[#91A39B]'
-  const dot = live
-    ? 'animate-pulse bg-[#B9F47F]'
-    : light
-      ? 'bg-slate-400'
-      : 'bg-[#91A39B]'
+    ? 'border-[#B9F47F]/25 bg-[#B9F47F]/10 text-[#D9FFB2]'
+    : 'border-white/10 bg-white/5 text-[#91A39B]'
+  const dot = live ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#91A39B]'
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.14em] ${badge}`}>
         <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
         {live ? 'Live platform totals' : 'Launch baseline'}
       </span>
-      <p className={`text-[10px] ${tone}`}>
+      <p className="text-[10px] text-[#72857C]">
         {live ? 'Ledger-reported figures' : 'Illustrative figures; live ledger totals replace them'}
       </p>
     </div>
@@ -61,22 +52,22 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
 
   if (variant === 'proof') {
     return (
-      <section className="mt-10 rounded-[2rem] border border-[#dfe8e2] bg-white p-5 shadow-sm sm:p-6" aria-label="Platform totals">
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#65a85c]">{live ? 'Assets under management' : 'Illustrative platform totals'}</p>
+      <section className="mt-10 overflow-hidden rounded-[2rem] border border-[#C7A566]/20 bg-[#081421]/90 p-5 sm:p-6" aria-label="Platform totals">
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]">{live ? 'Assets under management' : 'Illustrative platform totals'}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {items.map(({ icon: Icon, label, value, hint }) => (
-            <div key={label} className="rounded-2xl border border-[#dfe8e2] bg-[#f7faf8] p-4">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#0b4537]/15 bg-[#0b4537]/5 text-[#0b4537]">
+            <div key={label} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#C7A566]/25 bg-[#C7A566]/10 text-[#E7D3A1]">
                 <Icon size={15} aria-hidden="true" />
               </span>
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-[.14em] text-[#60716b]">{label}</p>
-              <p className={`mt-1 text-xl font-semibold text-[#0b4537] ${loading ? 'animate-pulse' : ''}`}>{loading ? '…' : value}</p>
-              <p className="mt-1 text-[10px] text-[#60716b]">{hint}</p>
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[.14em] text-[#9EB0A8]">{label}</p>
+              <p className={`mt-1 text-xl font-semibold text-[#F3F6F2] ${loading ? 'animate-pulse' : ''}`}>{loading ? '…' : value}</p>
+              <p className="mt-1 text-[10px] text-[#72857C]">{hint}</p>
             </div>
           ))}
         </div>
         <div className="mt-4">
-          <UpdatedAt stats={data} light />
+          <UpdatedAt stats={data} />
         </div>
       </section>
     )
@@ -115,7 +106,7 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
           </div>
         </div>
         <div className="relative mt-5 border-t border-white/10 pt-4">
-          <UpdatedAt stats={data} light={false} />
+          <UpdatedAt stats={data} />
         </div>
       </div>
     </div>

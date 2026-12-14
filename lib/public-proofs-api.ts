@@ -11,6 +11,8 @@ export type PublicProof = {
   member: string
   reference?: string
   share_url?: string
+  tx_hash?: string
+  network?: string
   is_sample: boolean
 }
 
@@ -64,6 +66,8 @@ function normalizeActivityProof(row: Record<string, any>, index: number): Public
     member: maskName(row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name),
     reference: optionalString(row.reference ?? row.txn_ref ?? row.payment_reference),
     share_url: httpsUrl(row.share_url ?? row.signed_share_url ?? row.proof_url),
+    tx_hash: optionalString(row.tx_hash ?? row.txid ?? row.tx_id ?? row.txid_in ?? row.txid_out ?? row.transaction_hash ?? row.hash),
+    network: optionalString(row.network ?? row.chain ?? row.payout_network),
     is_sample: false,
   }
 }

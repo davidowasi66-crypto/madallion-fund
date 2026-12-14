@@ -50,11 +50,32 @@ export async function POST(request) {
 
   if (credited) {
     const store = createOrderStore()
+    const order = await store.getOrder(orderId).catch(() => null)
     await store.updateOrder(orderId, {
       status: 'paid',
       txid_in: txHash,
       ledger_status: result?.auto_credit?.credited ? 'credited' : 'verified',
     }).catch(() => {})
+
+    if (process.env.TELEGRAM_POST_DEPOSITS === 'true') {
+      const amount = Number(order?.expected_amount ?? result?.value_coin ?? result?.amount ?? 0)
+      if (amount > 0) {
+        try {
+          const { sendTelegramProof, plansUrl } = await import('../../../../lib/telegram-broadcast')
+          await sendTelegramProof({
+            kind: 'deposit',
+            amount,
+            asset: order?.currency ?? 'USDT',
+            network: order?.network ?? '',
+            reference: orderId,
+            txHash,
+            plansUrl: plansUrl(),
+          })
+        } catch (error) {
+          console.error('[crypto/verify] telegram broadcast failed', error)
+        }
+      }
+    }
   }
 
   return NextResponse.json({ ...(result && typeof result === 'object' ? result : {}), credited })

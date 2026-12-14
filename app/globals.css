@@ -494,6 +494,20 @@ img, svg, video { max-width: 100%; }
 .cinematic-page [class*="text-[#30794e]"] {
   color: #c7a566 !important;
 }
+.cinematic-page [class~="bg-emerald-50"][class~="rounded-full"] {
+  background-color: rgba(185, 244, 127, .10) !important;
+  border-color: rgba(185, 244, 127, .25) !important;
+  color: #d9ffb2 !important;
+}
+.cinematic-page [class~="bg-amber-50"][class~="rounded-full"],
+.cinematic-page [class~="bg-[#fff4e5]"][class~="rounded-full"] {
+  background-color: rgba(199, 165, 102, .12) !important;
+  border-color: rgba(199, 165, 102, .30) !important;
+  color: #f5d78e !important;
+}
+.cinematic-page [class~="text-[#9a5b18]"] {
+  color: #f5d78e !important;
+}
 .cinematic-page [class*="border-[#dfe8e2]"],
 .cinematic-page [class*="border-[#e7eee8]"],
 .cinematic-page [class*="border-[#e1e9e3]"],

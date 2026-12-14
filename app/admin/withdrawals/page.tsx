@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowUpFromLine, Banknote } from 'lucide-react'
+import { ArrowUpFromLine, Banknote, Loader2, Send } from 'lucide-react'
 import { AdminShell, SectionCard } from '@/components/admin-shell'
 import { ApprovalDecisionForm } from '@/components/approval-decision'
 import { OtcRecordForm } from '@/components/otc-record-form'
@@ -14,6 +14,9 @@ export default function AdminWithdrawalsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [broadcasting, setBroadcasting] = useState('')
+  const [broadcastMessage, setBroadcastMessage] = useState('')
+  const [broadcastError, setBroadcastError] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -37,11 +40,69 @@ export default function AdminWithdrawalsPage() {
 
   const rows = data?.items ?? []
 
+  async function broadcastWithdrawal(row: (typeof rows)[number]) {
+    const id = String(row.id ?? '')
+    if (!id) return
+    setBroadcasting(id)
+    setBroadcastMessage('')
+    setBroadcastError('')
+    try {
+      const verifyUrl = `${window.location.origin}/proof?withdrawal_id=${encodeURIComponent(id)}`
+      const member = String(row.user?.name ?? '').trim()
+      const maskedMember = member ? `${member.slice(0, 1)}***` : 'Verified member'
+      const reference = String(row.reference ?? id)
+      const maskedReference = reference.length > 6 ? `${reference.slice(0, 4)}…${reference.slice(-2)}` : `${reference.slice(0, 2)}***`
+      const caption = `${maskedMember} · Withdrawal paid · ${money(row.amount)} · ${maskedReference}`
+      const amount = Number(row.amount ?? 0)
+      if (!(amount > 0)) throw new Error('This withdrawal has no amount to broadcast.')
+      const isCrypto = String(row.channel ?? '').toLowerCase() === 'crypto'
+      const network = isCrypto ? String(row.partner_name ?? row.network ?? '') : ''
+      const response = await fetch('/api/telegram/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'withdrawal',
+          amount,
+          asset: row.currency ?? 'USDT',
+          network,
+          member: row.user?.name ?? '',
+          reference,
+          txHash: row.tx_hash ?? row.txid ?? row.transaction_hash ?? '',
+          verifyUrl,
+          plansUrl: `${window.location.origin}/plans`,
+        }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.error ?? 'Unable to broadcast this withdrawal.')
+      if (payload?.mode === 'unconfigured') {
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(verifyUrl)}&text=${encodeURIComponent(caption)}`
+        window.open(shareUrl, '_blank', 'noopener,noreferrer')
+        setBroadcastMessage('Telegram bot is not configured. Opened the Telegram share dialog instead.')
+      } else {
+        setBroadcastMessage('Withdrawal broadcast to Telegram.')
+      }
+    } catch (cause) {
+      setBroadcastError(cause instanceof Error ? cause.message : 'Unable to broadcast this withdrawal.')
+    } finally {
+      setBroadcasting('')
+    }
+  }
+
   return (
     <AdminShell eyebrow="Admin" title="Withdrawals">
       {error && (
         <p role="alert" className="mb-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
           {error}
+        </p>
+      )}
+      {broadcastMessage && (
+        <p role="status" className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">
+          {broadcastMessage}
+        </p>
+      )}
+      {broadcastError && (
+        <p role="alert" className="mb-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
+          {broadcastError}
         </p>
       )}
       <div className="mb-6">
@@ -61,6 +122,7 @@ export default function AdminWithdrawalsPage() {
                 <th className="pb-3 pr-4">Partner</th>
                 <th className="pb-3 pr-4">Status</th>
                 <th className="pb-3 pr-4">Proof</th>
+                <th className="pb-3 pr-4">Broadcast</th>
                 <th className="pb-3 pr-4">Date</th>
                 <th className="pb-3">Decision</th>
               </tr>
@@ -83,6 +145,21 @@ export default function AdminWithdrawalsPage() {
                       '—'
                     )}
                   </td>
+                  <td className="py-3 pr-4">
+                    {/paid|completed|settled|success|approved|posted/i.test(String(row.status ?? '')) ? (
+                      <button
+                        type="button"
+                        onClick={() => void broadcastWithdrawal(row)}
+                        disabled={broadcasting === String(row.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[10px] font-medium text-slate-300 disabled:opacity-50"
+                      >
+                        {broadcasting === String(row.id) ? <Loader2 size={10} className="animate-spin" aria-hidden="true" /> : <Send size={10} aria-hidden="true" />}
+                        Telegram
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-500">{String(row.status ?? '').toLowerCase() === 'pending' ? 'After payout' : '—'}</span>
+                    )}
+                  </td>
                   <td className="py-3 text-slate-400">
                     {row.created_at
                       ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-NG')
@@ -99,7 +176,7 @@ export default function AdminWithdrawalsPage() {
               ))}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500">
+                  <td colSpan={10} className="py-8 text-center text-slate-500">
                     <ArrowUpFromLine size={20} className="mx-auto mb-2 text-slate-600" />
                     No withdrawals in the pending queue.
                   </td>

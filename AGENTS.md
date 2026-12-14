@@ -90,12 +90,21 @@ npx tsc --noEmit
 - The ledger row opens a sheet ordered Principal held → Accrued interest → Available; it is an internal view, not a set of member-facing balance cards.
 - Certificates live on the investments/profile path, not the wallet.
 
+## Yield compounding, plan clarity, and statements
+
+- `POST /api:ledger-api/investments/{investment_id}/topup` accepts `source: "accrued"`. It moves accrued interest into principal without a cash movement, decrements `accrued_total`, and enforces the plan tier cap for every top-up source. Read the cap from `plan.metadata.max_deposit_cents` (fallback `plan.metadata.max_amount * 100`); top-level `plan.max_amount` is null.
+- Top-up metadata timestamps use `"now"|add_secs_to_timestamp:0`. A bare `now` inside a JSON object literal is stored as the string `"now"`.
+- `InvestmentTopUpCard` shows a one-click "Compound accrued yield" action when `net_accrued_total > 0` and tier room exists.
+- Landing plan cards lead with daily rate, total term return, min-max range, payout cadence, and net illustrative return. Fee and early-exit detail sit behind the "View fee & exit terms" disclosure.
+- `PlanPayoutChart` compares standard simple-interest cadence with growth-mode daily compounding in the plan calculator.
+- Dashboard statement downloads use `lib/csv.ts`. The onboarding checklist and portfolio chart are member-only and delayed behind the first ledger paint.
+
 ## Early exit
 
 - `POST /api:ledger-api/investments/{investment_id}/early-exit` is a **partial** exit. It does not close the position.
 - `amount` is in minor units. It must be at least 10 USDT and at most 30% of `metadata.original_principal`. Omit it to take the maximum allowed.
 - Partial exits open on day 7 and close 7 days before maturity. Trial positions and positions that already used their one partial exit are rejected.
-- The penalty comes from `payments/resolve_fee` with fee key `early_exit` (currently 500 bps = 5%) and applies only to the exited amount. Min/max fee rules are honoured.
+- The penalty is fixed at 500 bps = 5% and comes from Xano `payments/resolve_fee` with fee key `early_exit`, applied only to the exited amount. Fee caps are zero; `fee_settings` must hold the early-exit row at 500 bps.
 - Wallet withdrawals use the same rule: `withdrawal/request` sets `is_early` when `now < user.lock_until`, resolves `early_exit`, and stores `fee_amount`/`net_amount` in the transaction metadata.
 - `fn_approval_decision` settlement debits the member principal for the full requested amount, credits `platform:cash` for the net payout, credits `platform:early_exit_fee:<ledger_id>` for the fee, and increments `account.fee_retained`.
 - `payments/auto_credit_deposit` and the admin deposit approval set `user.lock_until = now + 30 days` (or `lock_period_days`).
@@ -103,8 +112,16 @@ npx tsc --noEmit
 - Ledger entries debit `platform:cash:{ledger_id}` for the exit amount, credit the member principal wallet for the net payout, credit `platform:early_exit_fee:{ledger_id}` for the penalty, and debit `platform:interest_expense:{currency}` for any accrued interest paid.
 - A partial exit reduces `principal`, sets `metadata.partial_exit_taken`, and leaves the same rate and original maturity date.
 - Requests use the deterministic key `partial_exit:{investment_id}`; a completed replay returns `already_processed` with the original result.
-- Plan metadata `early_exit_allowed` gates the endpoint and the member UI. All active plans are enabled.
+- Plan metadata `early_exit_allowed` gates the endpoint and the member UI. All active plans are enabled. It controls availability only; it does not set the rate.
 - Member UI lives in `components/early-exit-card.tsx`, rendered on each active investment row.
+
+### Enforced early exit rate
+
+- `EARLY_EXIT_FEE_BPS = 500` and `EARLY_EXIT_FEE_PCT = 5` live in `lib/fee-schedule.ts`.
+- `/api/fee-policy` overrides any Xano response to 500/5, clears fee caps, and logs a warning when Xano returns a different rate. `getFeePolicy` and `buildFeeSchedule` apply the same normalization.
+- `/admin/fee-settings` locks the early-exit rate at 5%, keeps it enabled, clears fee caps, and offers `Fix to 5%` for legacy rows. `saveFeeSetting` forces the same values before writing to Xano.
+- `ledger-core.js` hard-locks `EARLY_WITHDRAWAL_FEE_RATE = 0.05`; the `EARLY_WITHDRAWAL_FEE_RATE` environment variable is ignored. `test-ledger-flow.js` asserts the 5% rate and the 500 bps constant.
+- Xano `payments/resolve_fee` must resolve `early_exit` from `fee_settings` at 500 bps. Remove `early_exit_penalty_bps` and `early_exit_fee_bps` from `plans.metadata` (legacy 300 bps values); the frontend strips and no longer reads those keys.
 
 ## Ledger request budget
 
@@ -129,7 +146,8 @@ npx tsc --noEmit
 - `crypto-orders.js` uses Xano when `XANO_BASE_URL` and a usable token/login are set, else an in-memory store (not durable/serverless). It normalizes quoted/`Bearer ` values and tries `XANO_SERVICE_TOKEN`, `XANO_ADMIN_TOKEN`, then `XANO_CRON_TOKEN`; on 401 it logs in with `XANO_SERVICE_EMAIL`/`XANO_ADMIN_EMAIL`/`XANO_CRON_EMAIL` plus the matching password and retries. A live Node test returned `mode xano`.
 - Xano order endpoints (Ledger group, user auth): `POST /api:ledger-api/crypto-orders`, `GET /api:ledger-api/crypto-orders/{order_id}`, `POST /api:ledger-api/crypto-orders/{order_id}/status`.
 - `XANO_SERVICE_TOKEN` must be a Xano **user login token** from `POST /api:r2YmAApr/auth/login` (or another token carrying a user ID). The Metadata API JWT (`XANO_MCP_TOKEN`, `aud: xano:meta`) and workspace/dev API tokens are rejected by the Ledger API with 401. Login tokens expire; setting `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` lets the order store refresh automatically.
-- Service admin: `service.openhands@madallion.fund` (user 61, role admin). `XANO_SERVICE_TOKEN` and `XANO_ADMIN_TOKEN` are its login token; `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` are in `.env`. Rotate by logging in again and replacing the tokens.
+- Service admins: `service.openhands@madallion.fund` (user 61, role admin) and the rotated `service.agent.<timestamp>@madallion.fund` (user 62, role admin). The active local `.env` uses user 62: `XANO_SERVICE_TOKEN` and `XANO_ADMIN_TOKEN` are its login token; `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` let the order store refresh. Rotate by logging in again and replacing the tokens.
+- The local `.env` was reconstructed from the prior workspace. It also carries `XANO_MCP_TOKEN`, Crypto Chief, and CryptAPI settings; it is gitignored and must never be committed. The previous `service.openhands` login token is stale; user 61 remains for audit.
 - `test-ledger-flow.js` verifies the Crypto Chief signing vector and the CryptAPI RSA callback path offline.
 
 ### Static deposit fallback while the callback domain is unverified
@@ -140,6 +158,13 @@ npx tsc --noEmit
 - `POST /api/crypto/verify` forwards the hash to `payments/verify-deposit` with the member's Xano session cookie, then marks the `crypto_orders` row paid with the service token.
 - Active static endpoints: USDT BEP20 `0x09417bc372cF3F77c901393F2840bDb50C9CA7e2` (min 10 USDT), USDT TRC20 `TZ7uikcN7EXv4DPCGSUqBwienWGdmtu1tH` (min 25 USDT).
 - When the callback domain is verified, the dynamic CryptAPI address flow resumes automatically; the static path only triggers on the domain-verification error.
+
+### Checkout UX and rail labels
+
+- `components/crypto-checkout.tsx` is the automated CryptAPI checkout for USDT on TRC20/BEP20 only. Polygon and other static deposit rails use `components/deposit-network-panel.tsx` via `deposit/address`.
+- The checkout shows a 30-minute quote countdown (`expires_at`), an estimated confirmation window, a copy-amount button, and a bold wrong-network warning above the QR.
+- `POST /api/crypto/create-payment` returns `expires_at` and `confirmations`; the quote expiry is also stored in the order `metadata`.
+- Withdrawal rail minimums are shared in `lib/program-limits.ts` as `WITHDRAWAL_RAIL_MINIMUMS` (Polygon 5, BEP20 10, TRC20 25). The FAQ uses the same constants.
 
 ### Xano wallet credit for confirmed deposits
 
@@ -177,3 +202,37 @@ npx tsc --noEmit
 - Transaction 18 (`INT-1-2026-12-10`, 1,250 cents) was reversed with transaction 27. Ledger 22 now nets to zero.
 - The admin dashboard no longer reports a capital reserve deficit. The remaining warning is a zero surplus buffer (assets = liabilities), not a deficit.
 - Ledger 33 (user 58) is fully backed: 185 cents of `platform:cash` against 185 cents of principal.
+
+## Telegram social proof
+
+- `TELEGRAM_BOT_TOKEN` plus `TELEGRAM_PUBLIC_CHANNEL_ID` (fallbacks `TELEGRAM_CHANNEL_ID` and `TELEGRAM_CHAT_ID`) power public channel posts. `TELEGRAM_ADMIN_CHAT_ID` is reserved for private ops.
+- `lib/telegram-broadcast.ts` masks holder names and references, adds explorer links, and builds inline buttons: Verify Proof (`/proof?withdrawal_id=...`) and Start Earning (`/plans`).
+- `POST /api/telegram/broadcast` accepts `x-telegram-broadcast-secret: $TELEGRAM_BROADCAST_SECRET` or an admin session.
+- A successful Crypto Chief payout posts the withdrawal automatically from `/api/admin/withdrawals/pay`. Telegram failures are logged and never fail the payout.
+- `TELEGRAM_POST_DEPOSITS=true` enables anonymized deposit milestone posts from the CryptAPI webhook and member verification route; it is off by default.
+- `/api/admin/certificates/broadcast` powers the admin buttons on `/admin/certificates` and `/admin/withdrawals`.
+
+## Member deposit and proof UI
+
+- Deposit mode in `components/member-workspace-page.tsx` renders only `CryptoCheckout`; it owns asset/network selection, amount presets, order creation, and a single tx-hash verification box.
+- `/proof` supports `?withdrawal_id=`, `?id=`, and `?ref=` lookups. `PaymentProofGallery` links `tx_hash`/`network` through `explorerTxUrl`.
+- `PlanSubscribe` reads `plan.early_exit_allowed` and the live fee policy; the FAQ uses the same 500 bps / 5% early-exit copy. The live policy is normalized to the fixed 500 bps.
+
+## Tier caps, liquidity marketing, and cadence
+
+- `tierCapBoundary` returns the exact cap, the closest next plan (a fitting tier, or the smallest top-up/overflow gap), `nextPlanAmount`, and `leftover`. `PlanSubscribe` and `InvestmentTopUpCard` show "Deposit/Top up cap" and "Open next tier with [amount]" buttons; they never silently truncate.
+- `TierMigrationNotice` auto-queues a migration when a position crosses its cap and the next tier can hold it. If the next tier minimum is higher, it shows the top-up gap; if no tier fits, it links to `/plans`.
+- Public plan cards and the calculator advertise the 30% partial early exit (after day 7, before the final 7 days, live penalty) and the free first Polygon withdrawal. `early_exit_allowed` defaults to true when the catalogue omits it; only an explicit false disables it.
+- `PlanSubscribe` only shows "Early exit: not available" when the plan explicitly sets `early_exit_allowed: false`. The FAQ early-exit penalty is read from the live fee policy via `useFeeSchedule`; do not hardcode a different rate in UI copy. The enforced 500 bps constants live in `lib/fee-schedule.ts`.
+- The member UI no longer blocks a second active position in the same tier. The Xano `POST /api:ledger-api/investments` function still enforces one active position per plan; remove that precondition in Xano to allow staggered maturities.
+- `planPayoutMode` always returns `upfront` for Trial plans, even if the stored payout mode says daily.
+- `settlementIntervalDays` no longer shifts weekly to 14 days for long terms and no longer caps weekly/biweekly at 25% of term length. `cadenceLabel` reflects an explicit non-standard interval (e.g. "Every 10 days").
+- `firstSettlementDay` honors an explicit `first_settlement_day` (bounded by the term) instead of clamping it to the interval. `settlementDayShortLabel` gives the calculator a compact monthly label.
+- Monthly plans use `settlementDayLabel`, which says "30th/31st ... or the last day when the month is shorter." Xano must apply the same clamp in the monthly settlement scheduler; the frontend only describes it.
+
+## Maturity preference and portfolio APY
+
+- New positions default to payout at maturity (`rollover_enabled: false`). `PlanSubscribe` and `MemberMaturityPreview` show an explicit two-button choice: "Payout at maturity" vs "Auto-rollover +bonus". Auto-rollover, growth, and reinvestment mode are opt-in.
+- `PlanSubscribe` only sends `rollover_mode`, `growth`, and `rollover_terms` when the member chooses auto-rollover; payout positions send `rollover_enabled: false` alone.
+- `rememberPendingPlan` stores the explicit rollover choice on the pending plan, and `MemberMaturityPreview` initializes its two-button choice from it. The pending-plan principal clamp preserves the choice.
+- `PortfolioSummary` treats `rollover_mode === 'growth'` (unless `rollover_enabled` is explicitly false) as compounding when it annualizes APY. Legacy `auto_compound_enabled`/`auto_compound` remains a fallback for older rows.
