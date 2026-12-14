@@ -201,8 +201,8 @@ npx tsc --noEmit
 
 ## Ledger cleanup (2026-12-13)
 
-- Investment #1 (user 1, plan 8) was orphaned test data: user 1 does not exist and plan 8 is not in the live catalogue. It was marked `cancelled`.
-- Transaction 18 (`INT-1-2026-12-10`, 1,250 cents) was reversed with transaction 27. Ledger 22 now nets to zero.
+- Investment #1 (user 1, plan 8) was orphaned test data: user 1 does not exist and plan 8 is not in the live catalogue. Its void transaction 18 was deleted on 2026-12-14, then the cancelled investment was removed and plan 8 (High-Yield 30-Day Tier) was hard-deleted.
+- Transaction 18 (`INT-1-2026-12-10`, 1,250 cents) had already been reversed with transaction 27 before deletion. Ledger 22 nets to zero.
 - The admin dashboard no longer reports a capital reserve deficit. The remaining warning is a zero surplus buffer (assets = liabilities), not a deficit.
 - Ledger 33 (user 58) is fully backed: 185 cents of `platform:cash` against 185 cents of principal.
 
