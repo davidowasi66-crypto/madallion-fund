@@ -6,6 +6,7 @@ import useSWR from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { Layers } from 'lucide-react'
 import { PlanCard } from '@/components/plan-card'
+import { PlanComparisonTable } from '@/components/plan-comparison-table'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { getXanoSession } from '@/lib/xano-auth'
@@ -43,6 +44,7 @@ export default function PlansPage() {
         <div className="mt-8">
           <ActivityTicker variant="landing" />
         </div>
+        <PlanComparisonTable plans={plans} />
         {isLoading ? (
           <p className="mt-12 text-sm text-[#9EB0A8]">Loading available plans…</p>
         ) : (

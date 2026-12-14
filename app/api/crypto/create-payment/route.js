@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import ledgerCore from '../../../../ledger-core.js'
 import cryptapiClientModule from '../../../../cryptapi-client.js'
 import ordersModule from '../../../../crypto-orders.js'
+import { getXanoSessionUser, isAdminRole } from '../../../../lib/xano-session'
 
 const { getConfig, cryptapiPayoutAddress } = ledgerCore
 const { createCryptApiClient } = cryptapiClientModule
@@ -67,15 +68,23 @@ function isDomainVerificationError(error) {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}))
+    const session = await getXanoSessionUser(request)
+    if (!session) {
+      return NextResponse.json({ error: 'Sign in to create a deposit order.' }, { status: 401 })
+    }
+    const requestedUserId = body.userId ?? body.user_id
+    const sessionUserId = String(session.user.id)
+    if (requestedUserId != null && String(requestedUserId) !== sessionUserId && !isAdminRole(session.user.role)) {
+      return NextResponse.json({ error: 'You can only create orders for your own account.' }, { status: 403 })
+    }
+    const userId = isAdminRole(session.user.role) && requestedUserId != null ? requestedUserId : sessionUserId
     const network = String(body.network ?? 'TRC20').toUpperCase()
-    const userId = body.userId ?? body.user_id
     const orderId = String(body.orderId ?? body.order_id ?? `ord_${crypto.randomUUID()}`)
     const amount = body.amount != null && body.amount !== '' ? Number(body.amount) : null
     const maturityAt = body.maturityAt ?? body.maturity_at ?? null
     const durationDays = body.durationDays ?? body.duration_days ?? null
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS).toISOString()
 
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 })
     if (!NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
     if (amount != null && !(amount > 0)) {
       return NextResponse.json({ error: 'amount must be positive' }, { status: 400 })

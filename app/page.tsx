@@ -38,11 +38,11 @@ const BRAND = 'Madallion fund'
 const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
 
 const navItems = [
-  ['#plans', 'Plans'],
+  ['/plans', 'Plans'],
   ['#how-it-works', 'How it works'],
   ['#calculator', 'Calculator'],
   ['#safety', 'Safety'],
-  ['#faq', 'FAQ'],
+  ['/faq', 'FAQ'],
 ] as const
 
 const trustItems = [

@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "node test-ledger-flow.js && node test-admin-alert.js && node test-cryptapi-split.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

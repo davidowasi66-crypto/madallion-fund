@@ -169,6 +169,15 @@ npx tsc --noEmit
 - `POST /api/crypto/create-payment` returns `expires_at` and `confirmations`; the quote expiry is also stored in the order `metadata`.
 - Withdrawal rail minimums are shared in `lib/program-limits.ts` as `WITHDRAWAL_RAIL_MINIMUMS` (Polygon 5, BEP20 10, TRC20 25). The FAQ uses the same constants.
 
+### Crypto route auth and static deposit review (2026-12-14)
+
+- `POST /api/crypto/create-payment`, `GET /api/crypto/status`, and `POST /api/crypto/verify` require `madallion_xano_session`; they resolve the user through `/api:r2YmAApr/auth/me` and reject orders owned by another member.
+- `create-payment` ignores a client-supplied `userId` for members. Admins may still target another user explicitly.
+- Static deposit claims are **not auto-credited**. `verify` marks the order `ledger_status: "pending_review"`, records the tx hash, and posts a `deposit.static_claim_review` event through `admin/alerts` for operator review.
+- CryptAPI orders keep the existing auto-verification path.
+- Session cookies are `secure` only on HTTPS and use path `/api`; the legacy `/api/xano` path is deleted on login/logout.
+- Xano proxy writes invalidate only the caller's cached reads; admin plan/fee writes also clear public reads. Never restore the global `readCache.clear()`.
+
 ### Xano wallet credit for confirmed deposits
 
 - A confirmed CryptAPI deposit credits the member wallet through the existing admin functions:

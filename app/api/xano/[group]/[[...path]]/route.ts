@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/xano-session'
 
 const groupEnv: Record<string, string | undefined> = {
   r2YmAApr: process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? process.env.XANO_AUTH_URL,
@@ -14,7 +15,6 @@ function xanoBase(group: string) {
   return configured.replace(/\/api:[^/]+$/, '') + `/api:${group}`
 }
 
-const SESSION_COOKIE = 'madallion_xano_session'
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])
 
 const READ_CACHE_TTL_MS = 60_000
@@ -36,6 +36,20 @@ function pruneReadCache() {
     const oldest = readCache.keys().next().value
     if (oldest == null) break
     readCache.delete(oldest)
+  }
+}
+
+function invalidateReadCache(group: string, path: string[], token?: string) {
+  const suffix = token ? `:${token}` : ':anon'
+  for (const key of readCache.keys()) {
+    if (key.endsWith(suffix)) readCache.delete(key)
+  }
+  const publicWrite = ['yYNRHo4K', 'ledger-api'].includes(group)
+    && (path[0] === 'admin' || path[0]?.startsWith('fn_admin') || path[0] === 'fee-policy' || path[0] === 'public')
+  if (publicWrite) {
+    for (const key of readCache.keys()) {
+      if (key.endsWith(':public')) readCache.delete(key)
+    }
   }
 }
 
@@ -86,8 +100,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
         return new NextResponse(cached.body, { status: cached.status, headers: cachedHeaders })
       }
     } else {
-      // Any write invalidates reads so the next render sees the new ledger state.
-      readCache.clear()
+      invalidateReadCache(group, path, sessionToken)
     }
 
     const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
@@ -115,8 +128,8 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
       if (token) {
         const safePayload = payload && typeof payload === 'object' ? { ...(withoutTokens(payload) as Record<string, unknown>), authenticated: true } : { authenticated: true }
         const result = NextResponse.json(safePayload, { status: response.status, headers: responseHeaders })
-        result.cookies.set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/xano', maxAge: 0 })
-        result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api', maxAge: 60 * 60 * 24 * 30 })
+        result.cookies.set(SESSION_COOKIE, '', { ...sessionCookieOptions(request, 0), path: '/api/xano' })
+        result.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(request, 60 * 60 * 24 * 30))
         return result
       }
       return NextResponse.json({ message: 'Authentication service did not return a session.' }, { status: 502 })

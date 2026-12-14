@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { FormEvent, Suspense, useEffect, useState } from 'react'
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react'
 import { clearXanoSession, xanoMagicLinkLogin, xanoUpdatePassword } from '@/lib/xano-auth'
+import { PasswordInput } from '@/components/password-input'
 
 function supportHref() {
   const configured = [process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL, process.env.NEXT_PUBLIC_TELEGRAM_GROUP_URL]
@@ -105,11 +106,11 @@ function ResetPasswordForm() {
           <form onSubmit={submit} className="auth-form">
             <label htmlFor="new-password">
               <span className="inline-flex items-center gap-1.5"><Lock size={16} aria-hidden="true" /> New password</span>
-              <input id="new-password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} />
+              <PasswordInput id="new-password" autoComplete="new-password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
             <label htmlFor="confirm-password">
               <span className="inline-flex items-center gap-1.5"><Lock size={16} aria-hidden="true" /> Confirm password</span>
-              <input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+              <PasswordInput id="confirm-password" autoComplete="new-password" required minLength={8} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
             </label>
             {message && <p role="status" className="auth-success">{message}</p>}
             {error && <p role="alert" className="auth-error">{error}</p>}

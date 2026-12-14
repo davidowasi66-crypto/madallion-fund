@@ -78,7 +78,13 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             ? 'soft-3d-button'
             : 'bg-[#0b4537] text-white hover:bg-[#123f34]'
 
-  if (authenticated === null) return null
+  if (authenticated === null) {
+    return (
+      <div className={`mt-8 flex min-h-12 w-full items-center justify-center rounded-xl px-4 py-3 ${ctaClass} opacity-60`} aria-busy="true" aria-label="Loading plan action">
+        <span className="h-4 w-40 animate-pulse rounded bg-current opacity-30" />
+      </div>
+    )
+  }
 
   if (!hasPlanId) {
     return (

@@ -17,6 +17,7 @@ export default function AdminWithdrawalsPage() {
   const [broadcasting, setBroadcasting] = useState('')
   const [broadcastMessage, setBroadcastMessage] = useState('')
   const [broadcastError, setBroadcastError] = useState('')
+  const [manualShareUrl, setManualShareUrl] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -46,6 +47,7 @@ export default function AdminWithdrawalsPage() {
     setBroadcasting(id)
     setBroadcastMessage('')
     setBroadcastError('')
+    setManualShareUrl('')
     try {
       const verifyUrl = `${window.location.origin}/proof?withdrawal_id=${encodeURIComponent(id)}`
       const member = String(row.user?.name ?? '').trim()
@@ -76,8 +78,9 @@ export default function AdminWithdrawalsPage() {
       if (!response.ok) throw new Error(payload?.error ?? 'Unable to broadcast this withdrawal.')
       if (payload?.mode === 'unconfigured') {
         const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(verifyUrl)}&text=${encodeURIComponent(caption)}`
-        window.open(shareUrl, '_blank', 'noopener,noreferrer')
-        setBroadcastMessage('Telegram bot is not configured. Opened the Telegram share dialog instead.')
+        setManualShareUrl(shareUrl)
+        await navigator.clipboard.writeText(shareUrl).catch(() => {})
+        setBroadcastMessage('Telegram bot is not configured. Share link copied; open it below.')
       } else {
         setBroadcastMessage('Withdrawal broadcast to Telegram.')
       }
@@ -98,6 +101,11 @@ export default function AdminWithdrawalsPage() {
       {broadcastMessage && (
         <p role="status" className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">
           {broadcastMessage}
+          {manualShareUrl && (
+            <a href={manualShareUrl} target="_blank" rel="noreferrer" className="ml-2 font-semibold underline underline-offset-2">
+              Open Telegram share
+            </a>
+          )}
         </p>
       )}
       {broadcastError && (

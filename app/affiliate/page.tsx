@@ -120,7 +120,7 @@ export default function AffiliatePage() {
       {hasSession && <ActivityTicker variant="memberHeader" />}
 
       <div className="bg-gradient-to-b from-[#0b4537] via-[#0d3d32] to-[#123f34] px-5 pb-8 pt-6 text-white sm:px-8">
-        <div className="mx-auto max-w-lg">
+        <div className="mx-auto max-w-3xl">
           <div className="flex items-center justify-between gap-3">
             <Link
               href={hasSession ? '/dashboard' : '/'}
@@ -143,7 +143,7 @@ export default function AffiliatePage() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-lg px-5 sm:px-8">
+      <div className="mx-auto max-w-5xl px-5 sm:px-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
         <section className="-mt-5 rounded-3xl border border-white/10 soft-3d p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
@@ -234,9 +234,13 @@ export default function AffiliatePage() {
             <div className="rounded-2xl border border-white/10 soft-3d p-4">
               <div className="flex items-center gap-2 text-[#C7A566]">
                 <Users size={14} />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Active</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Qualified</p>
               </div>
-              <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
+              <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">
+                {credits?.qualified != null && Number.isFinite(Number(credits.qualified))
+                  ? Number(credits.qualified).toLocaleString('en-US')
+                  : '—'}
+              </p>
             </div>
             <div className="rounded-2xl border border-white/10 soft-3d p-4">
               <div className="flex items-center gap-2 text-[#C7A566]">
@@ -286,7 +290,7 @@ export default function AffiliatePage() {
           </ul>
         </section>
 
-        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-white/10 soft-3d p-5 sm:p-6">
+        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-white/10 soft-3d p-5 sm:p-6 lg:col-span-2">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Community</p>
