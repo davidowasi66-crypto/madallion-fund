@@ -36,7 +36,7 @@ const emptyDraft: Draft = {
 }
 
 const money = (cents?: number) =>
-  `${((Number(cents) || 0) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })} USDT`
+  `${((Number(cents) || 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
 
 const statusTone = (status?: string) => {
   switch (String(status ?? '').toLowerCase()) {

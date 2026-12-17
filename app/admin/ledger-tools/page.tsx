@@ -19,7 +19,7 @@ type Entry = {
 
 type Result = { ok: boolean; text: string }
 
-const money = (value: number) => `${(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 })} USDT`
+const money = (value: number) => `${(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT`
 
 function parseMetadata(value: string): Record<string, unknown> | undefined {
   if (!value.trim()) return undefined

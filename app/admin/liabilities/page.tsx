@@ -43,9 +43,9 @@ import {
   Wallet,
 } from 'lucide-react'
 
-const money = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('en-NG')} USDT`
-const moneyExact = (value: unknown) => `${Number(value || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
-const count = (value: unknown) => Number(value || 0).toLocaleString('en-NG')
+const money = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('en-US')} USDT`
+const moneyExact = (value: unknown) => `${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
+const count = (value: unknown) => Number(value || 0).toLocaleString('en-US')
 const coveragePercent = (ratio: number | null) => (ratio == null ? '—' : `${Math.round(ratio * 100)}%`)
 
 type ChannelRow = {

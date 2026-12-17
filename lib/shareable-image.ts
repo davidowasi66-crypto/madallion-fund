@@ -12,7 +12,7 @@ export function toDate(value: unknown): Date | null {
 }
 
 export function dateLabel(value: unknown, fallback: string): string {
-  return toDate(value)?.toLocaleDateString('en-NG', { dateStyle: 'medium' }) ?? fallback
+  return toDate(value)?.toLocaleDateString('en-US', { dateStyle: 'medium' }) ?? fallback
 }
 
 export function stableShareId(prefix: string, parts: unknown[]): string {

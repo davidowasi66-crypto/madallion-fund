@@ -18,7 +18,7 @@ import {
   type ReportPayload,
 } from '@/lib/admin-reports-api'
 
-const money = (value: number | undefined) => (value == null ? '—' : `${Math.round(value).toLocaleString('en-NG')} USDT`)
+const money = (value: number | undefined) => (value == null ? '—' : `${Math.round(value).toLocaleString('en-US')} USDT`)
 const percent = (value: number | undefined) => (value == null ? '—' : `${value.toFixed(2)}%`)
 
 function BalanceBadge({ value }: { value: boolean | undefined }) {
@@ -115,8 +115,8 @@ export default function TreasuryPage() {
 
         <SectionCard title="Reconciliation" action={reconciliation.isLoading ? 'Loading' : reconciliation.data ? 'Live Xano data' : 'Route pending'} icon={GitCompare}>
           <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
-            <span>Matched {matched == null ? '—' : matched.toLocaleString('en-NG')}</span>
-            <span className={unmatched ? 'text-amber-300' : 'text-emerald-300'}>Unmatched {unmatched == null ? '—' : unmatched.toLocaleString('en-NG')}</span>
+            <span>Matched {matched == null ? '—' : matched.toLocaleString('en-US')}</span>
+            <span className={unmatched ? 'text-amber-300' : 'text-emerald-300'}>Unmatched {unmatched == null ? '—' : unmatched.toLocaleString('en-US')}</span>
             <span>Variance {money(variance)}</span>
           </div>
           <ReportTable rows={reconciliationRows} empty="No reconciliation rows returned." maxColumns={6} />

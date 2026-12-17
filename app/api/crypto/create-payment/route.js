@@ -5,11 +5,12 @@ import cryptapiClientModule from '../../../../cryptapi-client.js'
 import ordersModule from '../../../../crypto-orders.js'
 import { getXanoSessionUser, isAdminRole } from '../../../../lib/xano-session'
 
-const { getConfig, cryptapiPayoutAddress } = ledgerCore
+const { getConfig, cryptapiPayoutAddress, cryptapiTickerFor } = ledgerCore
 const { createCryptApiClient } = cryptapiClientModule
 const { createOrderStore } = ordersModule
 
-const NETWORKS = new Set(['BSC', 'BEP20', 'BNB', 'TRON', 'TRC20'])
+const NETWORKS = new Set(['BSC', 'BEP20', 'BNB', 'TRON', 'TRC20', 'ERC20', 'POLYGON'])
+const ASSETS = new Set(['USDT', 'USDC'])
 const ORDER_TTL_MS = 30 * 60 * 1000
 
 function webhookSecretFor(orderId) {
@@ -24,6 +25,8 @@ const STATIC_NETWORK = {
   BEP20: 'BEP20',
   TRON: 'TRC20',
   TRC20: 'TRC20',
+  ERC20: 'ERC20',
+  POLYGON: 'POLYGON',
 }
 
 function xanoOrigin() {
@@ -36,7 +39,7 @@ function xanoServiceToken() {
 
 let staticEndpointCache = { at: 0, rows: [] }
 
-async function activeStaticEndpoint(network) {
+async function activeStaticEndpoint(network, asset = 'USDT') {
   const origin = xanoOrigin()
   const token = xanoServiceToken()
   if (!origin || !token) return null
@@ -53,16 +56,16 @@ async function activeStaticEndpoint(network) {
     staticEndpointCache = { at: now, rows }
   }
   return staticEndpointCache.rows.find((row) =>
-    String(row?.asset ?? '').toUpperCase() === 'USDT' &&
+    String(row?.asset ?? '').toUpperCase() === String(asset).toUpperCase() &&
     String(row?.network ?? '').toUpperCase() === STATIC_NETWORK[network] &&
     String(row?.status ?? '').toLowerCase() === 'active' &&
     Boolean(row?.address)
   ) ?? null
 }
 
-function isDomainVerificationError(error) {
+function shouldUseStaticFallback(error) {
   const message = error instanceof Error ? error.message : String(error)
-  return /verify your domain/i.test(message)
+  return /verify your domain|payout address for .* is not configured|No CryptAPI ticker configured/i.test(message)
 }
 
 export async function POST(request) {
@@ -79,6 +82,7 @@ export async function POST(request) {
     }
     const userId = isAdminRole(session.user.role) && requestedUserId != null ? requestedUserId : sessionUserId
     const network = String(body.network ?? 'TRC20').toUpperCase()
+    const asset = String(body.asset ?? body.currency ?? 'USDT').toUpperCase()
     const orderId = String(body.orderId ?? body.order_id ?? `ord_${crypto.randomUUID()}`)
     const amount = body.amount != null && body.amount !== '' ? Number(body.amount) : null
     const maturityAt = body.maturityAt ?? body.maturity_at ?? null
@@ -86,8 +90,17 @@ export async function POST(request) {
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS).toISOString()
 
     if (!NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
+    if (!ASSETS.has(asset)) return NextResponse.json({ error: 'unsupported asset' }, { status: 400 })
     if (amount != null && !(amount > 0)) {
       return NextResponse.json({ error: 'amount must be positive' }, { status: 400 })
+    }
+
+    const cfg = getConfig()
+    if (!cryptapiTickerFor(cfg, network, asset)) {
+      const endpoint = await activeStaticEndpoint(network, asset).catch(() => null)
+      if (!endpoint) {
+        return NextResponse.json({ error: `${asset} on ${network} is not enabled for deposits yet.` }, { status: 400 })
+      }
     }
 
     const origin = new URL(request.url).origin
@@ -96,7 +109,6 @@ export async function POST(request) {
     const secret = webhookSecretFor(orderId)
     const callbackUrl = `${callbackBase}${callbackBase.includes('?') ? '&' : '?'}order_id=${encodeURIComponent(orderId)}&secret=${secret}`
 
-    const cfg = getConfig()
     const store = createOrderStore()
     await store.createOrder({
       order_id: orderId,
@@ -120,8 +132,8 @@ export async function POST(request) {
         payoutAddress: cryptapiPayoutAddress(cfg, network),
       })
     } catch (error) {
-      if (isDomainVerificationError(error)) {
-        const endpoint = await activeStaticEndpoint(network).catch(() => null)
+      if (shouldUseStaticFallback(error)) {
+        const endpoint = await activeStaticEndpoint(network, asset).catch(() => null)
         if (endpoint) {
           const minimum = endpoint.min_amount != null ? String(Number(endpoint.min_amount) / 100) : undefined
           await store.updateOrder(orderId, {
@@ -129,7 +141,7 @@ export async function POST(request) {
             address_in: endpoint.address,
             metadata: {
               provider: 'static',
-              asset: 'USDT',
+              asset,
               network,
               address_in: endpoint.address,
               instructions: endpoint.instructions ?? null,
@@ -141,7 +153,7 @@ export async function POST(request) {
           return NextResponse.json({
             order_id: orderId,
             network,
-            currency: 'USDT',
+            currency: asset,
             address_in: endpoint.address,
             minimum,
             amount,
@@ -163,13 +175,13 @@ export async function POST(request) {
     await store.updateOrder(orderId, {
       address_in: created.address_in,
       minimum: created.minimum_transaction_coin,
-      metadata: { provider: 'cryptapi', address_in: created.address_in, expires_at: expiresAt },
+      metadata: { provider: 'cryptapi', asset, address_in: created.address_in, expires_at: expiresAt },
     })
 
     return NextResponse.json({
       order_id: orderId,
       network,
-      currency: 'USDT',
+      currency: asset,
       address_in: created.address_in,
       address_out: created.address_out,
       minimum: created.minimum_transaction_coin,

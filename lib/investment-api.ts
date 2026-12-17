@@ -279,7 +279,7 @@ export const deletePlan = (id: number) =>
   xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'DELETE' })
 
 /** Member investments — include every lifecycle state so the UI can filter it. */
-const normalizeInvestment = (row: any): Investment => ({
+export const normalizeInvestment = (row: any): Investment => ({
   ...row,
   principal: fromMinorUnits(row.principal ?? 0),
   accrued_total: row.accrued_total == null ? undefined : fromMinorUnits(row.accrued_total),

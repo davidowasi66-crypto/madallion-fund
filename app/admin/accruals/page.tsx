@@ -29,9 +29,9 @@ type PlanSummary = {
   nextMaturity: number | null
 }
 
-const money = (value: number) => `${Math.round(value || 0).toLocaleString('en-NG')} USDT`
+const money = (value: number) => `${Math.round(value || 0).toLocaleString('en-US')} USDT`
 const rate = (bps: number) => `${((bps || 0) / 100).toFixed(2)}% / day`
-const dateLabel = (value: number | null) => (value ? new Date(value).toLocaleDateString('en-NG', { dateStyle: 'medium' }) : '—')
+const dateLabel = (value: number | null) => (value ? new Date(value).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—')
 
 const isCancelled = (investment: Investment) => /cancel|void|reject/i.test(String(investment.status ?? ''))
 

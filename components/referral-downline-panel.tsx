@@ -24,7 +24,7 @@ function joinedDate(value: number | string | undefined) {
   if (value == null || value === '') return null
   const numeric = Number(value)
   const date = Number.isFinite(numeric) ? new Date(numeric < 1e12 ? numeric * 1000 : numeric) : new Date(String(value))
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-NG', { dateStyle: 'medium' })
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-US', { dateStyle: 'medium' })
 }
 
 export function ReferralDownlinePanel() {

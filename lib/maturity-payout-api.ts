@@ -65,7 +65,7 @@ export type NotifyMaturityInput = {
 }
 
 export async function notifyMaturityPayout(input: NotifyMaturityInput) {
-  const payoutDate = input.maturityAt ? new Date(input.maturityAt).toLocaleDateString('en-NG', { dateStyle: 'medium' }) : 'the maturity date'
+  const payoutDate = input.maturityAt ? new Date(input.maturityAt).toLocaleDateString('en-US', { dateStyle: 'medium' }) : 'the maturity date'
   return createMemberNotification({
     user_id: input.userId,
     title: 'Maturity payout scheduled',

@@ -10,7 +10,7 @@ import { reportRows } from '@/lib/admin-reports-api'
 import { getAdminPending } from '@/lib/xano-admin'
 import { ArrowDownToLine, ArrowUpFromLine, Check, ClipboardCheck, FlaskConical, Inbox, RefreshCw, Wrench } from 'lucide-react'
 
-const lagosDate = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })
+const lagosDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })
 
 export default function ApprovalsPage() {
   const [tab, setTab] = useState<'deposits' | 'withdrawals'>('deposits')

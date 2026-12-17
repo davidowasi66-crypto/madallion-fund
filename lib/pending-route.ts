@@ -19,5 +19,5 @@ export function toTimestamp(value: unknown): number | null {
 export function formatTimestamp(value: unknown): string {
   const timestamp = toTimestamp(value)
   if (!timestamp) return '—'
-  return new Date(timestamp).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })
+  return new Date(timestamp).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 }

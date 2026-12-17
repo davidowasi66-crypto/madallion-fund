@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -22,10 +22,9 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
-import { clearXanoSession, getXanoSession, xanoRequest } from '@/lib/xano-auth'
-import { getLedgerProfile, getMemberTransactions } from '@/lib/xano-ledger'
+import { clearXanoSession, getXanoSession } from '@/lib/xano-auth'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction, toMoney, toNumeric, toTitleCase } from '@/lib/xano-client'
-import { getMyInvestments, getPlans, PLANS_KEY, requestWithdrawal, type Investment } from '@/lib/investment-api'
+import { createInvestment, getPlans, normalizeInvestment, PLANS_KEY, requestWithdrawal, type Investment, type Plan } from '@/lib/investment-api'
 import type { AddressGuard } from '@/lib/address-book'
 import { getReferralCredits, memberSafeError, type ReferralCredits } from '@/lib/member-routes'
 import { WITHDRAWAL_PRESETS, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
@@ -45,6 +44,9 @@ import type { PayoutDestination } from '@/lib/payout-destination'
 import { NETWORK_LABELS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { toTimestamp } from '@/lib/pending-route'
+import { clearPendingPlan, getPendingPlan, type PendingPlan } from '@/lib/plan-links'
+import { forgetPendingDeposit, listPendingDeposits, updatePendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
+import { planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { MaturityActions } from '@/components/maturity-actions'
 import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
@@ -66,10 +68,10 @@ const navigation = [
 ]
 
 const shortDate = (value: number | null): string =>
-  value ? new Date(value).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) : '—'
+  value ? new Date(value).toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) : '—'
 
 const settlementDate = (value: number | null): string =>
-  value ? new Date(value).toLocaleString('en-NG', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
+  value ? new Date(value).toLocaleString('en-US', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 
 function referralTransactionRecorded(response: any): boolean {
   return rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data').some((row) =>
@@ -88,6 +90,10 @@ function rowsFrom(response: any, ...keys: string[]): Row[] {
     if (Array.isArray(value)) return value
   }
   return []
+}
+
+function investmentsFrom(response: any): Investment[] {
+  return rowsFrom(response, 'investments', 'items', 'data.investments', 'data.items', 'data.rows', 'rows', 'inv_page.items').map(normalizeInvestment)
 }
 
 function profileNameFrom(response: any): string {
@@ -110,6 +116,7 @@ function authFailure(message: string) {
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
+  const { mutate } = useSWRConfig()
   const [menuOpen, setMenuOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
@@ -133,6 +140,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     mode === 'withdraw' ? payoutDestination?.network : network || undefined,
   )
   const [planContext, setPlanContext] = useState('')
+  const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null)
+  const [pendingDeposits, setPendingDeposits] = useState<PendingDepositOrder[]>([])
+  const [depositCredited, setDepositCredited] = useState<number | null>(null)
+  const [checkoutPaid, setCheckoutPaid] = useState(false)
+  const [activating, setActivating] = useState(false)
+  const [activationError, setActivationError] = useState('')
   const [memberName, setMemberName] = useState('')
   const [lockUntil, setLockUntil] = useState<number | null>(null)
   const [memberId, setMemberId] = useState('')
@@ -151,6 +164,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const handlePayoutGuard = useCallback((guard: AddressGuard | null) => setPayoutGuard(guard), [])
 
   useEffect(() => {
+    setPendingPlan(getPendingPlan())
     const params = new URLSearchParams(window.location.search)
     const requestedMode = params.get('mode')
     if (requestedMode === 'deposit' || requestedMode === 'withdraw') setMode(requestedMode)
@@ -172,44 +186,38 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       }
       setMemberId(session.user_id ?? '')
       try {
-        void getLedgerProfile()
-          .then((profile) => {
-            if (!mounted) return
-            setMemberName(profileNameFrom(profile))
-            setLockUntil(lockUntilFrom(profile))
-          })
-          .catch(() => undefined)
+        const response = await fetch('/api/member/bootstrap', { cache: 'no-store', credentials: 'same-origin' })
+        if (response.status === 401) {
+          clearXanoSession()
+          const next = `/dashboard/${section}${window.location.search}`
+          router.replace(`/login?next=${encodeURIComponent(next)}`)
+          return
+        }
+        if (!response.ok) throw new Error(`${response.status}: Unable to load this workspace page.`)
+        const payload = await response.json()
+        if (!mounted) return
+        setMemberName(profileNameFrom(payload.profile))
+        setLockUntil(lockUntilFrom(payload.profile))
+        const accountRows = rowsFrom(payload.accounts, 'accounts', 'items', 'data.accounts', 'data.items', 'data').map(normalizeLedgerAccount)
+        const transactionRows = rowsFrom(payload.transactions, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction)
+        const investments = investmentsFrom(payload.investments)
+        const sectionError = String(payload.errors?.[section === 'wallet' ? 'accounts' : section === 'activity' ? 'transactions' : 'investments'] ?? '')
+        if (sectionError) throw new Error(sectionError)
         if (section === 'investments') {
-          const investments = await getMyInvestments()
-          if (mounted) setRows(investments as Row[])
-        } else {
-          const path = section === 'wallet' ? '/api:ledger-api/accounts' : '/api:ledger-api/transactions'
-          const response = await xanoRequest<any>(path, { method: 'GET' }, { auth: true })
-          if (!mounted) return
-          setRows(
-            section === 'wallet'
-              ? rowsFrom(response, 'accounts', 'items', 'data.accounts', 'data.items', 'data').map(normalizeLedgerAccount)
-              : rowsFrom(response, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction),
-          )
-          if (section === 'wallet') {
-            void getMyInvestments()
-              .then((investments) => { if (mounted) setWalletInvestments(investments) })
-              .catch(() => undefined)
-            void (async () => {
-              const [referral, ledger] = await Promise.all([
-                getReferralCredits().catch(() => null),
-                getMemberTransactions().catch(() => null),
-              ])
+          setRows(investments as Row[])
+        } else if (section === 'wallet') {
+          setRows(accountRows)
+          setWalletInvestments(investments)
+          setWalletTransactions(transactionRows)
+          void getReferralCredits()
+            .then((referral) => {
               if (!mounted) return
               setReferralCredits(referral)
-              setWalletTransactions(
-                rowsFrom(ledger, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction),
-              )
-              if (referral && Number(referral.available) > 0) {
-                setReferralPosted(referralTransactionRecorded(ledger))
-              }
-            })()
-          }
+              if (referral && Number(referral.available) > 0) setReferralPosted(referralTransactionRecorded(payload.transactions))
+            })
+            .catch(() => undefined)
+        } else {
+          setRows(transactionRows)
         }
       } catch (cause) {
         if (!mounted) return
@@ -382,6 +390,168 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule, isEarly) : 0
   const withdrawalQuote = schedule && mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal, schedule, isEarly) : null
 
+  const selectedPlan = useMemo<Plan | null>(() => {
+    const planId = Number(planContext)
+    if (!Number.isFinite(planId) || planId <= 0) return null
+    return catalogue?.plans.find((plan) => Number(plan.id) === planId) ?? null
+  }, [catalogue, planContext])
+  const activationPlanId =
+    selectedPlan?.id ?? (pendingPlan && pendingPlan.plan_id === Number(planContext) ? pendingPlan.plan_id : null)
+  const planName =
+    selectedPlan?.name ??
+    (pendingPlan && pendingPlan.plan_id === Number(planContext) ? pendingPlan.plan_name : planContext ? `Plan #${planContext}` : '')
+  const activationPrincipal =
+    depositCredited != null && depositCredited > 0
+      ? depositCredited
+      : amountNum > 0
+        ? amountNum
+        : pendingPlan && pendingPlan.plan_id === Number(planContext)
+          ? pendingPlan.principal
+          : planMinimum(selectedPlan)
+  const activationMinimum = planMinimum(selectedPlan)
+  const activationMaximum = planMaximum(selectedPlan)
+  const planUnavailable = Boolean(
+    selectedPlan &&
+      (selectedPlan.is_paused || ['paused', 'archived'].includes(String(selectedPlan.status ?? '').toLowerCase())),
+  )
+  const activationProblem = depositCredited == null
+    ? ''
+    : !activationPlanId
+      ? 'Loading plan details…'
+      : planUnavailable
+        ? `${planName} is not accepting new investments right now.`
+        : activationPrincipal <= 0
+          ? 'Enter a principal amount to activate this plan.'
+          : activationMinimum > 0 && activationPrincipal < activationMinimum
+            ? `The minimum for ${planName} is ${toMoney(activationMinimum)}.`
+            : activationMaximum > 0 && activationPrincipal > activationMaximum
+              ? `The maximum for ${planName} is ${toMoney(activationMaximum)}.`
+              : walletBalance < activationPrincipal
+                ? `Your available balance is ${toMoney(walletBalance)}. Add ${toMoney(activationPrincipal - walletBalance)} to activate ${planName}.`
+                : ''
+
+  const refreshWallet = useCallback(async () => {
+    const response = await fetch('/api/member/bootstrap?fresh=1', { cache: 'no-store', credentials: 'same-origin' })
+    if (!response.ok) throw new Error(`${response.status}: Unable to refresh your wallet.`)
+    const payload = await response.json()
+    if (payload.errors?.accounts) throw new Error(String(payload.errors.accounts))
+    if (payload.accounts) {
+      setRows(rowsFrom(payload.accounts, 'accounts', 'items', 'data.accounts', 'data.items', 'data').map(normalizeLedgerAccount))
+    }
+    if (payload.investments) setWalletInvestments(investmentsFrom(payload.investments))
+    if (payload.transactions) {
+      setWalletTransactions(
+        rowsFrom(payload.transactions, 'transactions', 'items', 'data.transactions', 'data.items', 'data').map(normalizeLedgerTransaction),
+      )
+    }
+  }, [])
+
+  const handleDepositVerified = useCallback((creditedAmount: number | null) => {
+    const nextAmount = creditedAmount ?? (amountNum > 0 ? amountNum : 0)
+    setActivationError('')
+    setActionMessage('Deposit verified. Your wallet balance is updating.')
+    void refreshWallet()
+      .catch(() => undefined)
+      .finally(() => setDepositCredited(nextAmount))
+  }, [amountNum, refreshWallet])
+
+  const handleOrderCreated = useCallback((order: PendingDepositOrder) => {
+    setPendingDeposits((current) => [order, ...current.filter((item) => item.order_id !== order.order_id)])
+  }, [])
+
+  const pendingWithdrawals = useMemo(
+    () =>
+      walletTransactions.filter((row) => {
+        const text = [row.type, row.kind, row.description, row.narration, row.reference].filter(Boolean).join(' ').toLowerCase()
+        const status = String(row.status ?? '').toLowerCase()
+        return /withdraw|cash.?out|payout|disbur/.test(text) && /pending|processing|queued|await|review|requested/.test(status)
+      }),
+    [walletTransactions],
+  )
+
+  useEffect(() => {
+    setPendingDeposits(listPendingDeposits(getXanoSession()?.user_id))
+  }, [])
+
+  useEffect(() => {
+    if (!pendingDeposits.length) return
+    let active = true
+    async function poll() {
+      const results = await Promise.all(
+        pendingDeposits.map(async (order) => {
+          if (order.provider === 'static') return order
+          try {
+            const response = await fetch(`/api/crypto/status?orderId=${encodeURIComponent(order.order_id)}`, { cache: 'no-store' })
+            if (response.status === 404) return { ...order, status: 'expired' }
+            if (!response.ok) return order
+            const data = await response.json()
+            const status = String(data.status ?? order.status)
+            updatePendingDeposit(order.order_id, { status })
+            return { ...order, status }
+          } catch {
+            return order
+          }
+        }),
+      )
+      if (!active) return
+      const terminal = (status: string) => ['paid', 'credited', 'cancelled', 'failed', 'expired'].includes(status.toLowerCase())
+      const settled = results.find((order) => ['paid', 'credited'].includes(order.status.toLowerCase()))
+      const remaining = results.filter((order) => !terminal(order.status))
+      for (const order of results) {
+        if (terminal(order.status)) forgetPendingDeposit(order.order_id)
+      }
+      setPendingDeposits(remaining)
+      if (settled) handleDepositVerified(settled.amount)
+    }
+    void poll()
+    const timer = window.setInterval(() => void poll(), 15_000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [pendingDeposits.length, handleDepositVerified])
+
+  async function activatePlan() {
+    if (!activationPlanId) {
+      setActivationError('Plan details are still loading. Try again in a moment.')
+      return
+    }
+    if (activationProblem) {
+      setActivationError(activationProblem)
+      return
+    }
+    setActivating(true)
+    setActivationError('')
+    setActionMessage('')
+    try {
+      const result = await createInvestment({
+        plan_id: Number(activationPlanId),
+        principal: Math.round(activationPrincipal * 100),
+        ...(selectedPlan?.currency ? { currency: selectedPlan.currency } : {}),
+        ...(selectedPlan?.cancel_before_days != null ? { cancel_before_days: selectedPlan.cancel_before_days } : {}),
+        ...(pendingPlan?.plan_id === Number(activationPlanId) && pendingPlan.rollover_enabled
+          ? {
+              rollover_enabled: true,
+              rollover_mode: pendingPlan.rollover_mode ?? 'both',
+              growth: pendingPlan.rollover_mode === 'growth',
+              rollover_terms: 'one_term',
+            }
+          : {}),
+      })
+      if (!result) throw new Error('Xano did not accept this investment.')
+      clearPendingPlan()
+      await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
+      await refreshWallet()
+      setDepositCredited(null)
+      setActionMessage(`${planName} activated. Your investment is live.`)
+      router.push('/dashboard/investments')
+    } catch (cause) {
+      setActivationError(memberSafeError(cause, 'Unable to activate the plan.'))
+    } finally {
+      setActivating(false)
+    }
+  }
+
   function switchMode(next: 'deposit' | 'withdraw') {
     setMode(next)
     setAmount('')
@@ -449,6 +619,39 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setSubmitting(false)
     }
   }
+
+  const activationCard =
+    depositCredited != null && planContext ? (
+      <div className="rounded-2xl border border-[#65a85c]/30 bg-[#eef7eb] p-4 text-[#0b4537]">
+        <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Deposit confirmed</p>
+        <p className="mt-1 text-sm font-semibold">Activate {planName} now</p>
+        <p className="mt-1 text-xs leading-5 text-[#60716b]">
+          Use {toMoney(activationPrincipal)} from your wallet to start this plan. No need to leave the wallet.
+        </p>
+        {(activationProblem || activationError) && (
+          <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
+            {activationProblem || activationError}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void activatePlan()}
+            disabled={activating || Boolean(activationProblem)}
+            className="inline-flex items-center justify-center rounded-xl bg-[#0b4537] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {activating ? 'Activating…' : `Activate ${planName} now`}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setDepositCredited(null); setActivationError('') }}
+            className="rounded-xl border border-[#0b4537]/20 px-4 py-2.5 text-sm font-medium text-[#0b4537]"
+          >
+            Later
+          </button>
+        </div>
+      </div>
+    ) : null
 
   return (
     <main className="cinematic-page film-grain member-tab-page min-h-screen bg-[#06130F] text-[#eaf2ed]">
@@ -573,6 +776,42 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             </header>
 
             <div className="mx-auto max-w-5xl px-5 pb-8 sm:px-8">
+              {(pendingDeposits.length > 0 || pendingWithdrawals.length > 0) && (
+                <div className="mt-4 rounded-2xl border border-[#e7d3a1]/40 bg-[#fbf5e8] p-4 text-[#0b4537]">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#a46b16]">Pending activity</p>
+                    <span className="text-[10px] font-medium text-[#60716b]">Live status</span>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {pendingDeposits.map((order) => (
+                      <div key={order.order_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold">
+                            Deposit {order.amount != null ? `${order.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${order.asset}` : order.asset}
+                          </p>
+                          <p className="truncate text-[#60716b]">
+                            {NETWORK_LABELS[order.network as CryptoNetwork] ?? order.network} · {order.order_id}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800">{toTitleCase(order.status)}</span>
+                      </div>
+                    ))}
+                    {pendingWithdrawals.map((row, index) => (
+                      <div key={`withdrawal-${row.id ?? row.reference ?? index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold">
+                            Withdrawal {Math.abs(toNumeric(row.amount ?? row.total_amount ?? row.value)).toLocaleString('en-US', { maximumFractionDigits: 2 })} {String(row.currency ?? 'USDT')}
+                          </p>
+                          <p className="truncate text-[#60716b]">
+                            {row.payout_network ?? row.network ?? 'Saved payout wallet'} · {String(row.reference ?? row.id ?? '')}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-800">{toTitleCase(String(row.status ?? 'pending'))}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-white/[.035] p-3">
                 <div>
                   <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Total earned</p>
@@ -584,7 +823,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
                 <div>
                   <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#8fbfa8]">Referrals</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{toNumeric(referralCredits?.referrals ?? 0).toLocaleString('en-NG')}</p>
+                  <p className="mt-1 text-sm font-semibold text-white">{toNumeric(referralCredits?.referrals ?? 0).toLocaleString('en-US')}</p>
                 </div>
               </div>
               <div className="mt-4 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)] lg:items-start lg:gap-4">
@@ -609,7 +848,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
                   {planContext && (
                     <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
-                      Funding plan #{planContext}. After the deposit clears, activate it from the plan table.
+                      Funding {planName}. After the deposit clears, activate it right here without leaving the wallet.
                     </p>
                   )}
 
@@ -621,7 +860,21 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                         defaultNetwork={network || 'TRC20'}
                         onAssetChange={setAsset}
                         onNetworkChange={setNetwork}
+                        onVerified={handleDepositVerified}
+                        onOrderCreated={handleOrderCreated}
+                        onPaidChange={setCheckoutPaid}
+                        paidAction={activationCard}
+                        initialAmount={mode === 'deposit' ? amountNum : undefined}
                       />
+                      {activationCard && !checkoutPaid ? <div className="mt-4">{activationCard}</div> : null}
+                      {depositCredited != null && !planContext && (
+                        <div className="mt-4 rounded-2xl border border-[#65a85c]/30 bg-[#eef7eb] p-4 text-[#0b4537]">
+                          <p className="text-sm font-semibold">Deposit credited.</p>
+                          <p className="mt-1 text-xs leading-5 text-[#60716b]">
+                            <Link href="/plans" className="font-semibold underline underline-offset-2">Choose a plan</Link> to start earning with this balance.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <p className="mt-4 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-[#a8c7b8]">
@@ -1109,7 +1362,7 @@ function Transaction({ row, memberName }: { row: Row; memberName: string }) {
           <div className="min-w-0">
             <p className="text-sm font-medium leading-5 text-white">{label}</p>
             <p className="mt-1 text-xs text-[#a8c7b8]">
-              {timestamp ? new Date(timestamp).toLocaleString() : 'Date unavailable'} · {String(row.status ?? 'recorded')}
+              {timestamp ? new Date(timestamp).toLocaleString('en-US') : 'Date unavailable'} · {String(row.status ?? 'recorded')}
             </p>
           </div>
         </div>

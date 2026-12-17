@@ -12,7 +12,7 @@ import { isPendingRoute } from '@/lib/pending-route'
 
 type UserRow = AdminUserListResponse['items'][number]
 
-const money = (value: unknown) => `${Number(value || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
+const money = (value: unknown) => `${Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
 
 async function loadUser360(id: number | string): Promise<Record<string, unknown> | null> {
   try {
@@ -120,7 +120,7 @@ export default function AdminUsersPage() {
                   <td className="py-3 pr-4">{money(user.wallet)}</td>
                   <td className="py-3 pr-4 text-slate-400">
                     {user.created_at
-                      ? new Date(Number(user.created_at) < 1e12 ? Number(user.created_at) * 1000 : user.created_at).toLocaleDateString('en-NG')
+                      ? new Date(Number(user.created_at) < 1e12 ? Number(user.created_at) * 1000 : user.created_at).toLocaleDateString('en-US')
                       : '—'}
                   </td>
                   <td className="py-3 text-right">
@@ -177,7 +177,7 @@ export default function AdminUsersPage() {
                 <p className="text-[10px] uppercase tracking-[.12em] text-slate-500">Joined</p>
                 <p className="mt-1 text-sm font-semibold text-white">
                   {selectedUser.created_at
-                    ? new Date(Number(selectedUser.created_at) < 1e12 ? Number(selectedUser.created_at) * 1000 : selectedUser.created_at).toLocaleDateString('en-NG')
+                    ? new Date(Number(selectedUser.created_at) < 1e12 ? Number(selectedUser.created_at) * 1000 : selectedUser.created_at).toLocaleDateString('en-US')
                     : '—'}
                 </p>
               </div>

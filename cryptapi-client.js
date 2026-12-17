@@ -29,9 +29,9 @@ function createCryptApiClient(cfg, fetchImpl = fetch) {
      * Create a per-order deposit address. CryptAPI forwards the payment to the
      * configured cold/hot split (or the network vault) and notifies `callbackUrl`.
      */
-    async createDepositAddress({ network, userId, nonce, callbackUrl, payoutAddress }) {
-      const ticker = cryptapiTickerFor(cfg, network)
-      if (!ticker) throw new Error(`No CryptAPI ticker configured for network ${network}`)
+    async createDepositAddress({ network, asset = 'USDT', userId, nonce, callbackUrl, payoutAddress }) {
+      const ticker = cryptapiTickerFor(cfg, network, asset)
+      if (!ticker) throw new Error(`No CryptAPI ticker configured for ${asset} on ${network}`)
       const address = payoutAddress ?? cryptapiPayoutAddress(cfg, network)
       requireConfig(address, `payout address for ${network}`)
       const callback = callbackUrl ?? cfg.cryptapi.callbackUrl

@@ -31,7 +31,7 @@ function eventDate(value: unknown) {
   if (value == null || value === '') return 'Date unavailable'
   const numeric = Number(value)
   const dateValue = Number.isFinite(numeric) ? new Date(numeric < 1e12 ? numeric * 1000 : numeric) : new Date(String(value))
-  return Number.isNaN(dateValue.getTime()) ? 'Date unavailable' : dateValue.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })
+  return Number.isNaN(dateValue.getTime()) ? 'Date unavailable' : dateValue.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function transactionTitle(row: Row) {

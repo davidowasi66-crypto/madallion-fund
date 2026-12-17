@@ -37,19 +37,19 @@ export function formatReportCell(key: string, value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (typeof value === 'number') {
     if (/(amount|balance|debit|credit|value|cost|revenue|expense|profit|principal|accrued|yield|difference|delta|fee|price)/i.test(key)) {
-      return `${Math.round(value).toLocaleString('en-NG')} USDT`
+      return `${Math.round(value).toLocaleString('en-US')} USDT`
     }
     if (/(_at|date|time|timestamp|maturity)/i.test(key)) {
       const milliseconds = value < 1e12 ? value * 1000 : value
-      return new Date(milliseconds).toLocaleString('en-NG')
+      return new Date(milliseconds).toLocaleString('en-US')
     }
-    return value.toLocaleString('en-NG')
+    return value.toLocaleString('en-US')
   }
   if (typeof value === 'string') {
     if (/^\d{10,13}$/.test(value) && /(_at|date|time|timestamp|maturity)/i.test(key)) {
       const numeric = Number(value)
       const milliseconds = numeric < 1e12 ? numeric * 1000 : numeric
-      return new Date(milliseconds).toLocaleString('en-NG')
+      return new Date(milliseconds).toLocaleString('en-US')
     }
     return value
   }

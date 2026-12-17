@@ -8,7 +8,7 @@ import { OtcRecordForm } from '@/components/otc-record-form'
 import { getAdminPending, type AdminPendingResponse } from '@/lib/xano-admin'
 import { CsvDownloadButton } from '@/components/csv-download-button'
 
-const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
+const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
 
 export default function AdminWithdrawalsPage() {
   const [data, setData] = useState<AdminPendingResponse | null>(null)
@@ -189,7 +189,7 @@ export default function AdminWithdrawalsPage() {
                   </td>
                   <td className="py-3 text-slate-400">
                     {row.created_at
-                      ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-NG')
+                      ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-US')
                       : '—'}
                   </td>
                   <td className="py-3 pl-2 align-top">

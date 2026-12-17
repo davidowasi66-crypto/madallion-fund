@@ -228,7 +228,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             </div>
 
             <p className="mt-4 rounded-xl bg-[#C7A566]/10 px-3 py-2 text-[11px] leading-5 text-[#DDE9E1]">
-              You will fund your wallet first. After the deposit clears, activate this plan from the plan table.
+              You will fund your wallet first. After the deposit clears, activate this plan right in your wallet.
             </p>
 
             <label className="mt-4 block">

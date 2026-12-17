@@ -274,5 +274,25 @@ npx tsc --noEmit
 
 - `GET /api/session` validates the HttpOnly Xano session server-side and returns `{ authenticated, admin, role, user }`. Use `getSiteSession()` from `lib/site-session.ts` for member auth checks instead of calling `xanoMe()` through the client rate limiter.
 - `GET /api/admin/session` is the admin gate used by `AdminShell`. It fails fast and `AdminShell` shows a retry panel after a timeout instead of waiting indefinitely.
-- `GET /api/member/bootstrap` returns the session profile, ledger accounts, and recent transactions in one browser request. `/dashboard` uses it instead of three sequential Xano calls.
+- `GET /api/member/bootstrap` returns the session profile, ledger accounts, recent transactions, and member investments in one browser request. It keeps a 10s per-token server snapshot; add `?fresh=1` to bypass it after a deposit or activation. `/dashboard` and every member workspace tab use it instead of sequential Xano calls.
 - Client Xano smoothing is now two concurrent requests, a 750 ms gap, an eight-request/60s window, and a 45s 429 cooldown. Keep an eye on Xano 429s before raising these limits further.
+
+
+## Wallet deposit handoff and pending activity (2026-12-14)
+
+- `PlanSubscribe` sends members to `/dashboard/wallet?mode=deposit&plan=<id>&amount=<principal>` and stores the pending plan name in `madallion_pending_plan`.
+- `MemberWorkspacePage` resolves the plan name from the live catalogue, then from the pending plan, so the deposit banner never shows a raw plan id when either source is available.
+- `CryptoCheckout` accepts `initialAmount`; the wallet passes the URL principal so the deposit form is prefilled. Amounts below the 25 USDT TRC20 floor still auto-route to BEP20 (10–24) or Polygon (5–9).
+- `CryptoCheckout.onVerified` fires once after a confirmed credit. The wallet refreshes through `/api/member/bootstrap?fresh=1` and renders a one-click `Activate <plan> now` action inside the paid checkout state. The same action appears outside the checkout for a background order that settles while the member is on the wallet page.
+- Active CryptAPI orders are stored per member in `lib/pending-wallet-activity.ts` (`madallion_pending_deposit_orders`). Static claims are stored as `pending_review`. The wallet polls `/api/crypto/status` every 15s and shows deposits plus pending withdrawals in the "Pending activity" strip.
+- `verifyCryptoOrder(orderId, txHash, { expectedAmount, network, asset })` sends the order context to `/api/crypto/verify`. The route still prefers the stored order values and uses client values only as fallbacks.
+- Member-facing number and date formatting uses `en-US` throughout. `toMoney` in `lib/xano-client.ts` is fixed to `en-US`; do not reintroduce `en-NG` in member or admin surfaces.
+
+
+## CryptAPI ticker matrix (2026-12-14)
+
+- Automated deposit tickers: `USDT` on `trc20/usdt`, `erc20/usdt`, `bep20/usdt`, `polygon/usdt`; `USDC` on `bep20/usdc`, `polygon/usdc`.
+- `cryptapiTickerFor(cfg, network, asset)` resolves `tickerByAssetNetwork` first and only falls back to `tickerByNetwork` for USDT. The client mirror is `CRYPTAPI_TICKERS` in `lib/stablecoins.ts`.
+- Env overrides: `CRYPTAPI_TICKER_ERC20`, `CRYPTAPI_TICKER_POLYGON`, `CRYPTAPI_TICKER_BSC_USDC`, `CRYPTAPI_TICKER_POLYGON_USDC`; legacy `CRYPTAPI_TICKER_BSC`/`CRYPTAPI_TICKER_TRON` still apply to USDT.
+- New networks need payout addresses before automated checkout works: `CRYPTAPI_COLD_WALLET_ERC20`, `CRYPTAPI_HOT_WALLET_ERC20`, `CRYPTAPI_COLD_WALLET_POLYGON`, `CRYPTAPI_HOT_WALLET_POLYGON` (or `CC_VAULT_ADDRESS_ERC20`/`CC_VAULT_ADDRESS_POLYGON` for the hot leg). If an address is missing, `create-payment` falls back to the active static endpoint for that asset/network when one exists.
+- `POST /api/crypto/create-payment` accepts `{ asset, network, amount }`, validates the asset/network, and stores the asset on the order. `CryptoCheckout` defaults USDC to BEP20 and USDT to TRC20, and only uses automated checkout for ticker-backed pairs.

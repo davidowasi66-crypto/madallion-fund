@@ -53,8 +53,9 @@ export async function POST(request) {
 
   const metadata = metadataOf(order)
   const provider = String(metadata.provider ?? order.provider ?? '').toLowerCase()
-  const expectedAmount = Number(order.expected_amount ?? order.amount ?? 0)
-  const network = order.network ? String(order.network) : null
+  const expectedAmount = Number(order.expected_amount ?? order.amount ?? body.expectedAmount ?? body.expected_amount ?? 0)
+  const network = order.network ? String(order.network) : body.network ? String(body.network) : null
+  const asset = String(order.currency ?? body.asset ?? 'USDT')
   if (provider === 'static') {
     const nextMetadata = {
       ...metadata,
@@ -76,10 +77,10 @@ export async function POST(request) {
       requestId: orderId,
       userId: session.user.id,
       network,
-      asset: order.currency ?? 'USDT',
+      asset,
       net: Number.isFinite(expectedAmount) ? expectedAmount : 0,
       txHash,
-      message: `Static deposit claim for order ${orderId} requires admin review before credit. Quote: ${Number.isFinite(expectedAmount) ? expectedAmount : 'unknown'} ${order.currency ?? 'USDT'} on ${network ?? 'unknown network'}.`,
+      message: `Static deposit claim for order ${orderId} requires admin review before credit. Quote: ${Number.isFinite(expectedAmount) ? expectedAmount : 'unknown'} ${asset} on ${network ?? 'unknown network'}.`,
     }).catch(() => {})
     return NextResponse.json({
       order_id: orderId,
@@ -101,7 +102,7 @@ export async function POST(request) {
       order_id: orderId,
       ...(Number.isFinite(expectedAmount) && expectedAmount > 0 ? { expected_amount: expectedAmount } : {}),
       ...(network ? { network } : {}),
-      asset: order.currency ?? 'USDT',
+      asset,
       user_id: order.user_id ?? undefined,
     }),
     cache: 'no-store',
@@ -140,7 +141,7 @@ export async function POST(request) {
           await sendTelegramProof({
             kind: 'deposit',
             amount,
-            asset: order?.currency ?? 'USDT',
+            asset: order?.currency ?? asset,
             network: order?.network ?? '',
             reference: orderId,
             txHash,

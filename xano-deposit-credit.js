@@ -122,6 +122,8 @@ function explorerUrl(network, txid) {
   const key = String(network ?? '').toUpperCase()
   if (key.includes('TRON') || key === 'TRC20') return `https://tronscan.org/#/transaction/${txid}`
   if (key.includes('BSC') || key === 'BEP20' || key === 'BNB') return `https://bscscan.com/tx/${txid}`
+  if (key === 'ERC20' || key.includes('ETH')) return `https://etherscan.io/tx/${txid}`
+  if (key === 'POLYGON' || key === 'MATIC') return `https://polygonscan.com/tx/${txid}`
   return undefined
 }
 
@@ -140,7 +142,7 @@ async function creditConfirmedDeposit(input, deps = {}) {
   if (!(amount > 0)) throw new Error('deposit amount must be positive')
 
   const note = [
-    `CryptAPI ${input.network ?? ''} deposit`.trim(),
+    `CryptAPI ${input.asset ?? 'USDT'} ${input.network ?? ''} deposit`.replace(/\s+/g, ' ').trim(),
     input.orderId ? `order ${input.orderId}` : '',
     input.maturityAt ? `plan maturity ${input.maturityAt}` : '',
   ]

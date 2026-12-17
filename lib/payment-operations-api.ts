@@ -79,11 +79,21 @@ export async function verifyDeposit(input: string | VerifyDepositInput): Promise
   return asRecord(body.data ?? body) as DepositVerificationResult
 }
 
-export async function verifyCryptoOrder(orderId: string, txHash: string): Promise<DepositVerificationResult & { credited?: boolean }> {
+export async function verifyCryptoOrder(
+  orderId: string,
+  txHash: string,
+  details: { expectedAmount?: number | null; network?: string; asset?: string } = {},
+): Promise<DepositVerificationResult & { credited?: boolean }> {
   const response = await fetch('/api/crypto/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ orderId, txHash }),
+    body: JSON.stringify({
+      orderId,
+      txHash,
+      ...(details.expectedAmount != null ? { expectedAmount: details.expectedAmount } : {}),
+      ...(details.network ? { network: details.network } : {}),
+      ...(details.asset ? { asset: details.asset } : {}),
+    }),
     credentials: 'include',
   })
   const body = await response.json().catch(() => null)

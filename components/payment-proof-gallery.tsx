@@ -15,7 +15,7 @@ function proofDate(value: unknown): string {
   const date = Number.isFinite(numeric) ? new Date(numeric < 1e12 ? numeric * 1000 : numeric) : new Date(String(value))
   return Number.isNaN(date.getTime())
     ? 'Date not shown'
-    : date.toLocaleDateString('en-NG', { dateStyle: 'medium' })
+    : date.toLocaleDateString('en-US', { dateStyle: 'medium' })
 }
 
 const NETWORK_ALIASES: Record<string, CryptoNetwork> = {

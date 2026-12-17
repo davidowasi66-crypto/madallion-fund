@@ -54,7 +54,7 @@ async function sendNotices(now: number) {
   const token = await getXanoServiceToken()
   const windowDays = Math.max(1, Number(process.env.MATURITY_NOTICE_WINDOW_DAYS ?? 14) || 14)
   const milestones = parseMilestones(process.env.MATURITY_NOTICE_MILESTONES)
-  const dateLabel = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
+  const dateLabel = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
   const results: Array<Record<string, unknown>> = []
   let checked = 0
   let due = 0

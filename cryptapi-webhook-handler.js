@@ -48,6 +48,7 @@ async function handleCryptApiWebhook({ rawBody, signatureB64, payload, deps = {}
       amount,
       txid: callback.txidIn,
       network: record.network,
+      asset: record.currency,
       orderId: record.order_id,
       maturityAt: record.maturity_at,
       proofUrl: deps.proofUrl,

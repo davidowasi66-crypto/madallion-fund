@@ -31,7 +31,7 @@ import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
 import { ReferralPayoutPrompt, SettledWithdrawalPrompt } from '@/components/share-prompts'
 import { MemberMaturityPreview } from '@/components/investment-widgets'
-import { getMyInvestments, type Investment } from '@/lib/investment-api'
+import { getMyInvestments, normalizeInvestment, unwrapList, type Investment } from '@/lib/investment-api'
 import { loadPayoutDestination, PAYOUT_DESTINATION_SWR_KEY } from '@/lib/payout-destination'
 import { toTimestamp } from '@/lib/pending-route'
 import { antiThrottleSwrConfig } from '@/lib/swr'
@@ -83,6 +83,7 @@ export default function DashboardPage() {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [showInvestmentTracking, setShowInvestmentTracking] = useState(false)
   const [memberInvestmentsKey, setMemberInvestmentsKey] = useState<string | null>(null)
+  const [bootstrapInvestments, setBootstrapInvestments] = useState<Investment[]>([])
   const [showPayoutCheck, setShowPayoutCheck] = useState(false)
   const [onboardingDismissed, setOnboardingDismissed] = useState(false)
 
@@ -147,6 +148,9 @@ export default function DashboardPage() {
 
       const accountRows = rowsFrom(payload.accounts, 'accounts', 'items', 'data').map(normalizeLedgerAccount)
       setAccounts(accountRows)
+      setBootstrapInvestments(
+        unwrapList(payload.investments, ['investments', 'items', 'data.investments', 'data.items', 'data.rows', 'rows', 'inv_page.items']).map(normalizeInvestment),
+      )
       setStatementAccount(String(accountRows[0]?.id ?? accountRows[0]?.account_id ?? ''))
       if (!accountError) {
         setTransactions(rowsFrom(payload.transactions, 'transactions', 'items', 'data').map(normalizeLedgerTransaction))
@@ -205,11 +209,12 @@ export default function DashboardPage() {
     return () => window.clearTimeout(timer)
   }, [rateLimited, autoRetries])
 
-  const { data: memberInvestments = [] } = useSWR<Investment[]>(
+  const { data: memberInvestmentsData = [] } = useSWR<Investment[]>(
     memberInvestmentsKey,
     getMyInvestments,
     { ...antiThrottleSwrConfig, revalidateOnFocus: false },
   )
+  const memberInvestments = memberInvestmentsData.length ? memberInvestmentsData : bootstrapInvestments
   const { data: payoutDestination } = useSWR(
     showPayoutCheck ? PAYOUT_DESTINATION_SWR_KEY : null,
     loadPayoutDestination,
@@ -253,7 +258,7 @@ export default function DashboardPage() {
   const isAdmin = role === 'admin' || role === 'superadmin'
 
   useEffect(() => {
-    if (!ready || rateLimited || isAdmin) return
+    if (!ready || rateLimited || isAdmin || bootstrapInvestments.length) return
     const session = getXanoSession()
     if (!session?.authenticated) return
     const timer = window.setTimeout(
@@ -261,7 +266,7 @@ export default function DashboardPage() {
       3_500,
     )
     return () => window.clearTimeout(timer)
-  }, [ready, rateLimited, isAdmin])
+  }, [ready, rateLimited, isAdmin, bootstrapInvestments.length])
 
   useEffect(() => {
     if (!ready || rateLimited || isAdmin) return

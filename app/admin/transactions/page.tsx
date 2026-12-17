@@ -12,7 +12,7 @@ import { xanoRequest } from '@/lib/xano-auth'
 import { recordsToCsv } from '@/lib/csv'
 import { CsvDownloadButton } from '@/components/csv-download-button'
 
-const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 0 })} USDT`
+const money = (v: unknown) => `${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
 
 function unwrap(payload: any): Record<string, any>[] {
   if (Array.isArray(payload)) return payload
@@ -133,7 +133,7 @@ export default function AdminTransactionsPage() {
                 <tr key={row.id ?? i} className="border-t border-slate-800 text-slate-200">
                   <td className="py-3 pr-4 text-slate-400">
                     {row.created_at
-                      ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-NG')
+                      ? new Date(Number(row.created_at) < 1e12 ? Number(row.created_at) * 1000 : row.created_at).toLocaleString('en-US')
                       : '—'}
                   </td>
                   <td className="py-3 pr-4">{row.type ?? row.kind ?? '—'}</td>

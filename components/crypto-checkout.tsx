@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { verifyCryptoOrder, verifyDeposit } from '@/lib/payment-operations-api'
 import { getDepositAddress } from '@/lib/deposit-address'
-import { networksForAsset, NETWORK_LABELS, STABLECOINS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { automatedNetworksForAsset, networksForAsset, NETWORK_LABELS, STABLECOINS, supportsAutomatedCryptApi, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { Info } from 'lucide-react'
+import { forgetPendingDeposit, rememberPendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
 
 type Payment = {
   order_id: string
@@ -54,22 +55,34 @@ export function CryptoCheckout({
   defaultNetwork = 'TRC20',
   onAssetChange,
   onNetworkChange,
+  onVerified,
+  onOrderCreated,
+  onPaidChange,
+  paidAction,
+  initialAmount,
 }: {
   userId: string
   asset?: Stablecoin
   defaultNetwork?: CryptoNetwork
   onAssetChange?: (asset: Stablecoin) => void
   onNetworkChange?: (network: CryptoNetwork) => void
+  onVerified?: (amount: number | null) => void
+  onOrderCreated?: (order: PendingDepositOrder) => void
+  onPaidChange?: (paid: boolean) => void
+  paidAction?: ReactNode
+  initialAmount?: number
 }) {
   const networks = networksForAsset(asset).map((value) => ({
     value,
     label: `${asset} · ${NETWORK_LABELS[value]}`,
     short: NETWORK_LABELS[value],
   }))
-  const [network, setNetwork] = useState<CryptoNetwork>(() =>
-    networksForAsset(asset).includes(defaultNetwork) ? defaultNetwork : networksForAsset(asset)[0],
-  )
-  const [amount, setAmount] = useState('')
+  const [network, setNetwork] = useState<CryptoNetwork>(() => {
+    const allowed = networksForAsset(asset)
+    const automated = automatedNetworksForAsset(asset)
+    return automated.includes(defaultNetwork) ? defaultNetwork : automated[0] ?? allowed[0]
+  })
+  const [amount, setAmount] = useState(() => (initialAmount && initialAmount > 0 ? String(initialAmount) : ''))
   const [payment, setPayment] = useState<Payment | null>(null)
   const [qr, setQr] = useState('')
   const [status, setStatus] = useState('')
@@ -82,10 +95,26 @@ export function CryptoCheckout({
   const [verifyMessage, setVerifyMessage] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const [expiresAt, setExpiresAt] = useState<number | null>(null)
+  const notifiedRef = useRef(false)
+  const appliedInitialRef = useRef<number | null>(null)
+
+  function notifyVerified(amount: number | null) {
+    if (notifiedRef.current) return
+    notifiedRef.current = true
+    if (payment?.order_id) forgetPendingDeposit(payment.order_id)
+    onVerified?.(amount)
+  }
 
   useEffect(() => {
     const allowed = networksForAsset(asset)
-    setNetwork((current) => (allowed.includes(current) ? current : allowed.includes(defaultNetwork) ? defaultNetwork : allowed[0]))
+    const automated = automatedNetworksForAsset(asset)
+    setNetwork((current) => {
+      if (!allowed.includes(current)) {
+        return automated.includes(defaultNetwork) ? defaultNetwork : automated[0] ?? allowed[0]
+      }
+      if (!automated.length) return current
+      return automated.includes(current) ? current : automated.includes(defaultNetwork) ? defaultNetwork : automated[0]
+    })
   }, [asset, defaultNetwork])
 
   useEffect(() => {
@@ -93,6 +122,7 @@ export function CryptoCheckout({
   }, [network, onNetworkChange])
 
   useEffect(() => {
+    notifiedRef.current = false
     setPayment(null)
     setQr('')
     setStatus('')
@@ -136,6 +166,7 @@ export function CryptoCheckout({
     }
     setBusy(true)
     setError('')
+    notifiedRef.current = false
     setPayment(null)
     setQr('')
     setStatus('')
@@ -148,7 +179,7 @@ export function CryptoCheckout({
     const depositNetwork =
       (network === 'TRC20' ? preferredDepositNetwork(asset, numericAmount ?? 0) : null) ?? network
     try {
-      const automated = asset === 'USDT' && (depositNetwork === 'TRC20' || depositNetwork === 'BEP20')
+      const automated = supportsAutomatedCryptApi(asset, depositNetwork)
       if (!automated) {
         const info = await getDepositAddress(asset, depositNetwork)
         if (!info.configured || !info.address) {
@@ -161,8 +192,9 @@ export function CryptoCheckout({
         if (numericAmount != null && maxAmount > 0 && numericAmount * 100 > maxAmount) {
           throw new Error(`The maximum ${asset} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(maxAmount / 100).toLocaleString('en-US')} ${asset}.`)
         }
+        const staticOrderId = `static_${depositNetwork}_${Date.now()}`
         setPayment({
-          order_id: `static_${depositNetwork}_${Date.now()}`,
+          order_id: staticOrderId,
           network: depositNetwork,
           currency: asset,
           address_in: info.address,
@@ -176,6 +208,16 @@ export function CryptoCheckout({
         })
         setStatus('pending')
         setQr(await QRCode.toDataURL(info.address, { margin: 1, width: 240 }))
+        const pending = rememberPendingDeposit({
+          order_id: staticOrderId,
+          network: depositNetwork,
+          asset,
+          amount: numericAmount,
+          status: 'pending_review',
+          provider: 'static',
+          user_id: userId,
+        })
+        onOrderCreated?.(pending)
         return
       }
       const res = await fetch('/api/crypto/create-payment', {
@@ -191,6 +233,18 @@ export function CryptoCheckout({
       setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
       setNow(Date.now())
       setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
+      if (data.order_id) {
+        const pending = rememberPendingDeposit({
+          order_id: String(data.order_id),
+          network: depositNetwork,
+          asset,
+          amount: numericAmount,
+          status: data.order_status ?? 'pending',
+          provider: data.provider,
+          user_id: userId,
+        })
+        onOrderCreated?.(pending)
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong')
     } finally {
@@ -203,7 +257,12 @@ export function CryptoCheckout({
     try {
       const res = await fetch(`/api/crypto/status?orderId=${encodeURIComponent(payment.order_id)}`)
       const data = await res.json()
-      if (res.ok && data.status) setStatus(data.status)
+      if (res.ok && data.status === 'paid') {
+        setStatus('paid')
+        notifyVerified(payment.amount ?? null)
+      } else if (res.ok && data.status) {
+        setStatus(data.status)
+      }
     } catch {
       // transient polling failure; the next tick retries
     }
@@ -220,6 +279,28 @@ export function CryptoCheckout({
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [payment, status])
+
+  useEffect(() => {
+    onPaidChange?.(status === 'paid')
+  }, [status, onPaidChange])
+
+  useEffect(() => {
+    if (!initialAmount || initialAmount <= 0) {
+      appliedInitialRef.current = null
+      return
+    }
+    if (appliedInitialRef.current === initialAmount) return
+    appliedInitialRef.current = initialAmount
+    setAmount(String(initialAmount))
+    setPayment(null)
+    setQr('')
+    setStatus('')
+    setError('')
+    setVerifyMessage('')
+    setExpiresAt(null)
+    const preferred = preferredDepositNetwork(asset, initialAmount)
+    if (preferred) setNetwork((current) => (current === 'TRC20' ? preferred : current))
+  }, [initialAmount, asset])
 
   async function copyToClipboard(value: string, mark: (value: boolean) => void) {
     if (!value) return
@@ -248,14 +329,20 @@ export function CryptoCheckout({
         if (result.success || result.verified || result.auto_credit?.credited) {
           setStatus('paid')
           setVerifyMessage('Payment verified and credited to your wallet.')
+          notifyVerified(payment.amount ?? null)
         } else {
           setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
         }
       } else {
-        const result = await verifyCryptoOrder(payment.order_id, txHash.trim())
+        const result = await verifyCryptoOrder(payment.order_id, txHash.trim(), {
+          expectedAmount: payment.amount,
+          network: payment.network,
+          asset: payment.currency,
+        })
         if (result.credited) {
           setStatus('paid')
           setVerifyMessage('Payment verified and credited to your wallet.')
+          notifyVerified(payment.amount ?? null)
         } else {
           setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
         }
@@ -497,6 +584,7 @@ export function CryptoCheckout({
             {verifyMessage && (
               <p className="mt-3 rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-slate-200">{verifyMessage}</p>
             )}
+            {status === 'paid' && paidAction ? <div className="mt-3">{paidAction}</div> : null}
           </div>
         </div>
       )}

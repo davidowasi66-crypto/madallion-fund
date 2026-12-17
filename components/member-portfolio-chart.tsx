@@ -104,7 +104,7 @@ export function MemberPortfolioChart({ investments }: { investments: Investment[
         accrued,
         projected,
         rate,
-        maturity: maturityMs ? new Date(maturityMs).toLocaleDateString('en-NG', { dateStyle: 'medium' }) : '—',
+        maturity: maturityMs ? new Date(maturityMs).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—',
       }
     })
   }, [investments])

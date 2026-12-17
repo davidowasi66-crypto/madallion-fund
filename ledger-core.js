@@ -39,6 +39,8 @@ function getConfig(env = process.env) {
       vaultAddressByNetwork: {
         BSC: env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CC_VAULT_ADDRESS_TRON,
+        ERC20: env.CC_VAULT_ADDRESS_ERC20,
+        POLYGON: env.CC_VAULT_ADDRESS_POLYGON,
       },
     },
     cryptapi: {
@@ -51,16 +53,30 @@ function getConfig(env = process.env) {
       coldWalletByNetwork: {
         BSC: env.CRYPTAPI_COLD_WALLET_BSC,
         TRON: env.CRYPTAPI_COLD_WALLET_TRON,
+        ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM,
+        POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON,
       },
       hotWalletByNetwork: {
         BSC: env.CRYPTAPI_HOT_WALLET_BSC || env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CRYPTAPI_HOT_WALLET_TRON || env.CC_VAULT_ADDRESS_TRON,
+        ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20,
+        POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON,
       },
       coldSplit: envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8),
       hotSplit: envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2),
       tickerByNetwork: {
         BSC: env.CRYPTAPI_TICKER_BSC || 'bep20/usdt',
         TRON: env.CRYPTAPI_TICKER_TRON || 'trc20/usdt',
+        ERC20: env.CRYPTAPI_TICKER_ERC20 || 'erc20/usdt',
+        POLYGON: env.CRYPTAPI_TICKER_POLYGON || 'polygon/usdt',
+      },
+      tickerByAssetNetwork: {
+        'USDT:BSC': env.CRYPTAPI_TICKER_BSC || 'bep20/usdt',
+        'USDT:TRON': env.CRYPTAPI_TICKER_TRON || 'trc20/usdt',
+        'USDT:ERC20': env.CRYPTAPI_TICKER_ERC20 || 'erc20/usdt',
+        'USDT:POLYGON': env.CRYPTAPI_TICKER_POLYGON || 'polygon/usdt',
+        'USDC:BSC': env.CRYPTAPI_TICKER_BSC_USDC || 'bep20/usdc',
+        'USDC:POLYGON': env.CRYPTAPI_TICKER_POLYGON_USDC || 'polygon/usdc',
       },
     },
     xano: {
@@ -82,6 +98,10 @@ const NETWORK_KEYS = {
   BNB: 'BSC',
   TRON: 'TRON',
   TRC20: 'TRON',
+  ERC20: 'ERC20',
+  ETHEREUM: 'ERC20',
+  POLYGON: 'POLYGON',
+  MATIC: 'POLYGON',
 }
 
 function networkKey(network) {
@@ -119,10 +139,15 @@ function cryptapiPayoutAddress(cfg, network) {
   return cold || hot || vaultAddressFor(cfg, network)
 }
 
-function cryptapiTickerFor(cfg, network) {
+function cryptapiTickerFor(cfg, network, asset = 'USDT') {
   const key = networkKey(network)
+  if (!key) return null
+  const assetKey = `${String(asset || 'USDT').toUpperCase()}:${key}`
+  const byAssetNetwork = cfg.cryptapi.tickerByAssetNetwork ?? {}
+  if (byAssetNetwork[assetKey]) return byAssetNetwork[assetKey]
+  if (String(asset || 'USDT').toUpperCase() !== 'USDT') return null
   const byNetwork = cfg.cryptapi.tickerByNetwork ?? {}
-  return (key && byNetwork[key]) || null
+  return byNetwork[key] || null
 }
 
 function cryptoChiefNetworkFor(cfg, network) {

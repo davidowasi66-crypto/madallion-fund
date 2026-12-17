@@ -1,7 +1,7 @@
 'use strict'
 
 const assert = require('node:assert')
-const { getConfig, coldWalletAddressFor, hotWalletAddressFor, cryptapiPayoutAddress } = require('./ledger-core')
+const { getConfig, coldWalletAddressFor, hotWalletAddressFor, cryptapiPayoutAddress, cryptapiTickerFor } = require('./ledger-core')
 const { createCryptApiClient } = require('./cryptapi-client')
 
 async function main() {
@@ -10,10 +10,16 @@ const baseEnv = {
   CRYPTAPI_CALLBACK_URL: 'https://example.com/api/crypto/webhook',
   CRYPTAPI_TICKER_BSC: 'bep20/usdt',
   CRYPTAPI_TICKER_TRON: 'trc20/usdt',
+  CRYPTAPI_TICKER_ERC20: 'erc20/usdt',
+  CRYPTAPI_TICKER_POLYGON: 'polygon/usdt',
+  CRYPTAPI_TICKER_BSC_USDC: 'bep20/usdc',
+  CRYPTAPI_TICKER_POLYGON_USDC: 'polygon/usdc',
   CC_VAULT_ADDRESS_BSC: '0xHOTBSC',
   CC_VAULT_ADDRESS_TRON: 'THOTTRON',
   CRYPTAPI_COLD_WALLET_BSC: '0xCOLDBSC',
   CRYPTAPI_COLD_WALLET_TRON: 'TCOLDTRON',
+  CRYPTAPI_COLD_WALLET_POLYGON: '0xCOLDPOLY',
+  CRYPTAPI_HOT_WALLET_POLYGON: '0xHOTPOLY',
   CRYPTAPI_COLD_SPLIT: '0.8',
   CRYPTAPI_HOT_SPLIT: '0.2',
 }
@@ -23,7 +29,17 @@ assert.equal(coldWalletAddressFor(cfg, 'BEP20'), '0xCOLDBSC')
 assert.equal(hotWalletAddressFor(cfg, 'BEP20'), '0xHOTBSC')
 assert.equal(cryptapiPayoutAddress(cfg, 'BEP20'), '0.8000@0xCOLDBSC|0.2000@0xHOTBSC')
 assert.equal(cryptapiPayoutAddress(cfg, 'TRC20'), '0.8000@TCOLDTRON|0.2000@THOTTRON')
+assert.equal(cryptapiPayoutAddress(cfg, 'POLYGON'), '0.8000@0xCOLDPOLY|0.2000@0xHOTPOLY')
 console.log('PASS split address built from cold/hot env')
+
+assert.equal(cryptapiTickerFor(cfg, 'BEP20', 'USDT'), 'bep20/usdt')
+assert.equal(cryptapiTickerFor(cfg, 'TRC20', 'USDT'), 'trc20/usdt')
+assert.equal(cryptapiTickerFor(cfg, 'ERC20', 'USDT'), 'erc20/usdt')
+assert.equal(cryptapiTickerFor(cfg, 'POLYGON', 'USDT'), 'polygon/usdt')
+assert.equal(cryptapiTickerFor(cfg, 'BEP20', 'USDC'), 'bep20/usdc')
+assert.equal(cryptapiTickerFor(cfg, 'POLYGON', 'USDC'), 'polygon/usdc')
+assert.equal(cryptapiTickerFor(cfg, 'TRC20', 'USDC'), null)
+console.log('PASS asset-aware tickers resolve')
 
 const noCold = getConfig({ ...baseEnv, CRYPTAPI_COLD_WALLET_BSC: '', CRYPTAPI_COLD_WALLET_TRON: '' })
 assert.equal(cryptapiPayoutAddress(noCold, 'BEP20'), '0xHOTBSC')
@@ -58,6 +74,26 @@ const created = await client.createDepositAddress({
 assert.ok(captured.includes(encodeURIComponent('0.8000@0xCOLDBSC|0.2000@0xHOTBSC')), captured)
 assert.equal(created.address_in, '0xIN')
 console.log('PASS CryptAPI create receives the 80/20 split')
+
+await client.createDepositAddress({
+  network: 'POLYGON',
+  asset: 'USDT',
+  userId: '58',
+  nonce: 'abc',
+  callbackUrl: 'https://example.com/cb',
+})
+assert.ok(captured.includes('/polygon/usdt/create/'), captured)
+console.log('PASS Polygon USDT uses polygon/usdt')
+
+await client.createDepositAddress({
+  network: 'BEP20',
+  asset: 'USDC',
+  userId: '58',
+  nonce: 'abc',
+  callbackUrl: 'https://example.com/cb',
+})
+assert.ok(captured.includes('/bep20/usdc/create/'), captured)
+console.log('PASS BEP20 USDC uses bep20/usdc')
 
 console.log('CRYPTAPI SPLIT CHECKS PASSED')
 }

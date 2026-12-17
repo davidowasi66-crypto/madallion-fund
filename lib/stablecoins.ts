@@ -58,6 +58,28 @@ export function networksForAsset(asset: Stablecoin): readonly CryptoNetwork[] {
   return ASSET_NETWORKS[asset]
 }
 
+/** CryptAPI tickers enabled for automated checkout. Server env vars can override the values. */
+export const CRYPTAPI_TICKERS: Record<string, string> = {
+  'USDT:TRC20': 'trc20/usdt',
+  'USDT:ERC20': 'erc20/usdt',
+  'USDT:BEP20': 'bep20/usdt',
+  'USDT:POLYGON': 'polygon/usdt',
+  'USDC:BEP20': 'bep20/usdc',
+  'USDC:POLYGON': 'polygon/usdc',
+}
+
+export function cryptapiTickerFor(asset: Stablecoin, network: CryptoNetwork): string | null {
+  return CRYPTAPI_TICKERS[`${asset}:${network}`] ?? null
+}
+
+export function supportsAutomatedCryptApi(asset: Stablecoin, network: CryptoNetwork): boolean {
+  return Boolean(cryptapiTickerFor(asset, network))
+}
+
+export function automatedNetworksForAsset(asset: Stablecoin): CryptoNetwork[] {
+  return networksForAsset(asset).filter((network) => supportsAutomatedCryptApi(asset, network))
+}
+
 export function isNetworkAllowed(asset: Stablecoin, network: CryptoNetwork): boolean {
   return ASSET_NETWORKS[asset].includes(network)
 }
