@@ -262,7 +262,7 @@ npx tsc --noEmit
 
 ## Member checkout, admin exports, and cron health (2026-12-14)
 
-- `CryptoCheckout` auto-routes deposits below the TRC20 25 USDT floor: 10–24 USDT uses BEP20, 5–9 USDT uses Polygon, and the UI shows the routing badge. TRC20 stays available from 25 USDT.
+- `CryptoCheckout` defaults to BEP20 for USDT and USDC, not TRC20. Deposits below a selected rail's floor auto-route to BEP20 (10–24 USDT) or Polygon (5–9 USDT); TRC20 stays available from 25 USDT.
 - `/api/crypto/verify` now sends `order_id`, `expected_amount`, `network`, and `asset` to `payments/verify-deposit`. Xano checks the order owner, network, and amount, and uses the order amount for an exact on-chain match.
 - Xano `withdrawal/request` charges the 5% early-exit fee on locked principal only. It sums active investment principal and treats `user:<id>:principal` balance above that as unwithdrawn interest.
 - `/dashboard/investments` renders `SettlementCalendar` for monthly and at-maturity plans and `TierLadderCard` on each active position. The ladder uses `nextRateTier` and `tierCapBoundary` from `lib/plan-tiers.ts`.
@@ -282,7 +282,8 @@ npx tsc --noEmit
 
 - `PlanSubscribe` sends members to `/dashboard/wallet?mode=deposit&plan=<id>&amount=<principal>` and stores the pending plan name in `madallion_pending_plan`.
 - `MemberWorkspacePage` resolves the plan name from the live catalogue, then from the pending plan, so the deposit banner never shows a raw plan id when either source is available.
-- `CryptoCheckout` accepts `initialAmount`; the wallet passes the URL principal so the deposit form is prefilled. Amounts below the 25 USDT TRC20 floor still auto-route to BEP20 (10–24) or Polygon (5–9).
+- `CryptoCheckout` accepts `initialAmount`; the wallet passes the URL principal so the deposit form is prefilled. Deposits default to BEP20, and amounts below the selected rail's floor auto-route to BEP20 (10–24 USDT) or Polygon (5–9 USDT).
+- The wallet keeps `depositNetwork` separate from the saved payout destination, so a saved TRC20 payout wallet no longer forces the deposit checkout back to Tron.
 - `CryptoCheckout.onVerified` fires once after a confirmed credit. The wallet refreshes through `/api/member/bootstrap?fresh=1` and renders a one-click `Activate <plan> now` action inside the paid checkout state. The same action appears outside the checkout for a background order that settles while the member is on the wallet page.
 - Active CryptAPI orders are stored per member in `lib/pending-wallet-activity.ts` (`madallion_pending_deposit_orders`). Static claims are stored as `pending_review`. The wallet polls `/api/crypto/status` every 15s and shows deposits plus pending withdrawals in the "Pending activity" strip.
 - `verifyCryptoOrder(orderId, txHash, { expectedAmount, network, asset })` sends the order context to `/api/crypto/verify`. The route still prefers the stored order values and uses client values only as fallbacks.

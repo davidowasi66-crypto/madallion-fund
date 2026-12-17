@@ -135,9 +135,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
+  const [depositNetwork, setDepositNetwork] = useState<CryptoNetwork>('BEP20')
   const { schedule } = useFeeSchedule(
     mode === 'withdraw' ? payoutDestination?.asset : asset,
-    mode === 'withdraw' ? payoutDestination?.network : network || undefined,
+    mode === 'withdraw' ? payoutDestination?.network : depositNetwork,
   )
   const [planContext, setPlanContext] = useState('')
   const [pendingPlan, setPendingPlan] = useState<PendingPlan | null>(null)
@@ -857,9 +858,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <CryptoCheckout
                         userId={memberId}
                         asset={asset}
-                        defaultNetwork={network || 'TRC20'}
+                        defaultNetwork={depositNetwork}
                         onAssetChange={setAsset}
-                        onNetworkChange={setNetwork}
+                        onNetworkChange={setDepositNetwork}
                         onVerified={handleDepositVerified}
                         onOrderCreated={handleOrderCreated}
                         onPaidChange={setCheckoutPaid}

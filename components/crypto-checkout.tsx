@@ -40,9 +40,14 @@ function formatCountdown(ms: number) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
-/** TRC20's static rail has a 25 USDT floor; route smaller deposits to BEP20 or Polygon. */
-function preferredDepositNetwork(asset: Stablecoin, amount: number): CryptoNetwork | null {
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= DEPOSIT_RAIL_MINIMUMS.TRC20) return null
+const depositRailMinimum = (network: CryptoNetwork) =>
+  (DEPOSIT_RAIL_MINIMUMS as Record<string, number>)[network] ?? 0
+
+/** Keep deposits on BEP20/Polygon when the selected rail's floor is above the amount. */
+function preferredDepositNetwork(asset: Stablecoin, amount: number, current: CryptoNetwork): CryptoNetwork | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null
+  const currentMinimum = depositRailMinimum(current)
+  if (!currentMinimum || amount >= currentMinimum) return null
   const allowed = networksForAsset(asset)
   if (allowed.includes('BEP20') && amount >= DEPOSIT_RAIL_MINIMUMS.BEP20) return 'BEP20'
   if (allowed.includes('POLYGON') && amount >= DEPOSIT_RAIL_MINIMUMS.POLYGON) return 'POLYGON'
@@ -52,7 +57,7 @@ function preferredDepositNetwork(asset: Stablecoin, amount: number): CryptoNetwo
 export function CryptoCheckout({
   userId,
   asset = 'USDT',
-  defaultNetwork = 'TRC20',
+  defaultNetwork = 'BEP20',
   onAssetChange,
   onNetworkChange,
   onVerified,
@@ -108,13 +113,13 @@ export function CryptoCheckout({
   useEffect(() => {
     const allowed = networksForAsset(asset)
     const automated = automatedNetworksForAsset(asset)
-    setNetwork((current) => {
-      if (!allowed.includes(current)) {
-        return automated.includes(defaultNetwork) ? defaultNetwork : automated[0] ?? allowed[0]
-      }
-      if (!automated.length) return current
-      return automated.includes(current) ? current : automated.includes(defaultNetwork) ? defaultNetwork : automated[0]
-    })
+    setNetwork((current) =>
+      allowed.includes(current)
+        ? current
+        : automated.includes(defaultNetwork)
+          ? defaultNetwork
+          : automated[0] ?? allowed[0],
+    )
   }, [asset, defaultNetwork])
 
   useEffect(() => {
@@ -133,8 +138,8 @@ export function CryptoCheckout({
 
   function changeAmount(value: string) {
     const numericAmount = Number(value.replace(/[^0-9.]/g, ''))
-    const preferred = preferredDepositNetwork(asset, numericAmount)
-    if (network === 'TRC20' && preferred) setNetwork(preferred)
+    const preferred = preferredDepositNetwork(asset, numericAmount, network)
+    if (preferred) setNetwork(preferred)
     setAmount(value)
     setPayment(null)
     setQr('')
@@ -146,8 +151,8 @@ export function CryptoCheckout({
 
   function changeNetwork(value: CryptoNetwork) {
     const numericAmount = Number(amount.replace(/[^0-9.]/g, ''))
-    const preferred = preferredDepositNetwork(asset, numericAmount)
-    setNetwork(value === 'TRC20' && preferred ? preferred : value)
+    const preferred = preferredDepositNetwork(asset, numericAmount, value)
+    setNetwork(preferred ?? value)
   }
 
   async function createPayment() {
@@ -176,8 +181,7 @@ export function CryptoCheckout({
     setCopiedAmount(false)
     setExpiresAt(null)
     setNow(Date.now())
-    const depositNetwork =
-      (network === 'TRC20' ? preferredDepositNetwork(asset, numericAmount ?? 0) : null) ?? network
+    const depositNetwork = preferredDepositNetwork(asset, numericAmount ?? 0, network) ?? network
     try {
       const automated = supportsAutomatedCryptApi(asset, depositNetwork)
       if (!automated) {
@@ -298,8 +302,8 @@ export function CryptoCheckout({
     setError('')
     setVerifyMessage('')
     setExpiresAt(null)
-    const preferred = preferredDepositNetwork(asset, initialAmount)
-    if (preferred) setNetwork((current) => (current === 'TRC20' ? preferred : current))
+    const preferred = preferredDepositNetwork(asset, initialAmount, network)
+    if (preferred) setNetwork(preferred)
   }, [initialAmount, asset])
 
   async function copyToClipboard(value: string, mark: (value: boolean) => void) {
@@ -372,8 +376,8 @@ export function CryptoCheckout({
     : ''
   const copyAmountValue = payment?.amount != null ? String(payment.amount) : payment?.minimum ?? ''
   const numericDepositAmount = Number(amount.replace(/[^0-9.]/g, '')) || 0
-  const routedNetwork = preferredDepositNetwork(asset, numericDepositAmount)
-  const smallDeposit = numericDepositAmount > 0 && numericDepositAmount < DEPOSIT_RAIL_MINIMUMS.TRC20
+  const routedNetwork = preferredDepositNetwork(asset, numericDepositAmount, network)
+  const smallDeposit = Boolean(routedNetwork)
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-slate-100">
