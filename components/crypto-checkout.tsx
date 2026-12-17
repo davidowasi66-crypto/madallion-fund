@@ -1,14 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
+import { Check, Copy, Info, Loader2, ShieldCheck } from 'lucide-react'
 import { verifyCryptoOrder, verifyDeposit } from '@/lib/payment-operations-api'
 import { getDepositAddress } from '@/lib/deposit-address'
-import { automatedNetworksForAsset, networksForAsset, NETWORK_LABELS, STABLECOINS, supportsAutomatedCryptApi, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { NETWORK_LABELS, supportsAutomatedCryptApi, type CryptoNetwork } from '@/lib/stablecoins'
 import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
-import { Info } from 'lucide-react'
 import { forgetPendingDeposit, rememberPendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
+import { CoinBadgeIcon } from '@/components/brand-mark'
 
+type Lane = 'direct' | 'multi'
+type MultiCoin = { coin: string; label: string; networks: Array<{ id: string; label: string }> }
+type ProviderInfo = { cryptapiNetworks: Array<{ asset: string; network: string; ticker: string }>; oxapayEnabled: boolean; multiCoins: MultiCoin[] }
 type Payment = {
   order_id: string
   network: string
@@ -21,73 +25,75 @@ type Payment = {
   instructions?: string | null
   confirmations?: number | null
   expires_at?: string | null
+  pay_currency?: string | null
+  pay_amount?: number | null
+  rate?: number | null
+  coin_network?: string | null
+  track_id?: string | null
 }
 
 const ORDER_TTL_MS = 30 * 60 * 1000
 const DEFAULT_CONFIRMATIONS = 3
+const DIRECT_ASSET = 'USDT'
+const DIRECT_NETWORKS: CryptoNetwork[] = ['BEP20', 'POLYGON', 'TRC20']
 
 const statusClass = (status: string) => {
-  if (status === 'paid') return 'bg-emerald-400/10 text-emerald-300 border-emerald-400/30'
-  if (status === 'pending') return 'bg-amber-400/10 text-amber-300 border-amber-400/30'
-  if (status === 'expired' || status === 'failed') return 'bg-rose-400/10 text-rose-300 border-rose-400/30'
-  return 'bg-slate-700/40 text-slate-300 border-slate-600/40'
+  if (status === 'paid') return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+  if (status === 'pending') return 'border-amber-400/30 bg-amber-400/10 text-amber-300'
+  if (status === 'expired' || status === 'failed') return 'border-rose-400/30 bg-rose-400/10 text-rose-300'
+  return 'border-slate-600/40 bg-slate-700/40 text-slate-300'
 }
 
-function formatCountdown(ms: number) {
-  const totalSeconds = Math.max(0, Math.ceil(ms / 1000))
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')}`
+const formatCountdown = (ms: number) => {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-const depositRailMinimum = (network: CryptoNetwork) =>
-  (DEPOSIT_RAIL_MINIMUMS as Record<string, number>)[network] ?? 0
+const railMinimum = (network: CryptoNetwork) => (DEPOSIT_RAIL_MINIMUMS as Record<string, number>)[network] ?? 0
 
-/** Keep deposits on BEP20/Polygon when the selected rail's floor is above the amount. */
-function preferredDepositNetwork(asset: Stablecoin, amount: number, current: CryptoNetwork): CryptoNetwork | null {
+function preferredNetwork(amount: number, current: CryptoNetwork): CryptoNetwork | null {
   if (!Number.isFinite(amount) || amount <= 0) return null
-  const currentMinimum = depositRailMinimum(current)
-  if (!currentMinimum || amount >= currentMinimum) return null
-  const allowed = networksForAsset(asset)
-  if (allowed.includes('BEP20') && amount >= DEPOSIT_RAIL_MINIMUMS.BEP20) return 'BEP20'
-  if (allowed.includes('POLYGON') && amount >= DEPOSIT_RAIL_MINIMUMS.POLYGON) return 'POLYGON'
+  const minimum = railMinimum(current)
+  if (!minimum || amount >= minimum) return null
+  if (amount >= DEPOSIT_RAIL_MINIMUMS.BEP20) return 'BEP20'
+  if (amount >= DEPOSIT_RAIL_MINIMUMS.POLYGON) return 'POLYGON'
   return null
 }
 
+const numeric = (value: string) => Number(value.replace(/[^0-9.]/g, '')) || 0
+
 export function CryptoCheckout({
   userId,
-  asset = 'USDT',
   defaultNetwork = 'BEP20',
-  onAssetChange,
   onNetworkChange,
   onVerified,
+  onCredited,
   onOrderCreated,
   onPaidChange,
   paidAction,
   initialAmount,
+  planName,
 }: {
   userId: string
-  asset?: Stablecoin
+  asset?: 'USDT' | 'USDC'
   defaultNetwork?: CryptoNetwork
-  onAssetChange?: (asset: Stablecoin) => void
+  onAssetChange?: (asset: 'USDT' | 'USDC') => void
   onNetworkChange?: (network: CryptoNetwork) => void
   onVerified?: (amount: number | null) => void
+  onCredited?: (amount: number | null) => void
   onOrderCreated?: (order: PendingDepositOrder) => void
   onPaidChange?: (paid: boolean) => void
   paidAction?: ReactNode
   initialAmount?: number
+  planName?: string
 }) {
-  const networks = networksForAsset(asset).map((value) => ({
-    value,
-    label: `${asset} · ${NETWORK_LABELS[value]}`,
-    short: NETWORK_LABELS[value],
-  }))
-  const [network, setNetwork] = useState<CryptoNetwork>(() => {
-    const allowed = networksForAsset(asset)
-    const automated = automatedNetworksForAsset(asset)
-    return automated.includes(defaultNetwork) ? defaultNetwork : automated[0] ?? allowed[0]
-  })
+  const [lane, setLane] = useState<Lane>('direct')
+  const [providers, setProviders] = useState<ProviderInfo | null>(null)
+  const [network, setNetwork] = useState<CryptoNetwork>(() => (DIRECT_NETWORKS.includes(defaultNetwork) ? defaultNetwork : 'BEP20'))
   const [amount, setAmount] = useState(() => (initialAmount && initialAmount > 0 ? String(initialAmount) : ''))
+  const [multiCoin, setMultiCoin] = useState('USDC')
+  const [multiNetwork, setMultiNetwork] = useState('ETH')
+  const [multiAmount, setMultiAmount] = useState(() => (initialAmount && initialAmount > 0 ? String(initialAmount) : ''))
   const [payment, setPayment] = useState<Payment | null>(null)
   const [qr, setQr] = useState('')
   const [status, setStatus] = useState('')
@@ -103,106 +109,91 @@ export function CryptoCheckout({
   const notifiedRef = useRef(false)
   const appliedInitialRef = useRef<number | null>(null)
 
-  function notifyVerified(amount: number | null) {
+  const multiCoins = providers?.multiCoins ?? []
+  const selectedCoin = useMemo(() => multiCoins.find((coin) => coin.coin === multiCoin) ?? multiCoins[0], [multiCoin, multiCoins])
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/crypto/providers', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => { if (active && payload) setProviders(payload as ProviderInfo) })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedCoin) return
+    if (!selectedCoin.networks.some((item) => item.id === multiNetwork)) setMultiNetwork(selectedCoin.networks[0]?.id ?? '')
+  }, [multiNetwork, selectedCoin])
+
+  useEffect(() => { onNetworkChange?.(network) }, [network, onNetworkChange])
+
+  useEffect(() => {
+    notifiedRef.current = false
+    setPayment(null)
+    setQr('')
+    setStatus('')
+    setError('')
+    setVerifyMessage('')
+    setExpiresAt(null)
+  }, [lane, network])
+
+  function notifyVerified(creditedAmount: number | null) {
     if (notifiedRef.current) return
     notifiedRef.current = true
     if (payment?.order_id) forgetPendingDeposit(payment.order_id)
-    onVerified?.(amount)
+    onVerified?.(creditedAmount)
+    onCredited?.(creditedAmount)
   }
 
-  useEffect(() => {
-    const allowed = networksForAsset(asset)
-    const automated = automatedNetworksForAsset(asset)
-    setNetwork((current) =>
-      allowed.includes(current)
-        ? current
-        : automated.includes(defaultNetwork)
-          ? defaultNetwork
-          : automated[0] ?? allowed[0],
-    )
-  }, [asset, defaultNetwork])
-
-  useEffect(() => {
-    onNetworkChange?.(network)
-  }, [network, onNetworkChange])
-
-  useEffect(() => {
-    notifiedRef.current = false
+  function resetPayment() {
     setPayment(null)
     setQr('')
     setStatus('')
     setError('')
     setVerifyMessage('')
     setExpiresAt(null)
-  }, [asset, network])
+    setTxHash('')
+    setCopied(false)
+    setCopiedAmount(false)
+  }
 
   function changeAmount(value: string) {
-    const numericAmount = Number(value.replace(/[^0-9.]/g, ''))
-    const preferred = preferredDepositNetwork(asset, numericAmount, network)
+    const preferred = preferredNetwork(numeric(value), network)
     if (preferred) setNetwork(preferred)
     setAmount(value)
-    setPayment(null)
-    setQr('')
-    setStatus('')
-    setError('')
-    setVerifyMessage('')
-    setExpiresAt(null)
+    resetPayment()
   }
 
   function changeNetwork(value: CryptoNetwork) {
-    const numericAmount = Number(amount.replace(/[^0-9.]/g, ''))
-    const preferred = preferredDepositNetwork(asset, numericAmount, value)
-    setNetwork(preferred ?? value)
+    setNetwork(preferredNetwork(numeric(amount), value) ?? value)
   }
 
-  async function createPayment() {
-    const numericAmount = amount ? Number(amount) : null
-    if (numericAmount != null && (!Number.isFinite(numericAmount) || numericAmount <= 0)) {
-      setError('Enter a valid amount greater than zero.')
-      return
-    }
-    if (numericAmount != null && numericAmount < MIN_DEPOSIT_USDT) {
-      setError(`The minimum deposit is ${MIN_DEPOSIT_USDT} ${asset}.`)
-      return
-    }
-    if (numericAmount != null && numericAmount > MAX_DEPOSIT_USDT) {
-      setError(`The maximum deposit is ${MAX_DEPOSIT_USDT} ${asset}.`)
-      return
-    }
+  async function createDirectPayment() {
+    const value = numeric(amount)
+    if (!(value > 0)) return setError('Enter a valid amount greater than zero.')
+    if (value < MIN_DEPOSIT_USDT) return setError(`The minimum deposit is ${MIN_DEPOSIT_USDT} ${DIRECT_ASSET}.`)
+    if (value > MAX_DEPOSIT_USDT) return setError(`The maximum deposit is ${MAX_DEPOSIT_USDT} ${DIRECT_ASSET}.`)
     setBusy(true)
     setError('')
     notifiedRef.current = false
-    setPayment(null)
-    setQr('')
-    setStatus('')
-    setTxHash('')
-    setVerifyMessage('')
-    setCopied(false)
-    setCopiedAmount(false)
-    setExpiresAt(null)
+    resetPayment()
     setNow(Date.now())
-    const depositNetwork = preferredDepositNetwork(asset, numericAmount ?? 0, network) ?? network
+    const depositNetwork = preferredNetwork(value, network) ?? network
     try {
-      const automated = supportsAutomatedCryptApi(asset, depositNetwork)
-      if (!automated) {
-        const info = await getDepositAddress(asset, depositNetwork)
-        if (!info.configured || !info.address) {
-          throw new Error(`No active ${asset} deposit address is configured for ${NETWORK_LABELS[depositNetwork]}.`)
-        }
-        if (numericAmount != null && info.min_amount > 0 && numericAmount * 100 < info.min_amount) {
-          throw new Error(`The minimum ${asset} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${asset}.`)
-        }
-        const maxAmount = info.max_amount ?? 0
-        if (numericAmount != null && maxAmount > 0 && numericAmount * 100 > maxAmount) {
-          throw new Error(`The maximum ${asset} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(maxAmount / 100).toLocaleString('en-US')} ${asset}.`)
+      if (!supportsAutomatedCryptApi(DIRECT_ASSET, depositNetwork)) {
+        const info = await getDepositAddress(DIRECT_ASSET, depositNetwork)
+        if (!info.configured || !info.address) throw new Error(`No active ${DIRECT_ASSET} deposit address is configured for ${NETWORK_LABELS[depositNetwork]}.`)
+        if (info.min_amount > 0 && value * 100 < info.min_amount) {
+          throw new Error(`The minimum ${DIRECT_ASSET} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${DIRECT_ASSET}.`)
         }
         const staticOrderId = `static_${depositNetwork}_${Date.now()}`
         setPayment({
           order_id: staticOrderId,
           network: depositNetwork,
-          currency: asset,
+          currency: DIRECT_ASSET,
           address_in: info.address,
-          amount: numericAmount,
+          amount: value,
           minimum: info.min_amount > 0 ? String(info.min_amount / 100) : undefined,
           order_status: 'pending',
           provider: 'static',
@@ -212,43 +203,70 @@ export function CryptoCheckout({
         })
         setStatus('pending')
         setQr(await QRCode.toDataURL(info.address, { margin: 1, width: 240 }))
-        const pending = rememberPendingDeposit({
-          order_id: staticOrderId,
-          network: depositNetwork,
-          asset,
-          amount: numericAmount,
-          status: 'pending_review',
-          provider: 'static',
-          user_id: userId,
-        })
-        onOrderCreated?.(pending)
+        onOrderCreated?.(rememberPendingDeposit({ order_id: staticOrderId, network: depositNetwork, asset: DIRECT_ASSET, amount: value, status: 'pending_review', provider: 'static', user_id: userId }))
         return
       }
       const res = await fetch('/api/crypto/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, asset, network: depositNetwork, amount: numericAmount ?? undefined }),
+        body: JSON.stringify({ userId, asset: DIRECT_ASSET, network: depositNetwork, amount: value }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Unable to create payment')
       const expiry = data.expires_at ? Date.parse(data.expires_at) : NaN
-      setPayment(data)
+      setPayment(data as Payment)
       setStatus(data.order_status ?? 'pending')
       setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
       setNow(Date.now())
       setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
-      if (data.order_id) {
-        const pending = rememberPendingDeposit({
-          order_id: String(data.order_id),
-          network: depositNetwork,
-          asset,
-          amount: numericAmount,
-          status: data.order_status ?? 'pending',
-          provider: data.provider,
-          user_id: userId,
-        })
-        onOrderCreated?.(pending)
+      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: depositNetwork, asset: DIRECT_ASSET, amount: value, status: data.order_status ?? 'pending', provider: data.provider, user_id: userId }))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createMultiPayment() {
+    const value = numeric(multiAmount)
+    if (!(value > 0)) return setError('Enter the USDT value you want to deposit.')
+    if (value < MIN_DEPOSIT_USDT) return setError(`The minimum deposit is ${MIN_DEPOSIT_USDT} USDT.`)
+    if (value > MAX_DEPOSIT_USDT) return setError(`The maximum deposit is ${MAX_DEPOSIT_USDT} USDT.`)
+    if (!selectedCoin) return setError('Choose a coin to continue.')
+    setBusy(true)
+    setError('')
+    notifiedRef.current = false
+    resetPayment()
+    setNow(Date.now())
+    try {
+      const res = await fetch('/api/crypto/create-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, provider: 'oxapay', coin: selectedCoin.coin, coinNetwork: multiNetwork, amount: value }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Unable to create the multi-coin payment')
+      const expiry = data.expires_at ? Date.parse(data.expires_at) : NaN
+      const next: Payment = {
+        order_id: data.order_id,
+        network: data.coin_network ?? data.network ?? multiNetwork,
+        coin_network: data.coin_network ?? data.network ?? multiNetwork,
+        currency: 'USDT',
+        address_in: data.address_in,
+        amount: value,
+        order_status: data.order_status ?? 'pending',
+        provider: 'oxapay',
+        pay_currency: data.pay_currency ?? selectedCoin.coin,
+        pay_amount: data.pay_amount ?? null,
+        rate: data.rate ?? null,
+        track_id: data.track_id ?? null,
+        expires_at: data.expires_at ?? null,
       }
+      setPayment(next)
+      setStatus(next.order_status ?? 'pending')
+      setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
+      setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
+      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: String(next.network), asset: 'USDT', amount: value, status: next.order_status ?? 'pending', provider: 'oxapay', user_id: userId }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong')
     } finally {
@@ -257,7 +275,7 @@ export function CryptoCheckout({
   }
 
   async function refreshStatus() {
-    if (!payment) return
+    if (!payment) return null
     try {
       const res = await fetch(`/api/crypto/status?orderId=${encodeURIComponent(payment.order_id)}`)
       const data = await res.json()
@@ -267,8 +285,9 @@ export function CryptoCheckout({
       } else if (res.ok && data.status) {
         setStatus(data.status)
       }
+      return data
     } catch {
-      // transient polling failure; the next tick retries
+      return null
     }
   }
 
@@ -284,27 +303,18 @@ export function CryptoCheckout({
     return () => clearInterval(id)
   }, [payment, status])
 
-  useEffect(() => {
-    onPaidChange?.(status === 'paid')
-  }, [status, onPaidChange])
+  useEffect(() => { onPaidChange?.(status === 'paid') }, [status, onPaidChange])
 
   useEffect(() => {
-    if (!initialAmount || initialAmount <= 0) {
-      appliedInitialRef.current = null
-      return
-    }
+    if (!initialAmount || initialAmount <= 0) { appliedInitialRef.current = null; return }
     if (appliedInitialRef.current === initialAmount) return
     appliedInitialRef.current = initialAmount
     setAmount(String(initialAmount))
-    setPayment(null)
-    setQr('')
-    setStatus('')
-    setError('')
-    setVerifyMessage('')
-    setExpiresAt(null)
-    const preferred = preferredDepositNetwork(asset, initialAmount, network)
+    setMultiAmount(String(initialAmount))
+    resetPayment()
+    const preferred = preferredNetwork(initialAmount, network)
     if (preferred) setNetwork(preferred)
-  }, [initialAmount, asset])
+  }, [initialAmount, network])
 
   async function copyToClipboard(value: string, mark: (value: boolean) => void) {
     if (!value) return
@@ -318,18 +328,21 @@ export function CryptoCheckout({
   }
 
   async function verifyPayment() {
-    if (!payment || !txHash.trim()) return
+    if (!payment) return
+    if (payment.provider === 'oxapay') {
+      setVerifying(true)
+      setVerifyMessage('Checking the server for an OxaPay confirmation…')
+      const data = await refreshStatus()
+      setVerifyMessage(data?.status === 'paid' ? 'Payment confirmed and credited to your wallet.' : 'OxaPay has not confirmed this payment yet. It will credit automatically when confirmed.')
+      setVerifying(false)
+      return
+    }
+    if (!txHash.trim()) return
     setVerifying(true)
     setVerifyMessage('')
     try {
       if (payment.provider === 'static') {
-        const result = await verifyDeposit({
-          reference: txHash.trim(),
-          orderId: payment.order_id,
-          expectedAmount: payment.amount,
-          network: payment.network,
-          asset: payment.currency,
-        })
+        const result = await verifyDeposit({ reference: txHash.trim(), orderId: payment.order_id, expectedAmount: payment.amount, network: payment.network, asset: payment.currency })
         if (result.success || result.verified || result.auto_credit?.credited) {
           setStatus('paid')
           setVerifyMessage('Payment verified and credited to your wallet.')
@@ -338,11 +351,7 @@ export function CryptoCheckout({
           setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
         }
       } else {
-        const result = await verifyCryptoOrder(payment.order_id, txHash.trim(), {
-          expectedAmount: payment.amount,
-          network: payment.network,
-          asset: payment.currency,
-        })
+        const result = await verifyCryptoOrder(payment.order_id, txHash.trim(), { expectedAmount: payment.amount, network: payment.network, asset: payment.currency })
         if (result.credited) {
           setStatus('paid')
           setVerifyMessage('Payment verified and credited to your wallet.')
@@ -358,236 +367,193 @@ export function CryptoCheckout({
     }
   }
 
-  const networkMeta = payment ? networks.find((item) => item.value === payment.network) : null
-  const networkShort = networkMeta?.short ?? payment?.network ?? ''
-  const confirmationCount = (() => {
+  const networkShort = payment
+    ? payment.provider === 'oxapay'
+      ? `${payment.pay_currency ?? 'Coin'} · ${payment.network}`
+      : NETWORK_LABELS[payment.network as CryptoNetwork] ?? payment.network
+    : ''
+  const confirmations = (() => {
     const value = Number(payment?.confirmations ?? DEFAULT_CONFIRMATIONS)
     return Number.isFinite(value) && value > 0 ? value : DEFAULT_CONFIRMATIONS
   })()
-  const confirmationWindow = confirmationCount >= 20 ? '~2–5 min' : '~1–3 min'
   const remainingMs = expiresAt != null ? Math.max(0, expiresAt - now) : null
   const quoteExpired = remainingMs === 0 || status === 'expired'
   const amountLabel = payment
-    ? payment.amount != null
-      ? `${payment.amount} ${payment.currency}`
-      : payment.minimum
-        ? `at least ${payment.minimum} ${payment.currency}`
-        : `— ${payment.currency}`
+    ? payment.pay_amount != null
+      ? `${payment.pay_amount} ${payment.pay_currency ?? 'coin'}`
+      : payment.amount != null ? `${payment.amount} ${payment.currency}` : `— ${payment.currency}`
     : ''
-  const copyAmountValue = payment?.amount != null ? String(payment.amount) : payment?.minimum ?? ''
-  const numericDepositAmount = Number(amount.replace(/[^0-9.]/g, '')) || 0
-  const routedNetwork = preferredDepositNetwork(asset, numericDepositAmount, network)
-  const smallDeposit = Boolean(routedNetwork)
+  const copyAmountValue = payment?.pay_amount != null ? String(payment.pay_amount) : payment?.amount != null ? String(payment.amount) : ''
+  const smallDeposit = Boolean(preferredNetwork(numeric(amount), network))
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-slate-100">
-      <div className="mb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Deposit funds</h2>
-          <span className="rounded-full border border-slate-700 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">
-            {payment ? 'Step 2 · Send & verify' : 'Step 1 · Choose asset'}
-          </span>
+    <div className="rounded-2xl border border-white/10 bg-[#081c17]/80 p-5 text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,.24)]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Deposit</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">Fund your wallet</h2>
+          {planName ? <p className="mt-1 text-xs text-[#9EB0A8]">Funding {planName}</p> : null}
         </div>
-        <p className="mt-1 text-sm text-slate-400">
-          USDT on TRC20 or BEP20 confirms automatically. USDC and other networks use the configured deposit address with one transaction-hash check.
-        </p>
+        <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.14em] text-[#9EB0A8]">
+          {payment ? 'Step 2 · Send & verify' : 'Step 1 · Choose a lane'}
+        </span>
       </div>
 
-      {!payment && (
-        <>
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_140px_auto] sm:items-end">
-          <label className="block text-sm">
-            <span className="text-slate-400">Asset</span>
-            <select
-              value={asset}
-              onChange={(event) => onAssetChange?.(event.target.value as Stablecoin)}
-              disabled={!onAssetChange}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:opacity-60"
-            >
-              {STABLECOINS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm">
-            <span className="text-slate-400">Deposit network</span>
-            <select
-              value={network}
-              onChange={(event) => changeNetwork(event.target.value as CryptoNetwork)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-            >
-              {networks.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm">
-            <span className="text-slate-400">Amount ({asset})</span>
-            <input
-              value={amount}
-              onChange={(event) => changeAmount(event.target.value)}
-              inputMode="decimal"
-              placeholder="100"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-            />
-          </label>
-          <button
-            onClick={createPayment}
-            disabled={busy}
-            className="h-10 rounded-lg bg-emerald-500 px-4 font-medium text-slate-950 disabled:opacity-50"
-          >
-            {busy ? 'Preparing…' : 'Continue'}
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/20 p-1">
+        {(['direct', 'multi'] as Lane[]).map((value) => (
+          <button key={value} type="button" onClick={() => setLane(value)} className={`rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition ${lane === value ? 'bg-[#C7A566] text-[#171208]' : 'text-[#A8C7B8] hover:bg-white/5'}`}>
+            <span className="block">{value === 'direct' ? 'Direct USDT' : 'Any coin → USDT'}</span>
+            <span className={`mt-0.5 block text-[10px] font-medium ${lane === value ? 'text-[#4A3818]' : 'text-[#72857C]'}`}>{value === 'direct' ? '80/20 cold-hot vault' : '15+ assets via OxaPay'}</span>
           </button>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {DEPOSIT_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => changeAmount(String(preset))}
-              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-slate-500"
-            >
-              {preset} {asset}
+        ))}
+      </div>
+
+      {!payment && lane === 'direct' && (
+        <div className="mt-5 space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {DIRECT_NETWORKS.map((value) => (
+              <button key={value} type="button" onClick={() => changeNetwork(value)} className={`rounded-xl border px-2.5 py-3 text-left transition ${network === value ? 'border-[#C7A566] bg-[#C7A566]/15' : 'border-white/10 bg-white/[.03] hover:border-white/20'}`}>
+                <CoinBadgeIcon coin="USDT" size={20} />
+                <span className="mt-2 block text-xs font-semibold text-white">{value === 'BEP20' ? 'BEP20' : value === 'POLYGON' ? 'Polygon' : 'TRC20'}</span>
+                <span className="mt-0.5 block text-[10px] text-[#9EB0A8]">min {railMinimum(value)} USDT</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <label className="block text-sm">
+              <span className="text-[#9EB0A8]">Amount (USDT)</span>
+              <input value={amount} onChange={(event) => changeAmount(event.target.value)} inputMode="decimal" placeholder="100" className="mt-1 w-full rounded-lg border border-white/10 bg-[#06130f] px-3 py-2.5 text-white outline-none focus:border-[#C7A566]" />
+            </label>
+            <button onClick={createDirectPayment} disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#C7A566] px-5 text-sm font-semibold text-[#171208] disabled:opacity-50">
+              {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+              {busy ? 'Preparing…' : 'Continue'}
             </button>
-          ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {DEPOSIT_PRESETS.map((preset) => (
+              <button key={preset} type="button" onClick={() => changeAmount(String(preset))} className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1 text-xs text-[#D9E2DE] hover:border-[#C7A566]/50">{preset} USDT</button>
+            ))}
+          </div>
+          {smallDeposit && <p className="inline-flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100"><Info size={14} />Amounts below {DEPOSIT_RAIL_MINIMUMS.TRC20} USDT route via BEP20 or Polygon.</p>}
         </div>
-        {smallDeposit && (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
-            <Info size={14} aria-hidden="true" />
-            Amounts under {DEPOSIT_RAIL_MINIMUMS.TRC20} {asset} route via BEP20 or Polygon.
-            {routedNetwork && network === routedNetwork ? ` ${NETWORK_LABELS[routedNetwork]} is selected.` : ''}
-          </p>
-        )}
-        </>
       )}
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
-          {error}
-        </p>
+      {!payment && lane === 'multi' && (
+        <div className="mt-5 space-y-4">
+          {!providers ? (
+            <p className="rounded-xl border border-white/10 bg-white/[.03] p-4 text-sm text-[#9EB0A8]">Loading multi-coin options…</p>
+          ) : !providers.oxapayEnabled ? (
+            <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">Multi-coin checkout is not configured on this deployment yet. Direct USDT deposits are available.</p>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm">
+                  <span className="text-[#9EB0A8]">Coin</span>
+                  <select value={selectedCoin?.coin ?? ''} onChange={(event) => setMultiCoin(event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-[#06130f] px-3 py-2.5 text-white">
+                    {multiCoins.map((coin) => <option key={coin.coin} value={coin.coin}>{coin.coin} · {coin.label}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm">
+                  <span className="text-[#9EB0A8]">Network</span>
+                  <select value={multiNetwork} onChange={(event) => setMultiNetwork(event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-[#06130f] px-3 py-2.5 text-white">
+                    {(selectedCoin?.networks ?? []).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {multiCoins.slice(0, 8).map((coin) => (
+                  <button key={coin.coin} type="button" onClick={() => setMultiCoin(coin.coin)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${selectedCoin?.coin === coin.coin ? 'border-[#C7A566] bg-[#C7A566]/15 text-white' : 'border-white/10 bg-white/[.03] text-[#A8C7B8]'}`}>
+                    <CoinBadgeIcon coin={coin.coin} size={14} />{coin.coin}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                <label className="block text-sm">
+                  <span className="text-[#9EB0A8]">USDT value</span>
+                  <input value={multiAmount} onChange={(event) => { setMultiAmount(event.target.value); resetPayment() }} inputMode="decimal" placeholder="100" className="mt-1 w-full rounded-lg border border-white/10 bg-[#06130f] px-3 py-2.5 text-white outline-none focus:border-[#C7A566]" />
+                </label>
+                <button onClick={createMultiPayment} disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#C7A566] px-5 text-sm font-semibold text-[#171208] disabled:opacity-50">
+                  {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+                  {busy ? 'Preparing…' : 'Continue'}
+                </button>
+              </div>
+              <p className="text-xs leading-5 text-[#9EB0A8]">OxaPay converts the coin you send into USDT and credits your Madallion wallet after confirmation.</p>
+            </>
+          )}
+        </div>
       )}
+
+      {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{error}</p>}
 
       {payment && (
         <div className="mt-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">Step 2 · Send and verify</p>
-            <button
-              type="button"
-              onClick={() => changeAmount(amount)}
-              className="text-xs font-medium text-emerald-300 hover:text-emerald-200"
-            >
-              Change amount
-            </button>
+            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#9EB0A8]">Step 2 · Send and verify</p>
+            <button type="button" onClick={resetPayment} className="text-xs font-medium text-[#C7A566] hover:text-[#E7D3A1]">Change amount</button>
           </div>
-          <div className="grid gap-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-[240px_1fr]">
+          <div className="grid gap-5 rounded-xl border border-white/10 bg-black/20 p-4 sm:grid-cols-[240px_1fr]">
             <div className="space-y-2">
               <div className="rounded-lg border-2 border-rose-400/70 bg-rose-500/15 p-3 text-center text-xs font-bold leading-5 text-rose-100">
-                <p>Send only {asset} on {networkShort}.</p>
+                <p>Send only {payment.pay_currency ?? payment.currency} on {networkShort}.</p>
                 <p className="text-rose-200/90">Any other asset or network may be lost permanently.</p>
               </div>
               <div className="flex items-center justify-center rounded-lg bg-white p-2">
-                {qr ? <img src={qr} alt="Deposit address QR code" width={224} height={224} /> : null}
+                {qr ? <img referrerPolicy="no-referrer" src={qr} alt="Deposit address QR code" width={224} height={224} /> : null}
               </div>
             </div>
             <div className="min-w-0">
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>
-                  {status || 'pending'}
-                </span>
-                <span className="text-xs text-slate-400">{networkShort}</span>
+                <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>{status || 'pending'}</span>
+                <span className="text-xs text-[#9EB0A8]">{networkShort}</span>
+                {payment.provider === 'oxapay' ? <span className="text-xs text-[#9EB0A8]">OxaPay auto-convert</span> : null}
               </div>
-
               {status !== 'paid' && remainingMs != null && (
-                <div className={`mb-3 flex flex-wrap items-center gap-2 text-xs ${quoteExpired ? 'text-rose-300' : 'text-slate-400'}`}>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 font-semibold ${
-                      quoteExpired ? 'border-rose-400/40 bg-rose-400/10' : 'border-slate-700 bg-slate-900'
-                    }`}
-                  >
+                <div className={`mb-3 flex flex-wrap items-center gap-2 text-xs ${quoteExpired ? 'text-rose-300' : 'text-[#9EB0A8]'}`}>
+                  <span className={`rounded-full border px-2 py-0.5 font-semibold ${quoteExpired ? 'border-rose-400/40 bg-rose-400/10' : 'border-white/10 bg-white/5'}`}>
                     {quoteExpired ? 'Quote expired' : `Quote expires in ${formatCountdown(remainingMs)}`}
                   </span>
-                  {quoteExpired && (
-                    <button
-                      type="button"
-                      onClick={createPayment}
-                      disabled={busy}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50"
-                    >
-                      Generate fresh address
-                    </button>
-                  )}
+                  {quoteExpired && <button type="button" onClick={payment.provider === 'oxapay' ? createMultiPayment : createDirectPayment} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">Generate fresh address</button>}
                 </div>
               )}
-
-              <p className="text-xs text-slate-400">
-                {status === 'paid'
-                  ? 'Payment confirmed.'
-                  : `Estimated confirmation: ${confirmationWindow} · ${confirmationCount} confirmations`}
-              </p>
-
-              <p className="mt-3 text-xs uppercase tracking-wide text-slate-500">Exact amount</p>
+              <p className="text-xs text-[#9EB0A8]">{status === 'paid' ? 'Payment confirmed.' : `Estimated confirmation: ${confirmations >= 20 ? '~2–5 min' : '~1–3 min'} · ${confirmations} confirmations`}</p>
+              <p className="mt-3 text-xs uppercase tracking-wide text-[#72857C]">Exact amount</p>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <p className="text-xl font-semibold">{amountLabel}</p>
-                <button
-                  type="button"
-                  onClick={() => void copyToClipboard(copyAmountValue, (value) => setCopiedAmount(value))}
-                  disabled={!copyAmountValue}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50"
-                >
-                  {copiedAmount ? 'Copied' : 'Copy amount'}
+                <p className="text-xl font-semibold text-white">{amountLabel}</p>
+                <button type="button" onClick={() => void copyToClipboard(copyAmountValue, setCopiedAmount)} disabled={!copyAmountValue} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">
+                  {copiedAmount ? <Check size={13} /> : <Copy size={13} />}{copiedAmount ? 'Copied' : 'Copy amount'}
                 </button>
               </div>
-
-              <p className="text-xs uppercase tracking-wide text-slate-500">Deposit address</p>
+              {payment.provider === 'oxapay' && payment.amount != null ? <p className="mb-3 text-xs text-[#9EB0A8]">Settles to {payment.amount} USDT in your Madallion wallet.</p> : null}
+              <p className="text-xs uppercase tracking-wide text-[#72857C]">Deposit address</p>
               <div className="mt-1 flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-sm">
-                  {payment.address_in}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void copyToClipboard(payment.address_in, (value) => setCopied(value))}
-                  className="rounded-lg border border-slate-700 px-3 py-2 text-sm"
-                >
-                  {copied ? 'Copied' : 'Copy'}
+                <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-[#06130f] px-3 py-2 font-mono text-sm">{payment.address_in}</code>
+                <button type="button" onClick={() => void copyToClipboard(payment.address_in, setCopied)} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-sm">
+                  {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
-              <p className="mt-3 text-xs text-slate-500">Order {payment.order_id}</p>
+              <p className="mt-3 text-xs text-[#72857C]">Order {payment.order_id}</p>
             </div>
           </div>
 
-          {payment.provider === 'static' && (
-            <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">
-              {payment.instructions || `This is a fixed deposit address. After sending ${asset}, paste the transaction hash below to verify and credit your wallet.`}
-            </p>
-          )}
+          {payment.provider === 'static' && <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">{payment.instructions || `This is a fixed deposit address. After sending ${payment.currency}, paste the transaction hash below to verify and credit your wallet.`}</p>}
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <p className="text-sm font-medium text-slate-200">Already sent?</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Paste the transaction hash to verify the payment and credit your wallet.
-            </p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <input
-                value={txHash}
-                onChange={(event) => setTxHash(event.target.value)}
-                placeholder="Transaction hash"
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-sm text-white"
-              />
-              <button
-                onClick={verifyPayment}
-                disabled={verifying || !txHash.trim()}
-                className="rounded-lg bg-emerald-500 px-4 py-2 font-medium text-slate-950 disabled:opacity-50"
-              >
-                {verifying ? 'Verifying…' : 'Verify payment'}
-              </button>
-            </div>
-            {verifyMessage && (
-              <p className="mt-3 rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-slate-200">{verifyMessage}</p>
+          <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-slate-200"><ShieldCheck size={15} className="text-[#C7A566]" /> Already sent?</p>
+            {payment.provider === 'oxapay' ? (
+              <>
+                <p className="mt-1 text-xs text-[#9EB0A8]">OxaPay confirms and credits the wallet automatically. You can also check the server now.</p>
+                <button onClick={() => void verifyPayment()} disabled={verifying} className="mt-3 rounded-lg bg-[#C7A566] px-4 py-2 text-sm font-semibold text-[#171208] disabled:opacity-50">{verifying ? 'Checking…' : 'Check status'}</button>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-[#9EB0A8]">Paste the transaction hash to verify the payment and credit your wallet.</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input value={txHash} onChange={(event) => setTxHash(event.target.value)} placeholder="Transaction hash" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#06130f] px-3 py-2 font-mono text-sm text-white" />
+                  <button onClick={verifyPayment} disabled={verifying || !txHash.trim()} className="rounded-lg bg-[#C7A566] px-4 py-2 font-semibold text-[#171208] disabled:opacity-50">{verifying ? 'Verifying…' : 'Verify payment'}</button>
+                </div>
+              </>
             )}
+            {verifyMessage && <p className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-slate-200">{verifyMessage}</p>}
             {status === 'paid' && paidAction ? <div className="mt-3">{paidAction}</div> : null}
           </div>
         </div>

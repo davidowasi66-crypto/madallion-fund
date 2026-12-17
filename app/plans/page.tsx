@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import useSWR from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { Layers } from 'lucide-react'
@@ -12,6 +11,8 @@ import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { getXanoSession } from '@/lib/xano-auth'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 
 export default function PlansPage() {
   const [hasSession, setHasSession] = useState(false)
@@ -27,24 +28,19 @@ export default function PlansPage() {
 
 
   return (
-    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] px-4 py-6 text-[#F3F6F2] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
+    <>
+      <SiteHeader />
+      <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] px-4 py-6 text-[#F3F6F2] sm:px-8 sm:py-10 ${hasSession ? 'member-tab-page' : ''}`}>
       <div className="mx-auto max-w-6xl">
-        <Link href="/" className="font-bold text-[#F3F6F2]">
-          Madallion fund
-        </Link>
         <div className="mt-12 max-w-2xl sm:mt-20">
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]"><Layers size={14} aria-hidden="true" /> Live plan table</p>
           <h1 className="mt-3 text-5xl font-semibold tracking-[-.06em] text-[#F3F6F2]">
             Choose your pace of growth.
           </h1>
           <p className="mt-5 text-lg leading-8 text-[#9EB0A8]">
-            Plan terms and availability are loaded from the investment system, so every page stays in sync. Any usage limits attach to an investment plan; they are not separate membership subscriptions.
+            Plan terms and availability are loaded from the investment system, so every page stays in sync.
           </p>
         </div>
-        <div className="mt-8">
-          <ActivityTicker variant="landing" />
-        </div>
-        <PlanComparisonTable plans={plans} />
         {isLoading ? (
           <p className="mt-12 text-sm text-[#9EB0A8]">Loading available plans…</p>
         ) : (
@@ -61,7 +57,13 @@ export default function PlansPage() {
           </>
         )}
         <div className="mt-10">
+          <PlanComparisonTable plans={plans} />
+        </div>
+        <div className="mt-10">
           <PlanCalculator plans={plans} sourceNote={sourceNote} />
+        </div>
+        <div className="mt-10">
+          <ActivityTicker variant="landing" />
         </div>
         <p className="mt-10 text-xs leading-5 text-[#9EB0A8]">
           Returns shown are illustrative targets, not guarantees. Investment involves risk and capital may be at risk.{' '}
@@ -69,6 +71,8 @@ export default function PlansPage() {
         </p>
       </div>
       {hasSession && <MemberTabBar />}
-    </main>
+      </main>
+      <SiteFooter />
+    </>
   )
 }

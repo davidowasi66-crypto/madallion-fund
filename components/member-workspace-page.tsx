@@ -623,10 +623,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   const activationCard =
     depositCredited != null && planContext ? (
-      <div className="rounded-2xl border border-[#65a85c]/30 bg-[#eef7eb] p-4 text-[#0b4537]">
-        <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Deposit confirmed</p>
+      <div className="rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
+        <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Deposit confirmed</p>
         <p className="mt-1 text-sm font-semibold">Activate {planName} now</p>
-        <p className="mt-1 text-xs leading-5 text-[#60716b]">
+        <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
           Use {toMoney(activationPrincipal)} from your wallet to start this plan. No need to leave the wallet.
         </p>
         {(activationProblem || activationError) && (
@@ -833,12 +833,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} onGuard={handlePayoutGuard} />
                   )}
               {mode === 'deposit' ? (
-                <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
+                <section className="mt-4 rounded-3xl border border-white/10 bg-[#081c17]/80 p-5 text-[#EDF5F0] shadow-[0_24px_70px_rgba(0,0,0,.24)]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Deposit</p>
-                      <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">Add funds</h2>
-                      <p className="mt-1 text-xs leading-5 text-[#60716b]">
+                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Deposit</p>
+                      <h2 className="mt-1 text-xl font-semibold text-white">Add funds</h2>
+                      <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
                         Choose an asset, network, and amount. We will show the live order or the configured deposit address.
                       </p>
                     </div>
@@ -848,8 +848,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </div>
 
                   {planContext && (
-                    <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
-                      Funding {planName}. After the deposit clears, activate it right here without leaving the wallet.
+                    <p className="mt-4 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-[11px] leading-5 text-[#C8D8CF]">
+                      Funding <Link href="/plans#catalogue" className="font-semibold text-[#E7D3A1] underline underline-offset-2">{planName}</Link>. After the deposit clears, activate it right here without leaving the wallet.
                     </p>
                   )}
 
@@ -858,10 +858,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <CryptoCheckout
                         userId={memberId}
                         asset={asset}
-                        defaultNetwork={depositNetwork}
+                        defaultNetwork="BEP20"
                         onAssetChange={setAsset}
                         onNetworkChange={setDepositNetwork}
                         onVerified={handleDepositVerified}
+                        onCredited={() => { void refreshWallet() }}
+                        planName={planName || undefined}
                         onOrderCreated={handleOrderCreated}
                         onPaidChange={setCheckoutPaid}
                         paidAction={activationCard}
@@ -869,9 +871,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       />
                       {activationCard && !checkoutPaid ? <div className="mt-4">{activationCard}</div> : null}
                       {depositCredited != null && !planContext && (
-                        <div className="mt-4 rounded-2xl border border-[#65a85c]/30 bg-[#eef7eb] p-4 text-[#0b4537]">
+                        <div className="mt-4 rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
                           <p className="text-sm font-semibold">Deposit credited.</p>
-                          <p className="mt-1 text-xs leading-5 text-[#60716b]">
+                          <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
                             <Link href="/plans" className="font-semibold underline underline-offset-2">Choose a plan</Link> to start earning with this balance.
                           </p>
                         </div>
@@ -884,11 +886,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   )}
                 </section>
               ) : (
-                <section className="mt-4 rounded-3xl border border-[#dfe8e2] soft-3d p-5">
+                <section className="mt-4 rounded-3xl border border-white/10 bg-[#081c17]/80 p-5 text-[#EDF5F0] shadow-[0_24px_70px_rgba(0,0,0,.24)]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Withdraw</p>
-                      <h2 className="mt-1 text-xl font-semibold text-[#0b4537]">Cash out</h2>
+                      <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Withdraw</p>
+                      <h2 className="mt-1 text-xl font-semibold text-white">Cash out</h2>
                       <p className="mt-1 text-xs leading-5 text-[#60716b]">Request a payout to your saved crypto wallet.</p>
                     </div>
                     <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
@@ -896,7 +898,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     </span>
                   </div>
 
-                  <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-5 text-[#dcebe4]">
+                  <div className="mt-4 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-[11px] leading-5 text-[#C8D8CF]">
                     <p>
                       {payoutDestination
                         ? `Payout wallet: ${payoutDestination.asset} on ${NETWORK_LABELS[payoutDestination.network]} · ${payoutDestination.address_masked ?? 'saved'}`
@@ -965,13 +967,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </button>
 
                   {actionMessage && (
-                    <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                    <p role="status" className="mt-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-4 text-sm text-emerald-100">
                       {actionMessage}
                     </p>
                   )}
 
                   {error && (
-                    <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    <div role="alert" className="mt-4 rounded-xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-100">
                       {error}
                     </div>
                   )}
@@ -979,14 +981,14 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               )}
 
               {mode === 'withdraw' && (
-                <section className="mt-3 rounded-3xl border border-[#dfe8e2] soft-3d p-4 shadow-sm">
-                  <ul className="flex flex-col gap-2 text-xs text-[#60716b]">
+                <section className="mt-3 rounded-3xl border border-white/10 bg-[#081c17]/70 p-4 text-[#EDF5F0] shadow-[0_18px_50px_rgba(0,0,0,.2)]">
+                  <ul className="flex flex-col gap-2 text-xs text-[#9EB0A8]">
                     <li className="flex items-center gap-2">
-                      <Clock3 size={14} className="text-[#65a85c]" />
+                      <Clock3 size={14} className="text-[#C7A566]" />
                       Processing follows ledger settlement windows
                     </li>
                     <li className="flex items-center gap-2">
-                      <ArrowUpRight size={14} className="text-[#65a85c]" />
+                      <ArrowUpRight size={14} className="text-[#C7A566]" />
                       Amounts subject to available balance and programme limits
                     </li>
                   </ul>

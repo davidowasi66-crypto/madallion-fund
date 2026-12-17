@@ -19,6 +19,7 @@ const bodyFont = Manrope({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'),
   title: 'Madallion Fund — Structured USDT & USDC Yield',
   description:
     'Structured USDT and USDC yield backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.',
@@ -27,29 +28,23 @@ export const metadata: Metadata = {
     description:
       'Backed by a double-entry ledger and verifiable payouts. Compare plan terms before you commit and track every account movement in one place.',
     type: 'website',
+    siteName: 'Madallion Fund',
+    images: [{ url: '/images/madallion-og-share.jpg', width: 1200, height: 675, alt: 'Madallion Fund structured USDT and USDC yield' }],
   },
-  generator: 'v0.app',
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Madallion Fund — Structured USDT & USDC Yield',
+    description: 'Structured stablecoin yield with ledger-backed account activity and verified crypto payouts.',
+    images: ['/images/madallion-og-share.jpg'],
+  },
   icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    apple: '/icon.svg',
   },
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light',
+  colorScheme: 'dark',
   themeColor: '#06130f',
   width: 'device-width',
   initialScale: 1,

@@ -47,7 +47,7 @@ export function isTrialPlan(plan: CadenceSource | null | undefined): boolean {
   if (!plan) return false
   if (plan.id === -1 || plan.is_trial === true) return true
   // "Trail" was the old catalogue spelling; keep it recognized during migration.
-  return /trial|trail|tester/i.test(String(plan.name ?? ''))
+  return /\b(trial|trail|tester)\b/i.test(String(plan.name ?? ''))
 }
 
 export function planPayoutMode(plan: CadenceSource | null | undefined): PayoutMode {

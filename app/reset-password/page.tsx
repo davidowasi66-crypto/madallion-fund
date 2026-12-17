@@ -6,6 +6,8 @@ import { FormEvent, Suspense, useEffect, useState } from 'react'
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react'
 import { clearXanoSession, xanoMagicLinkLogin, xanoUpdatePassword } from '@/lib/xano-auth'
 import { PasswordInput } from '@/components/password-input'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 
 function supportHref() {
   const configured = [process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL, process.env.NEXT_PUBLIC_TELEGRAM_GROUP_URL]
@@ -94,7 +96,9 @@ function ResetPasswordForm() {
   }
 
   return (
-    <main className="auth-page film-grain">
+    <>
+      <SiteHeader />
+      <main className="auth-page film-grain">
       <div className="auth-card">
         <Link href="/login" className="auth-back">← Back to sign in</Link>
         <p className="eyebrow inline-flex items-center gap-1.5"><ShieldCheck size={14} aria-hidden="true" /> Account recovery</p>
@@ -141,7 +145,9 @@ function ResetPasswordForm() {
           <a href={SUPPORT_URL} target="_blank" rel="noreferrer">Contact support</a>
         </p>
       </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </>
   )
 }
 

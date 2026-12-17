@@ -307,3 +307,14 @@ npx tsc --noEmit
 - `/api/admin/withdrawals/pay` and `xano-withdraw-handler.js` read the withdrawal asset, resolve the matching contract, check the correct vault balance, and send `coin: USDT|USDC` with the chain network.
 - `/api/admin/treasury/rail-health` reports BEP20/TRC20/ERC20/Polygon USDT and USDC rails. The admin liabilities table keys rows by `network + asset`.
 - Crypto Chief must have payout liquidity on the target chain/asset. If the API returns `NO_AVAILABLE_WALLETS`, top up/enable that rail before retrying the payout; the route will not fall back to a different chain.
+
+
+## Brand assets and OxaPay (2026-12-17)
+
+- Brand SVGs: `public/icon.svg`, `public/images/madallion-seal.svg`, and `public/images/madallion-custody-flow.svg`. Coin/network icons live in `public/icons/` (`usdt`, `usdc`, `bep20`, `polygon`, `trc20`, `btc`, `eth`, `sol`, `ton`).
+- Raster art: `public/images/madallion-hero-backdrop.jpg` (1600×900), `public/images/madallion-vault-custody.jpg` (1600×900), and `public/images/madallion-og-share.jpg` (1200×675).
+- Reference public assets from the root URL (`/images/...`, `/icons/...`), never `/public/...`. Keep `referrerPolicy="no-referrer"` on every `<img>`.
+- `app/layout.tsx` points `icons.icon`, `icons.apple`, `openGraph.images`, and `twitter.images` at those files.
+- Home hero uses the backdrop as a low-opacity texture. The `#safety` section renders the vault raster with an `onError` fallback, then the custody-flow SVG.
+- Verified certificates show `madallion-seal.svg` beside the verified badge.
+- OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.

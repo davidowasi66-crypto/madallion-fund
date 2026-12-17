@@ -468,7 +468,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
           ) : (
             <div className="flex gap-3">
               {[0, 1, 2].map((index) => (
-                <div key={index} className="h-[112px] w-[224px] shrink-0 animate-pulse rounded-2xl bg-[#f4f8f3]" />
+                <div key={index} className="h-[112px] w-[224px] shrink-0 animate-pulse rounded-2xl bg-[#12342d]" />
               ))}
             </div>
           )}

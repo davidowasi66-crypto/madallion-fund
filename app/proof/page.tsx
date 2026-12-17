@@ -6,6 +6,8 @@ import { ActivityTicker } from '@/components/activity-ticker'
 import { PaymentProofGallery } from '@/components/payment-proof-gallery'
 import { PublicProofVerification } from '@/components/public-proof-verification'
 import { PublicStats } from '@/components/public-stats'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 import { getPublicWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'
@@ -31,9 +33,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 
 export default function ProofPage() {
   return (
-    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#F3F6F2] sm:px-8">
+    <>
+      <SiteHeader />
+      <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#F3F6F2] sm:px-8">
       <div className="mx-auto max-w-5xl">
-        <Link href="/" className="font-bold text-[#F3F6F2]">Madallion fund</Link>
         <header className="mt-20 max-w-2xl">
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]"><FileCheck2 size={14} aria-hidden="true" /> Public ledger activity</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] text-[#F3F6F2] sm:text-5xl">Proof, in public.</h1>
@@ -42,7 +45,7 @@ export default function ProofPage() {
           </p>
         </header>
         <PublicStats variant="proof" />
-        <section className="mt-10 overflow-hidden rounded-[2rem] border border-[#dfe8e2] bg-white p-4 shadow-sm sm:p-6" aria-label="Recent ledger activity">
+        <section className="mt-10 overflow-hidden rounded-[2rem] border border-white/10 bg-[#081c17]/70 p-4 shadow-[0_24px_70px_rgba(0,0,0,.24)] sm:p-6" aria-label="Recent ledger activity">
           <ActivityTicker variant="landing" />
         </section>
         <Suspense fallback={null}><PublicProofVerification /></Suspense>
@@ -52,6 +55,8 @@ export default function ProofPage() {
           Create your account
         </Link>
       </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </>
   )
 }

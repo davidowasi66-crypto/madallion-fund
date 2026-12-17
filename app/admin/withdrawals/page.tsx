@@ -19,6 +19,7 @@ export default function AdminWithdrawalsPage() {
   const [broadcastMessage, setBroadcastMessage] = useState('')
   const [broadcastError, setBroadcastError] = useState('')
   const [manualShareUrl, setManualShareUrl] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
 
   useEffect(() => {
     let mounted = true
@@ -41,6 +42,14 @@ export default function AdminWithdrawalsPage() {
   }, [refreshKey])
 
   const rows = data?.items ?? []
+  const filteredRows = rows.filter((row) => {
+    if (statusFilter === 'all') return true
+    const status = String(row.status ?? '').toLowerCase()
+    if (statusFilter === 'pending') return status === 'pending'
+    if (statusFilter === 'paid') return /paid|completed|settled|success|approved|posted/.test(status)
+    if (statusFilter === 'failed') return /failed|rejected|cancelled|canceled/.test(status)
+    return true
+  })
 
   async function broadcastWithdrawal(row: (typeof rows)[number]) {
     const id = String(row.id ?? '')
@@ -119,13 +128,20 @@ export default function AdminWithdrawalsPage() {
           <OtcRecordForm kind="withdrawal" onRecorded={() => setRefreshKey((value) => value + 1)} />
         </SectionCard>
       </div>
-      <SectionCard title="Pending & recent withdrawals" action={loading ? 'Loading' : `${rows.length} rows`} icon={ArrowUpFromLine}>
-        <div className="mb-3 flex justify-end">
+      <SectionCard title="Pending & recent withdrawals" action={loading ? 'Loading' : `${filteredRows.length} of ${rows.length} rows`} icon={ArrowUpFromLine}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter withdrawals by status">
+            {[['all', 'All'], ['pending', 'Pending'], ['paid', 'Paid'], ['failed', 'Failed']].map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setStatusFilter(value)} className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${statusFilter === value ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
           <CsvDownloadButton
             filename={`withdrawals-${new Date().toISOString().slice(0, 10)}.csv`}
             rows={[
               ['ID', 'Reference', 'Member', 'Amount', 'Channel', 'Partner', 'Status', 'Created at'],
-              ...rows.map((row) => [
+              ...filteredRows.map((row) => [
                 row.id ?? '',
                 row.reference ?? '',
                 row.user?.name ?? row.user?.email ?? '',
@@ -155,7 +171,7 @@ export default function AdminWithdrawalsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {filteredRows.map((row) => (
                 <tr key={row.id} className="border-t border-slate-800 text-slate-200">
                   <td className="py-3 pr-4">{row.reference || row.id}</td>
                   <td className="py-3 pr-4">{row.user?.name ?? row.user?.email ?? '—'}</td>
@@ -201,7 +217,7 @@ export default function AdminWithdrawalsPage() {
                   </td>
                 </tr>
               ))}
-              {!loading && rows.length === 0 && (
+              {!loading && filteredRows.length === 0 && (
                 <tr>
                   <td colSpan={10} className="py-8 text-center text-slate-500">
                     <ArrowUpFromLine size={20} className="mx-auto mb-2 text-slate-600" />

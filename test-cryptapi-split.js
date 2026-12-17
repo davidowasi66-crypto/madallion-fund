@@ -1,8 +1,10 @@
 'use strict'
 
 const assert = require('node:assert')
+const crypto = require('node:crypto')
 const { getConfig, coldWalletAddressFor, hotWalletAddressFor, cryptapiPayoutAddress, cryptapiTickerFor, cryptoChiefNetworkFor, tokenContractFor, vaultAddressFor } = require('./ledger-core')
 const { createCryptApiClient } = require('./cryptapi-client')
+const { MULTI_COINS, verifyWebhookSignature } = require('./oxapay-client')
 
 async function main() {
 const baseEnv = {
@@ -44,9 +46,18 @@ console.log('PASS asset-aware tickers resolve')
 assert.equal(cryptoChiefNetworkFor(cfg, 'ERC20'), 'ETH_MAINNET')
 assert.equal(cryptoChiefNetworkFor(cfg, 'POLYGON'), 'POLYGON_MAINNET')
 assert.equal(tokenContractFor(cfg, 'POLYGON', 'USDC'), '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359')
+assert.equal(tokenContractFor(cfg, 'POLYGON', 'USDT'), '0xc2132D05D31c914a87C6611C10748AEb04B58e8F')
 assert.equal(tokenContractFor(cfg, 'ERC20', 'USDT'), '0xdAC17F958D2ee523a2206206994597C13D831ec7')
 assert.equal(vaultAddressFor(cfg, 'POLYGON'), '0xHOTBSC')
 console.log('PASS Polygon and ERC20 payout rails resolve')
+
+const oxaRaw = JSON.stringify({ status: 'paid', order_id: 'oxa_test' })
+const oxaSecret = 'test-secret'
+const oxaSignature = crypto.createHmac('sha512', oxaSecret).update(oxaRaw).digest('hex')
+assert.equal(verifyWebhookSignature(oxaRaw, oxaSignature, oxaSecret), true)
+assert.equal(verifyWebhookSignature(`${oxaRaw} `, oxaSignature, oxaSecret), false)
+assert.ok(MULTI_COINS.length >= 15)
+console.log('PASS OxaPay HMAC-SHA512 and 15+ coin catalogue')
 
 const noCold = getConfig({ ...baseEnv, CRYPTAPI_COLD_WALLET_BSC: '', CRYPTAPI_COLD_WALLET_TRON: '' })
 assert.equal(cryptapiPayoutAddress(noCold, 'BEP20'), '0xHOTBSC')

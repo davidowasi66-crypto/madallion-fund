@@ -15,7 +15,7 @@ import { formatPercent } from '@/lib/format'
 const money = (value: number) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
 const moneyExact = (value: number) => `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
 
-export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: boolean }) {
+export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan; featured: boolean; className?: string }) {
   const { schedule, policy } = useFeeSchedule()
   const rate = planDailyRate(plan)
   const days = Math.max(0, Number(plan.duration_days ?? 0))
@@ -48,7 +48,7 @@ export function LandingPlanCard({ plan, featured }: { plan: Plan; featured: bool
 
   return (
     <article
-      className="plan-card group relative flex flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-7"
+      className={`plan-card group relative flex flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-7 ${className}`}
       style={planThemeStyle(theme)}
     >
       <div className="plan-glow pointer-events-none absolute -right-16 -top-20 size-48 rounded-full blur-3xl" aria-hidden="true" />

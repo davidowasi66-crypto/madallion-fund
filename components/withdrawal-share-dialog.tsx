@@ -344,7 +344,7 @@ function WithdrawalRewardPoster({
           )}
 
           <div className="relative mt-4 max-h-56 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-1.5">
-            <img src={previewSrc} alt={`Madallion withdrawal certificate for ${holder}`} className="block w-full rounded-xl" />
+            <img referrerPolicy="no-referrer" src={previewSrc} alt={`Madallion withdrawal certificate for ${holder}`} className="block w-full rounded-xl" />
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#06130F] to-transparent" />
             {signedUrl ? (
               <a

@@ -47,10 +47,10 @@ export default function SettingsPage() {
         ...(bank.description ? { description: bank.description } : {}),
       })
       if (!result) {
-        setSyncError('The bank sync route did not accept this transaction.')
+        setSyncError('The external settlement route did not accept this transaction.')
         return
       }
-      setSyncMessage('Bank transaction synced into the ledger.')
+      setSyncMessage('External settlement synced into the ledger.')
       setBank({ ...bank, reference: '', amount: '', fee_amount: '', description: '' })
       await audit.mutate()
     } catch (cause) {
@@ -65,7 +65,7 @@ export default function SettingsPage() {
   return (
     <AdminShell eyebrow="Platform configuration" title="Settings">
       <p className="max-w-2xl text-sm leading-6 text-slate-400">
-        The admin audit trail and bank sync are live from Xano. The reporting links below cover the rest of the operational controls.
+        The admin audit trail and external settlement sync are live from Xano. The reporting links below cover the rest of the operational controls.
       </p>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -109,9 +109,9 @@ export default function SettingsPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Bank sync" action="POST /api:ledger-api/bank/sync" icon={Landmark}>
+        <SectionCard title="External settlement sync" action="POST /api:ledger-api/bank/sync" icon={Landmark}>
           <p className="max-w-3xl text-xs leading-5 text-slate-400">
-            Map an external bank deposit or payout into balanced double-entry postings. Amounts are entered in USDT and sent
+            Map an external settlement reference into balanced double-entry postings. Amounts are entered in USDT and sent
             to Xano in minor units.
           </p>
           <form onSubmit={syncBank} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -119,13 +119,13 @@ export default function SettingsPage() {
             <label className="block"><span className="text-xs text-slate-400">Reference</span><input required value={bank.reference} onChange={(e) => setBank({ ...bank, reference: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
             <label className="block"><span className="text-xs text-slate-400">Operation</span><select value={bank.operation_type} onChange={(e) => setBank({ ...bank, operation_type: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"><option value="deposit">Deposit</option><option value="payout">Payout</option></select></label>
             <label className="block"><span className="text-xs text-slate-400">Currency</span><input required value={bank.currency} onChange={(e) => setBank({ ...bank, currency: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
-            <label className="block"><span className="text-xs text-slate-400">Bank account ID</span><input required type="number" min="1" value={bank.bank_account_id} onChange={(e) => setBank({ ...bank, bank_account_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
-            <label className="block"><span className="text-xs text-slate-400">User account ID</span><input required type="number" min="1" value={bank.user_account_id} onChange={(e) => setBank({ ...bank, user_account_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
+            <label className="block"><span className="text-xs text-slate-400">External account ID</span><input required type="number" min="1" value={bank.bank_account_id} onChange={(e) => setBank({ ...bank, bank_account_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
+            <label className="block"><span className="text-xs text-slate-400">Member account ID</span><input required type="number" min="1" value={bank.user_account_id} onChange={(e) => setBank({ ...bank, user_account_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
             <label className="block"><span className="text-xs text-slate-400">Amount (USDT)</span><input required type="number" min="0.01" step="0.01" value={bank.amount} onChange={(e) => setBank({ ...bank, amount: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
             <label className="block"><span className="text-xs text-slate-400">Fee (USDT, optional)</span><input type="number" min="0" step="0.01" value={bank.fee_amount} onChange={(e) => setBank({ ...bank, fee_amount: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
             <label className="block"><span className="text-xs text-slate-400">Fee account ID (optional)</span><input type="number" min="1" value={bank.fee_account_id} onChange={(e) => setBank({ ...bank, fee_account_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
             <label className="block md:col-span-2"><span className="text-xs text-slate-400">Description</span><input value={bank.description} onChange={(e) => setBank({ ...bank, description: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>
-            <div className="flex items-end"><button disabled={syncing} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"><ArrowLeftRight size={16} />{syncing ? 'Syncing…' : 'Sync bank transaction'}</button></div>
+            <div className="flex items-end"><button disabled={syncing} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"><ArrowLeftRight size={16} />{syncing ? 'Syncing…' : 'Sync settlement'}</button></div>
           </form>
           {syncMessage && <p role="status" className="mt-3 text-xs text-emerald-300">{syncMessage}</p>}
           {syncError && <p role="alert" className="mt-3 text-xs text-red-300">{syncError}</p>}

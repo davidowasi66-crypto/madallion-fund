@@ -1,15 +1,19 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import useSWR from 'swr'
-import { ArrowRight, BadgeCheck, FileCheck2, ShieldAlert } from 'lucide-react'
+import { ArrowRight, BadgeCheck, Copy, FileCheck2, Printer, ShieldAlert } from 'lucide-react'
 import { investmentCertificateIsVerified } from '@/lib/certificate-verification'
 import { getPublicInvestmentCertificate } from '@/lib/public-certificates-api'
 import { dateLabel } from '@/lib/shareable-image'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 
 export default function PublicInvestmentCertificatePage() {
   const params = useParams<{ id: string }>()
+  const [copied, setCopied] = useState(false)
   const id = Array.isArray(params.id) ? params.id[0] : params.id
   const { data: certificate, isLoading, error } = useSWR(
     id ? ['public-investment-certificate', id] : null,
@@ -27,10 +31,21 @@ export default function PublicInvestmentCertificatePage() {
   const expected = certificate?.expected_return_display ?? certificate?.expected_return
   const expectedLabel = expected != null ? `${Number(expected).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${certificate?.currency ?? 'USDT'}` : '—'
 
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setCopied(false)
+    }
+  }
+
   return (
-    <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
+    <>
+      <SiteHeader />
+      <main className="cinematic-page film-grain min-h-screen bg-[#06130F] px-5 py-8 text-[#eaf2ed] sm:px-8">
       <div className="mx-auto max-w-3xl">
-        <Link href="/" className="font-bold text-[#E7D3A1]">Madallion fund</Link>
 
         <header className="mt-16">
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]">
@@ -57,16 +72,21 @@ export default function PublicInvestmentCertificatePage() {
                     {String(certificate.masked_member_name ?? certificate.member_alias ?? 'Madallion investor')}
                   </p>
                 </div>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                    verified
-                      ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
-                      : 'border-amber-400/25 bg-amber-400/10 text-amber-200'
-                  }`}
-                >
+                <div className="flex items-center gap-3">
+                  {verified ? (
+                    <img src="/images/madallion-seal.svg" alt="" width={44} height={44} referrerPolicy="no-referrer" />
+                  ) : null}
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      verified
+                        ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+                        : 'border-amber-400/25 bg-amber-400/10 text-amber-200'
+                    }`}
+                  >
                   {verified ? <BadgeCheck size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}
-                  {verified ? 'Verified by Madallion Fund' : 'Verification pending'}
-                </span>
+                    {verified ? 'Verified by Madallion Fund' : 'Verification pending'}
+                  </span>
+                </div>
               </div>
 
               <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
@@ -90,11 +110,11 @@ export default function PublicInvestmentCertificatePage() {
                   <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Status</dt>
                   <dd className="mt-1 text-lg font-semibold capitalize text-white">{String(certificate.status ?? 'Unknown')}</dd>
                 </div>
-                <div>
+                <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
                   <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Issued</dt>
                   <dd className="mt-1 text-[#eaf2ed]">{dateLabel(certificate.created_at ?? certificate.issued_at, '—')}</dd>
                 </div>
-                <div>
+                <div className="rounded-xl border border-white/10 bg-white/[.04] p-4">
                   <dt className="text-[10px] font-bold uppercase tracking-[.14em] text-[#789589]">Maturity</dt>
                   <dd className="mt-1 text-[#eaf2ed]">{dateLabel(certificate.maturity_date ?? certificate.ends_at, 'Per plan terms')}</dd>
                 </div>
@@ -109,11 +129,20 @@ export default function PublicInvestmentCertificatePage() {
           )}
         </section>
 
-        <Link href="/plans" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#C7A566] px-5 py-3 text-sm font-semibold text-[#06130F]">
-          <ArrowRight size={16} aria-hidden="true" />
-          Explore live plans
-        </Link>
+        <div className="mt-8 flex flex-wrap gap-2 print:hidden">
+          <button type="button" onClick={() => void copyLink()} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-[#F3F6F2]">
+            <Copy size={15} aria-hidden="true" /> {copied ? 'Link copied' : 'Copy link'}
+          </button>
+          <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-[#F3F6F2]">
+            <Printer size={15} aria-hidden="true" /> Print
+          </button>
+          <Link href="/plans" className="inline-flex items-center gap-2 rounded-xl bg-[#C7A566] px-5 py-2.5 text-sm font-semibold text-[#06130F]">
+            <ArrowRight size={16} aria-hidden="true" /> Explore live plans
+          </Link>
+        </div>
       </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </>
   )
 }

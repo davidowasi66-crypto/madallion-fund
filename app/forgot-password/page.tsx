@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { FormEvent, useState } from 'react'
 import { Mail, ShieldCheck } from 'lucide-react'
 import { xanoRequestReset } from '@/lib/xano-auth'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 
 function supportHref() {
   const configured = [process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL, process.env.NEXT_PUBLIC_TELEGRAM_GROUP_URL]
@@ -44,7 +46,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="auth-page film-grain">
+    <>
+      <SiteHeader />
+      <main className="auth-page film-grain">
       <div className="auth-card">
         <Link href="/login" className="auth-back">← Back to sign in</Link>
         <p className="eyebrow inline-flex items-center gap-1.5"><ShieldCheck size={14} aria-hidden="true" /> Account recovery</p>
@@ -65,6 +69,8 @@ export default function ForgotPasswordPage() {
         </p>
         <p className="auth-footer">Remembered it? <Link href="/login">Sign in</Link></p>
       </div>
-    </main>
+      </main>
+      <SiteFooter />
+    </>
   )
 }

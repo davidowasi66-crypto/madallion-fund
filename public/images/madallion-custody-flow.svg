@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" fill="none">
+  <rect width="960" height="360" rx="28" fill="#071A15" />
+  <rect x="1" y="1" width="958" height="358" rx="27" stroke="#C7A566" stroke-opacity="0.25" />
+  <g stroke="#FFFFFF" stroke-opacity="0.04">
+    <path d="M0 90H960M0 180H960M0 270H960" />
+    <path d="M160 0V360M320 0V360M480 0V360M640 0V360M800 0V360" />
+  </g>
+  <rect x="36" y="76" width="236" height="208" rx="20" fill="#0B2420" stroke="#FFFFFF" stroke-opacity="0.12" />
+  <text x="58" y="110" fill="#C7A566" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="2">01 · DEPOSIT INTAKE</text>
+  <text x="58" y="138" fill="#F3F6F2" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">Direct &amp; Auto-Swap</text>
+  <g transform="translate(58, 160)">
+    <rect width="192" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <circle cx="16" cy="15" r="6" fill="#F3BA2F" />
+    <text x="30" y="19" fill="#DCEBE4" font-family="system-ui, sans-serif" font-size="11" font-weight="600">USDT BEP20 · Polygon · TRC20</text>
+  </g>
+  <g transform="translate(58, 198)">
+    <rect width="192" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.08" />
+    <circle cx="16" cy="15" r="6" fill="#2775CA" />
+    <text x="30" y="19" fill="#DCEBE4" font-family="system-ui, sans-serif" font-size="11" font-weight="600">BTC · ETH · SOL · TON → USDT</text>
+  </g>
+  <text x="58" y="256" fill="#8EA298" font-family="system-ui, sans-serif" font-size="11">Per-order quote · On-chain confirm</text>
+  <path d="M276 180H334" stroke="#C7A566" stroke-width="2" stroke-dasharray="5 4" />
+  <polygon points="332,175 342,180 332,185" fill="#C7A566" />
+  <rect x="346" y="114" width="196" height="132" rx="20" fill="#0E2E26" stroke="#C7A566" stroke-opacity="0.45" />
+  <text x="444" y="150" text-anchor="middle" fill="#C7A566" font-family="system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="2">02 · CUSTODY SPLIT</text>
+  <text x="444" y="182" text-anchor="middle" fill="#F3F6F2" font-family="system-ui, sans-serif" font-size="22" font-weight="700">80% / 20%</text>
+  <text x="444" y="206" text-anchor="middle" fill="#9EB0A8" font-family="system-ui, sans-serif" font-size="11">Automated CryptAPI</text>
+  <text x="444" y="222" text-anchor="middle" fill="#9EB0A8" font-family="system-ui, sans-serif" font-size="11">forwarding &amp; ledger check</text>
+  <path d="M546 154 C 588 154, 588 108, 628 108" stroke="#C7A566" stroke-width="2" />
+  <polygon points="626,103 636,108 626,113" fill="#C7A566" />
+  <path d="M546 206 C 588 206, 588 252, 628 252" stroke="#B9F47F" stroke-width="2" />
+  <polygon points="626,247 636,252 626,257" fill="#B9F47F" />
+  <rect x="640" y="54" width="284" height="108" rx="18" fill="#0B2420" stroke="#C7A566" stroke-opacity="0.35" />
+  <text x="662" y="84" fill="#C7A566" font-family="system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1.8">80% COLD TREASURY</text>
+  <text x="662" y="112" fill="#F3F6F2" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Offline Reserve Vault</text>
+  <text x="662" y="136" fill="#9EB0A8" font-family="system-ui, sans-serif" font-size="11">Isolated cold storage · Long-term principal</text>
+  <rect x="640" y="198" width="284" height="108" rx="18" fill="#0B2420" stroke="#B9F47F" stroke-opacity="0.35" />
+  <text x="662" y="228" fill="#B9F47F" font-family="system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1.8">20% HOT PAYOUT VAULT</text>
+  <text x="662" y="256" fill="#F3F6F2" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Instant Withdrawal Float</text>
+  <text x="662" y="280" fill="#9EB0A8" font-family="system-ui, sans-serif" font-size="11">Crypto Chief hot payouts · Ledger reconciled</text>
+</svg>

@@ -397,7 +397,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
 
             <div className="mt-4 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-2">
               <a href={verifyUrl} target="_blank" rel="noopener noreferrer" aria-label="Open public proof page" className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]">
-                <img src={previewSrc} alt={`Madallion ${withdrawal ? 'withdrawal' : 'payment'} certificate for ${holder}`} className="block w-full rounded-xl" />
+                <img referrerPolicy="no-referrer" src={previewSrc} alt={`Madallion ${withdrawal ? 'withdrawal' : 'payment'} certificate for ${holder}`} className="block w-full rounded-xl" />
                 <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
                   Open public proof ↗
                 </span>

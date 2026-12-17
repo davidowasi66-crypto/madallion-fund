@@ -91,7 +91,7 @@ export function InvestmentCertificateCard({
       </div>
 
       <div className="mt-3 overflow-hidden rounded-2xl border border-[#C7A566]/25 bg-[#062b24] p-1.5">
-        <img src={previewSrc} alt={`Investment certificate for ${view.holder}`} className="mx-auto block max-h-80 w-auto rounded-xl" />
+        <img referrerPolicy="no-referrer" src={previewSrc} alt={`Investment certificate for ${view.holder}`} className="mx-auto block max-h-80 w-auto rounded-xl" />
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">

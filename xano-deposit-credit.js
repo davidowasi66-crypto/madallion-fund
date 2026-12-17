@@ -123,7 +123,7 @@ function explorerUrl(network, txid) {
   if (key.includes('TRON') || key === 'TRC20') return `https://tronscan.org/#/transaction/${txid}`
   if (key.includes('BSC') || key === 'BEP20' || key === 'BNB') return `https://bscscan.com/tx/${txid}`
   if (key === 'ERC20' || key.includes('ETH')) return `https://etherscan.io/tx/${txid}`
-  if (key === 'POLYGON' || key === 'MATIC') return `https://polygonscan.com/tx/${txid}`
+  if (key === 'POLYGON' || key === 'MATIC' || key === 'POL') return `https://polygonscan.com/tx/${txid}`
   return undefined
 }
 

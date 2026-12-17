@@ -19,6 +19,8 @@ import {
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
 import { ReferralCreditsHistory, ReferralPaymentCard } from '@/components/referral-program-panels'
 import { ReferralBountyTable } from '@/components/referral-bounty-table'
 import { ReferralSampleLedger } from '@/components/referral-sample-ledger'
@@ -117,7 +119,9 @@ export default function AffiliatePage() {
         : inviteUrl || 'Unable to issue invite link — check that your account is signed in'
 
   return (
-    <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] text-[#eaf2ed] ${hasSession ? 'member-tab-page' : ''}`}>
+    <>
+      {!hasSession && <SiteHeader />}
+      <main className={`cinematic-page film-grain min-h-screen bg-[#06130F] text-[#eaf2ed] ${hasSession ? 'member-tab-page' : ''}`}>
       {hasSession && <ActivityTicker variant="memberHeader" />}
 
       <div className="bg-gradient-to-b from-[#0b4537] via-[#0d3d32] to-[#123f34] px-5 pb-8 pt-6 text-white sm:px-8">
@@ -145,7 +149,7 @@ export default function AffiliatePage() {
       </div>
 
       <div className="mx-auto max-w-5xl px-5 sm:px-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
-        <section className="-mt-5 rounded-3xl border border-white/10 soft-3d p-5">
+        <section className="-mt-5 rounded-3xl border border-white/10 soft-3d-dark p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
             {!hasSession && (
@@ -182,7 +186,7 @@ export default function AffiliatePage() {
           )}
         </section>
 
-        <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="referral-terms-title">
+        <section className="mt-4 rounded-3xl border border-white/10 soft-3d-dark p-5" aria-labelledby="referral-terms-title">
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Referral payments</p>
           <h2 id="referral-terms-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">How referral payments work</h2>
           <ol className="mt-4 space-y-3">
@@ -228,11 +232,11 @@ export default function AffiliatePage() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8fbfa8]">Referral earnings</p>
               <p className="mt-2 text-xl font-semibold">{myStats.available ? money(myStats.earned) : credits ? money(credits.lifetime) : '—'}</p>
             </div>
-            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <div className="rounded-2xl border border-white/10 soft-3d-dark p-4">
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C7A566]">Referrals</p>
               <p className="mt-2 text-xl font-semibold text-[#F3F6F2]">{myStats.available ? myStats.referrals : credits?.referrals != null ? credits.referrals : '—'}</p>
             </div>
-            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <div className="rounded-2xl border border-white/10 soft-3d-dark p-4">
               <div className="flex items-center gap-2 text-[#C7A566]">
                 <Users size={14} />
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Qualified</p>
@@ -243,7 +247,7 @@ export default function AffiliatePage() {
                   : '—'}
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 soft-3d p-4">
+            <div className="rounded-2xl border border-white/10 soft-3d-dark p-4">
               <div className="flex items-center gap-2 text-[#C7A566]">
                 <TrendingUp size={14} />
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em]">Rank</p>
@@ -271,7 +275,7 @@ export default function AffiliatePage() {
           </>
         )}
 
-        <section className="mt-6 rounded-3xl border border-white/10 soft-3d p-5">
+        <section className="mt-6 rounded-3xl border border-white/10 soft-3d-dark p-5">
           <h2 className="text-lg font-semibold text-[#F3F6F2]">Referral payment terms</h2>
           <ul className="mt-4 space-y-3 text-xs leading-5 text-[#A8C7B8]">
             {[
@@ -291,7 +295,7 @@ export default function AffiliatePage() {
           </ul>
         </section>
 
-        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-white/10 soft-3d p-5 sm:p-6 lg:col-span-2">
+        <section id="leaderboard" className="mt-6 mb-10 scroll-mt-24 rounded-3xl border border-white/10 soft-3d-dark p-5 sm:p-6 lg:col-span-2">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Community</p>
@@ -352,6 +356,8 @@ export default function AffiliatePage() {
         </section>
       </div>
       {hasSession && <MemberTabBar />}
-    </main>
+      </main>
+      {!hasSession && <SiteFooter />}
+    </>
   )
 }

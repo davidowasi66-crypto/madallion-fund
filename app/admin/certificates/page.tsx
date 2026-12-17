@@ -96,8 +96,8 @@ export default function AdminCertificatesPage() {
       const payload = await response.json().catch(() => null) as { ok?: boolean; mode?: string; shareUrl?: string; error?: string } | null
       if (!response.ok) throw new Error(payload?.error ?? 'Unable to broadcast this certificate.')
       if (payload?.mode === 'unconfigured' && payload.shareUrl) {
-        window.open(payload.shareUrl, '_blank', 'noopener,noreferrer')
-        setBroadcastMessage('Telegram bot is not configured. Opened the Telegram share dialog instead.')
+        await navigator.clipboard.writeText(payload.shareUrl).catch(() => {})
+        setBroadcastMessage('Telegram bot is not configured. The share link was copied to your clipboard.')
       } else {
         setBroadcastMessage('Certificate broadcast to Telegram.')
       }

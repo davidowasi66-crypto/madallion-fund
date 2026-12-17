@@ -455,7 +455,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
           aria-label={view.verified ? 'Open the signed certificate verification in a new tab' : 'Open Madallion plans in a new tab'}
           className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]"
         >
-          <img src={previewSrc} alt={`Shareable Madallion investment certificate for ${view.holder}`} className="block w-full rounded-xl" />
+          <img referrerPolicy="no-referrer" src={previewSrc} alt={`Shareable Madallion investment certificate for ${view.holder}`} className="block w-full rounded-xl" />
           <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
             {view.verified ? 'Open verification ↗' : 'Open plans page ↗'}
           </span>

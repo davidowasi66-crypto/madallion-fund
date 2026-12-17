@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <circle cx="60" cy="60" r="56" fill="#06130F" stroke="#C7A566" stroke-width="2" stroke-opacity="0.65" />
+  <circle cx="60" cy="60" r="48" stroke="#C7A566" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.5" />
+  <polygon points="60,20 88,32 100,60 88,88 60,100 32,88 20,60 32,32" fill="#0B2B23" stroke="#E7D3A1" stroke-width="1.8" />
+  <path d="M44 74V46L60 59L76 46V74" stroke="#E7D3A1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M60 59V76" stroke="#C7A566" stroke-width="2.8" stroke-linecap="round" />
+  <circle cx="88" cy="30" r="11" fill="#183E31" stroke="#B9F47F" stroke-width="1.5" />
+  <path d="M83.5 30L86.5 33L93 26.5" stroke="#B9F47F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

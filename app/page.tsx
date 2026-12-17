@@ -15,36 +15,29 @@ import {
   HelpCircle,
   Layers,
   LayoutGrid,
+  KeyRound,
   LockKeyhole,
-  LogIn,
-  Menu,
   Route,
   ShieldCheck,
   Sparkles,
   TrendingUp,
   UserPlus,
   Wallet,
-  X,
 } from 'lucide-react'
 import { ActivityTicker } from '@/components/activity-ticker'
+import { SiteHeader } from '@/components/site-header'
+import { SiteFooter } from '@/components/site-footer'
+import { MadallionMark, SupportedRailsStrip } from '@/components/brand-mark'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { LandingPlanCard } from '@/components/landing-plan-card'
 import { PlanComparisonTable } from '@/components/plan-comparison-table'
 import { PublicStats } from '@/components/public-stats'
 import { getPlans, planDailyRate, planIsPaused, PLANS_KEY } from '@/lib/investment-api'
 import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
-
-const BRAND = 'Madallion fund'
+import { EARLY_EXIT_FEE_PCT } from '@/lib/fee-schedule'
+import { WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 
 const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} USDT`
-
-const navItems = [
-  ['/plans', 'Plans'],
-  ['#how-it-works', 'How it works'],
-  ['#calculator', 'Calculator'],
-  ['#safety', 'Safety'],
-  ['/faq', 'FAQ'],
-] as const
 
 const trustItems = [
   {
@@ -111,7 +104,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'When can I withdraw?',
-    'Withdrawal availability depends on the plan term and your account status. Review the plan terms before you invest, and use your dashboard to see maturity and payout dates.',
+    `Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. The penalty is ${EARLY_EXIT_FEE_PCT}% of the amount exited. Wallet withdrawals follow the rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT, BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT, and TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT. Your first Polygon withdrawal is free.`,
   ],
   [
     'What happens at maturity?',
@@ -123,7 +116,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'What do I need to start?',
-    'You need an eligible account and a supported USDT or USDC wallet for payouts. The minimum for each plan is shown on its plan card.',
+    'You need an eligible account and a supported USDT or USDC wallet for payouts. Direct USDT deposits support BEP20, Polygon, and TRC20, while the multi-coin lane accepts 15+ assets and settles to USDT. The minimum for each plan is shown on its plan card.',
   ],
 ]
 
@@ -152,8 +145,8 @@ function TrustItem({ icon: Icon, title, copy }: { icon: typeof ShieldCheck; titl
 }
 
 export default function Home() {
-  const [menuOpen, setMenuOpen] = useState(false)
   const [openFaq, setOpenFaq] = useState(0)
+  const [vaultImageFailed, setVaultImageFailed] = useState(false)
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans, { ...antiThrottleSwrConfig, revalidateOnFocus: false })
 
   const plans = catalogue?.plans ?? []
@@ -171,110 +164,20 @@ export default function Home() {
       : null
   const liveTerms = catalogue?.source === 'live'
   const referralRange = referralRewardRange(referralRewardTiers(plans))
-  const closeMenu = () => setMenuOpen(false)
 
   return (
     <main className="film-grain cinematic-body min-h-screen overflow-x-clip bg-[#06130F] pb-24 text-[#EDF5F0] lg:pb-0">
-      <div className="border-b border-[#C7A566]/15 bg-[#040D0A] text-[#D9E2DE]">
-        <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-2 text-center text-[10px] font-semibold tracking-[.08em] sm:text-[11px] lg:px-8">
-          <ShieldCheck size={13} className="shrink-0 text-[#C7A566]" aria-hidden="true" />
-          Ledger-backed records · Clear plan terms · Verified payouts
-          <span className="hidden text-[#C7A566]/70 sm:inline">/ Madallion USDT &amp; USDC</span>
-        </div>
-      </div>
-
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#06130F]/88 shadow-[0_18px_60px_rgba(0,0,0,.24)] backdrop-blur-xl">
-        <div className="mx-auto flex h-[74px] max-w-7xl items-center justify-between px-5 lg:px-8">
-          <Link href="#top" onClick={closeMenu} className="flex items-center gap-3" aria-label={`${BRAND} home`}>
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C7A566]/30 bg-[#0B2B23] text-[#E7D3A1]">
-              <Sparkles size={18} aria-hidden="true" />
-            </span>
-            <span className="cinematic-display text-[19px] font-semibold tracking-[-.04em] text-[#F3F6F2]">
-              Madallion <span className="text-[#C7A566]">fund</span>
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-7 text-[11px] font-bold uppercase tracking-[.16em] text-[#AABBB3] lg:flex" aria-label="Main navigation">
-            {navItems.map(([href, label]) => (
-              <Link key={href} href={href} className="transition hover:text-[#E7D3A1]">
-                {label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="hidden items-center gap-3 lg:flex">
-            <Link href="/login" className="inline-flex items-center gap-2 px-3 py-2.5 text-xs font-semibold text-[#D9E2DE] transition hover:text-[#E7D3A1]">
-              <LogIn size={15} aria-hidden="true" />
-              Log in
-            </Link>
-            <Link
-              href="/register"
-              className="soft-3d-gold inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#171208] transition hover:brightness-105"
-            >
-              <UserPlus size={15} aria-hidden="true" />
-              Create account
-            </Link>
-          </div>
-
-          <button
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#E7D3A1] lg:hidden"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-
-        <ActivityTicker variant="header" />
-
-        {menuOpen && (
-          <>
-            <button
-              className="fixed inset-0 z-40 bg-[#020807]/70 backdrop-blur-[2px] lg:hidden"
-              aria-label="Close navigation overlay"
-              onClick={closeMenu}
-            />
-            <nav
-              className="absolute left-0 right-0 top-full z-50 border-t border-white/10 bg-[#071711] px-5 pb-6 pt-3 shadow-2xl lg:hidden"
-              aria-label="Mobile navigation"
-            >
-              <div className="mx-auto max-w-7xl divide-y divide-white/10">
-                {navItems.map(([href, label]) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    onClick={closeMenu}
-                    className="flex items-center justify-between py-3.5 text-sm font-semibold text-[#D9E2DE]"
-                  >
-                    {label}
-                    <ArrowRight size={15} />
-                  </Link>
-                ))}
-                <div className="grid grid-cols-2 gap-3 pt-5">
-                  <Link
-                    href="/login"
-                    onClick={closeMenu}
-                    className="rounded-xl border border-white/15 px-4 py-3 text-center text-sm font-semibold text-[#E7D3A1]"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={closeMenu}
-                    className="soft-3d-gold rounded-xl px-4 py-3 text-center text-sm font-semibold text-[#171208]"
-                  >
-                    Create account
-                  </Link>
-                </div>
-              </div>
-            </nav>
-          </>
-        )}
-      </header>
+      <SiteHeader />
 
       <section id="top" className="relative isolate overflow-hidden">
         <div className="absolute inset-0 bg-[#06130F]" />
+        <img
+          src="/images/madallion-hero-backdrop.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 mix-blend-lighten"
+          referrerPolicy="no-referrer"
+        />
         <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 82% 12%, rgba(199,165,102,.22), transparent 28%), radial-gradient(circle at 8% 78%, rgba(11,43,35,.9), transparent 34%), linear-gradient(135deg, #06130F 0%, #081421 55%, #06130F 100%)' }} />
         <div className="absolute inset-0 opacity-[.06]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px)', backgroundSize: '78px 78px' }} />
         <span className="pointer-events-none absolute right-4 top-16 hidden cinematic-display text-[16vw] leading-none text-white/[.025] lg:block" aria-hidden="true">MADALLION</span>
@@ -288,6 +191,7 @@ export default function Home() {
             <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
               Backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.
             </p>
+            <SupportedRailsStrip className="mt-5" />
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
@@ -331,7 +235,7 @@ export default function Home() {
                   Plan spotlight
                 </span>
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-semibold ${liveTerms ? 'bg-[#B9F47F]/10 text-[#D9FFB2]' : 'bg-white/5 text-[#91A39B]'}`}>
-                  <span className={`size-1.5 rounded-full ${liveTerms ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
+                  <span className={`size-1.5 rounded-full ${liveTerms ? 'bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
                   {liveTerms ? 'Live terms' : 'Terms unavailable'}
                 </span>
               </div>
@@ -423,7 +327,7 @@ export default function Home() {
               </p>
               <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
                 <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[.14em] ${liveTerms ? 'border-[#B9F47F]/25 bg-[#B9F47F]/10 text-[#D9FFB2]' : 'border-white/10 bg-white/5 text-[#91A39B]'}`}>
-                  <span className={`size-1.5 rounded-full ${liveTerms ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
+                  <span className={`size-1.5 rounded-full ${liveTerms ? 'bg-[#B9F47F]' : 'bg-[#91A39B]'}`} aria-hidden="true" />
                   {liveTerms ? 'Live plan catalogue' : 'Live catalogue unavailable'}
                 </span>
                 <Link href="/plans" className="inline-flex items-center gap-2 text-xs font-semibold text-[#C7A566] transition hover:text-[#E7D3A1]">
@@ -435,9 +339,14 @@ export default function Home() {
 
           <PlanComparisonTable plans={displayPlans} />
 
-          <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-12 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {displayPlans.map((plan, index) => (
-              <LandingPlanCard key={plan.id ?? index} plan={plan} featured={plan.featured === true} />
+              <LandingPlanCard
+                key={plan.id ?? index}
+                plan={plan}
+                featured={plan.featured === true}
+                className={displayPlans.length % 2 === 1 && index === displayPlans.length - 1 ? 'sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-md lg:col-span-1 lg:col-start-2 lg:max-w-none' : ''}
+              />
             ))}
           </div>
 
@@ -527,7 +436,7 @@ export default function Home() {
 
       <section id="safety" className="bg-[#06130F] px-5 py-24 text-[#F3F6F2] lg:px-8">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-5 lg:sticky lg:top-32">
+          <div className="lg:col-span-5">
             <Eyebrow light>04 / Safety</Eyebrow>
             <h2 className="cinematic-display mt-5 max-w-lg text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
               Trust comes from what you can verify.
@@ -543,7 +452,7 @@ export default function Home() {
                 'A saved USDT or USDC wallet destination for withdrawals',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-2.5">
-                  <Check size={16} className="mt-0.5 shrink-0 text-[#8B6A2E]" aria-hidden="true" />
+                  <Check size={16} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />
                   {item}
                 </p>
               ))}
@@ -555,7 +464,7 @@ export default function Home() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
             {[
-              { icon: Wallet, title: 'Payout destination', copy: 'Add and verify the USDT or USDC wallet where withdrawals should land.' },
+              { icon: KeyRound, title: 'Payout destination', copy: 'Add and verify the USDT or USDC wallet where withdrawals should land.' },
               { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
               { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
               { icon: ShieldCheck, title: 'Cold-hot custody split', copy: 'Deposits are split between cold storage and a hot wallet reserved for payouts.' },
@@ -571,6 +480,55 @@ export default function Home() {
                 <p className="mt-2 text-xs leading-5 text-[#9EB0A8]">{copy}</p>
               </article>
             ))}
+          </div>
+          <div className="lg:col-span-12">
+            <div className="relative overflow-hidden rounded-[1.8rem] border border-[#C7A566]/25 bg-[#0B2B23] p-5 sm:p-7">
+              <div className="absolute -right-16 -top-20 size-52 rounded-full bg-[#C7A566]/15 blur-3xl" aria-hidden="true" />
+              <div className="relative grid gap-6 lg:grid-cols-[.7fr_1.3fr] lg:items-center">
+                <div className="flex items-center gap-4">
+                  <MadallionMark size={64} />
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Vault custody</p>
+                    <h3 className="mt-1 text-xl font-semibold text-white">80% cold. 20% hot.</h3>
+                    <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">Cold storage holds the reserve; the hot wallet funds verified member payouts.</p>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex h-3 overflow-hidden rounded-full bg-white/10">
+                    <span className="h-full w-4/5 bg-[#C7A566]" />
+                    <span className="h-full w-1/5 bg-[#B9F47F]" />
+                  </div>
+                  <div className="mt-2 flex justify-between text-[10px] font-semibold uppercase tracking-[.14em]">
+                    <span className="text-[#E7D3A1]">80% cold custody</span>
+                    <span className="text-[#D9FFB2]">20% hot payouts</span>
+                  </div>
+                  <SupportedRailsStrip compact className="mt-4" />
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 overflow-hidden rounded-[1.8rem] border border-[#C7A566]/25 bg-[#071A15]">
+              {vaultImageFailed ? (
+                <div className="flex min-h-56 flex-col justify-center gap-3 p-6 text-sm text-[#9EB0A8]">
+                  <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Custody split</p>
+                  <p className="text-2xl font-semibold text-white">80% cold reserve. 20% hot payout float.</p>
+                  <p>Deposits are split between offline cold storage and a hot wallet reserved for verified member payouts.</p>
+                </div>
+              ) : (
+                <img
+                  src="/images/madallion-vault-custody.jpg"
+                  alt="Deposit intake flows into an 80 percent cold treasury and a 20 percent hot payout vault."
+                  className="aspect-video w-full object-cover"
+                  referrerPolicy="no-referrer"
+                  onError={() => setVaultImageFailed(true)}
+                />
+              )}
+            </div>
+            <img
+              src="/images/madallion-custody-flow.svg"
+              alt="Deposit intake, custody split, cold treasury, and hot payout vault flow."
+              className="mt-4 w-full rounded-[1.4rem] border border-white/10"
+              referrerPolicy="no-referrer"
+            />
           </div>
         </div>
       </section>
@@ -716,25 +674,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-white/10 bg-[#040D0A] px-5 py-12 text-[#91A39B] lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-7 sm:flex-row sm:items-end">
-          <div>
-            <Link href="#top" className="cinematic-display text-lg font-semibold text-[#F3F6F2]">
-              {BRAND}
-            </Link>
-            <p className="mt-2 max-w-sm text-xs leading-5 text-[#72857C]">
-              Structured USDT &amp; USDC yield with transparent terms and ledger-backed account activity.
-            </p>
-          </div>
-          <nav className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] font-semibold uppercase tracking-[.12em]" aria-label="Footer navigation">
-            <Link href="/affiliate#leaderboard" className="transition hover:text-[#C7A566]">Referrals</Link>
-            <Link href="/terms" className="transition hover:text-[#C7A566]">Terms</Link>
-            <Link href="/privacy" className="transition hover:text-[#C7A566]">Privacy</Link>
-            <Link href="/risk" className="transition hover:text-[#C7A566]">Risk disclosure</Link>
-            <Link href="/faq" className="transition hover:text-[#C7A566]">Help</Link>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter />
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#06130F]/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-lg gap-2">
