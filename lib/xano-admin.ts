@@ -6,8 +6,8 @@ const parseResponse = <T>(schema: z.ZodType<T>, response: unknown, label: string
   const parsed = schema.safeParse(response)
 
   if (!parsed.success) {
-    console.error(`Invalid Xano response for ${label}:`, parsed.error.format())
-    throw new Error(`Invalid Xano response for ${label}`)
+    console.error(`Invalid ledger response for ${label}:`, parsed.error.format())
+    throw new Error(`Invalid ledger response for ${label}`)
   }
 
   return parsed.data

@@ -204,7 +204,7 @@ export default function PlansAdminPage() {
       })}</tbody></table>{!isLoading && plans.length === 0 && <div className="py-12 text-center text-sm text-slate-500"><Package size={20} className="mx-auto mb-2 text-slate-600" />No plans returned from Xano yet.</div>}</div>
     </SectionCard>
     <div className="mt-6">
-      <SectionCard title="Plan performance" action={performance.isLoading ? 'Loading' : performance.data ? 'Live Xano data' : 'Route pending'} icon={Percent}>
+      <SectionCard title="Plan performance" action={performance.isLoading ? 'Loading' : performance.data ? 'Live ledger data' : 'Route pending'} icon={Percent}>
         <ReportTable rows={performanceRows} empty="No plan performance rows returned." maxColumns={7} />
       </SectionCard>
     </div>

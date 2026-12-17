@@ -48,6 +48,21 @@ export const ASSET_NETWORKS: Record<Stablecoin, readonly CryptoNetwork[]> = {
   USDC: ['ERC20', 'BEP20', 'SOLANA', 'POLYGON', 'BASE'],
 }
 
+/** Payout rails accepted by the withdrawal processor and Crypto Chief payout route. */
+export const PAYOUT_SUPPORTED_ASSETS = ['USDT'] as const
+export type PayoutSupportedAsset = (typeof PAYOUT_SUPPORTED_ASSETS)[number]
+export const PAYOUT_SUPPORTED_NETWORKS = ['BEP20', 'POLYGON', 'TRC20'] as const
+export type PayoutSupportedNetwork = (typeof PAYOUT_SUPPORTED_NETWORKS)[number]
+
+export const isPayoutSupportedAsset = (asset: string): asset is PayoutSupportedAsset =>
+  (PAYOUT_SUPPORTED_ASSETS as readonly string[]).includes(asset.toUpperCase())
+
+export const isPayoutSupportedNetwork = (network: string): network is PayoutSupportedNetwork =>
+  (PAYOUT_SUPPORTED_NETWORKS as readonly string[]).includes(network.toUpperCase())
+
+export const isPayoutDestinationSupported = (destination: { asset: string; network: string }): boolean =>
+  isPayoutSupportedAsset(destination.asset) && isPayoutSupportedNetwork(destination.network)
+
 export const isStablecoin = (value: unknown): value is Stablecoin =>
   typeof value === 'string' && (STABLECOINS as readonly string[]).includes(value.toUpperCase())
 

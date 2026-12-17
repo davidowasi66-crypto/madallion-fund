@@ -57,7 +57,7 @@ function RegisterForm() {
     setLoading(true)
     try {
       const session = await xanoSignup(trimmedName, trimmedEmail, trimmedPassword, appliedReferral)
-      if (!session?.authenticated) throw new Error('Xano created the account but did not establish a session. Try signing in, or check whether email verification is required.')
+      if (!session?.authenticated) throw new Error('Your account was created, but the session could not be started. Try signing in, or check whether email verification is required.')
       saveXanoSession(session)
       clearStoredReferralCode()
       const next = searchParams.get('next')

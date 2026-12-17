@@ -42,7 +42,7 @@ export function ShareLinkManager({
     try {
       const share = await createPublicShare(investmentId, days)
       if (!share) {
-        setError('Xano did not return a public share link.')
+        setError('Unable to create a public share link right now.')
         return
       }
       setLink(share.url)
@@ -76,7 +76,7 @@ export function ShareLinkManager({
     try {
       const revoked = await revokePublicShare(shareId)
       if (!revoked) {
-        setError('Xano did not revoke this link. It may still be active.')
+        setError('Unable to revoke this link right now. It may still be active.')
         return
       }
       setLink('')

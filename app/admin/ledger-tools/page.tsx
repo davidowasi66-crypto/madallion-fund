@@ -78,7 +78,7 @@ export default function LedgerToolsPage() {
       if (metadata) payload.metadata = metadata
       const response = await createLedger(payload)
       if (!response) {
-        record('ledger', false, 'POST /api:ledger-api/ledgers is not available in Xano.')
+        record('ledger', false, 'POST /api:ledger-api/ledgers is not available in the ledger API.')
         return
       }
       record('ledger', true, 'Ledger created.')
@@ -106,7 +106,7 @@ export default function LedgerToolsPage() {
       if (metadata) payload.metadata = metadata
       const response = await createLedgerAccount(payload)
       if (!response) {
-        record('account', false, 'POST /api:ledger-api/accounts is not available in Xano.')
+        record('account', false, 'POST /api:ledger-api/accounts is not available in the ledger API.')
         return
       }
       record('account', true, 'Account created.')
@@ -141,7 +141,7 @@ export default function LedgerToolsPage() {
         })),
       })
       if (!response) {
-        record('tx', false, 'POST /api:ledger-api/transactions is not available in Xano.')
+        record('tx', false, 'POST /api:ledger-api/transactions is not available in the ledger API.')
         return
       }
       record('tx', true, 'Double-entry transaction posted.')
@@ -161,7 +161,7 @@ export default function LedgerToolsPage() {
     try {
       const response = await seedLedger()
       if (!response) {
-        record('seed', false, 'POST /api:ledger-api/admin/seed is not available in Xano.')
+        record('seed', false, 'POST /api:ledger-api/admin/seed is not available in the ledger API.')
         return
       }
       record('seed', true, 'Demo seed completed.')

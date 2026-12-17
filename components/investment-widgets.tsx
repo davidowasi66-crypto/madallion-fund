@@ -189,7 +189,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         rollover_enabled: rolloverOnActivation,
         ...(rolloverOnActivation ? { rollover_mode: pendingPlan.rollover_mode ?? 'both', rollover_terms: 'one_term' } : {}),
       })
-      if (!result) throw new Error('Xano did not accept this investment.')
+      if (!result) throw new Error('Unable to activate this investment right now. Please verify your balance and try again.')
       clearPendingPlan()
       const referred = await qualifyReferral({ plan_id: pendingPlan.plan_id, amount_invested: principalMinor }).catch(() => null)
       if (referralPayoutFrom(result) || referred) await mutateGlobal(isReferralSwrKey)
@@ -890,7 +890,7 @@ function useAutoReinvest(investment: Investment, onChange?: (enabled: boolean) =
         cancelBeforeDays: cancelDays,
       })
       if (!saved) {
-        setError('Xano did not save the auto-reinvest preference.')
+        setError('Unable to save the auto-reinvest preference right now.')
         return
       }
       if (saved.success === false) {
@@ -1564,7 +1564,7 @@ export function TierMigrationNotice({
     try {
       const result = await migrateInvestmentTier(investmentId, target.id)
       if (!result) {
-        setError('Xano did not accept the tier migration. The position may not be eligible yet.')
+        setError('Unable to migrate this tier right now. The position may not be eligible yet.')
         return
       }
       if (result.success === false || result.status === 'failed') {

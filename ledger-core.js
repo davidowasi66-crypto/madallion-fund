@@ -49,7 +49,7 @@ function getConfig(env = process.env) {
         BSC: env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CC_VAULT_ADDRESS_TRON,
         ERC20: env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
-        POLYGON: env.CC_VAULT_ADDRESS_POLYGON || env.CC_VAULT_ADDRESS_BSC,
+        POLYGON: env.CC_VAULT_ADDRESS_POLYGON,
       },
     },
     cryptapi: {
@@ -63,13 +63,13 @@ function getConfig(env = process.env) {
         BSC: env.CRYPTAPI_COLD_WALLET_BSC,
         TRON: env.CRYPTAPI_COLD_WALLET_TRON,
         ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM || env.CRYPTAPI_COLD_WALLET_BSC,
-        POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON || env.CRYPTAPI_COLD_WALLET_BSC,
+        POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON,
       },
       hotWalletByNetwork: {
         BSC: env.CRYPTAPI_HOT_WALLET_BSC || env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CRYPTAPI_HOT_WALLET_TRON || env.CC_VAULT_ADDRESS_TRON,
         ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
-        POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON || env.CC_VAULT_ADDRESS_BSC,
+        POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON,
       },
       coldSplit: envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8),
       hotSplit: envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2),
@@ -123,7 +123,12 @@ function networkKey(network) {
 function vaultAddressFor(cfg, network) {
   const key = networkKey(network)
   const byNetwork = cfg.cryptoChief.vaultAddressByNetwork ?? {}
-  return (key && byNetwork[key]) || cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress || null
+  if (key && byNetwork[key]) return byNetwork[key]
+  const fallback = cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress || null
+  if (!key) return fallback
+  // TRON and Polygon must use their own vault; a generic EVM vault is not a safe fallback.
+  if (key === 'TRON' || key === 'POLYGON') return null
+  return key === 'BSC' || key === 'ERC20' ? fallback : null
 }
 
 function coldWalletAddressFor(cfg, network) {

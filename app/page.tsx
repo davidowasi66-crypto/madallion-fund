@@ -67,7 +67,7 @@ const steps = [
     number: '01',
     icon: UserPlus,
     title: 'Create account & save payout wallet',
-    copy: 'Open your account and add the verified USDT or USDC wallet for withdrawals.',
+    copy: 'Open your account and add the verified USDT payout wallet for withdrawals.',
     offset: 'sm:ml-16',
   },
   {
@@ -116,7 +116,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'What do I need to start?',
-    'You need an eligible account and a supported USDT or USDC wallet for payouts. Direct USDT deposits support BEP20, Polygon, and TRC20, while the multi-coin lane accepts 15+ assets and settles to USDT. The minimum for each plan is shown on its plan card.',
+    'You need an eligible account and a supported USDT payout wallet. Direct USDT deposits support BEP20, Polygon, and TRC20, while the multi-coin lane accepts 15+ assets and settles to USDT. The minimum for each plan is shown on its plan card.',
   ],
 ]
 
@@ -186,7 +186,7 @@ export default function Home() {
           <div className="relative z-10 lg:col-span-7">
             <Eyebrow light>Institutional digital asset yield</Eyebrow>
             <h1 className="cinematic-display mt-7 max-w-3xl text-6xl font-semibold leading-[.9] tracking-[-.065em] text-[#F3F6F2] sm:text-7xl lg:text-[6.4rem]">
-              Structured <span className="text-[#C7A566]">USDT &amp; USDC</span> yield.
+              Structured <span className="text-[#C7A566]">USDT &amp; crypto</span> yield.
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
               Backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.
@@ -449,7 +449,7 @@ export default function Home() {
                 'Plan terms shown before you confirm',
                 'Ledger entries for deposits, accruals, and payouts',
                 'Maturity and auto-reinvest status in your dashboard',
-                'A saved USDT or USDC wallet destination for withdrawals',
+                'A saved USDT payout wallet destination for withdrawals',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-2.5">
                   <Check size={16} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />
@@ -464,7 +464,7 @@ export default function Home() {
 
           <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
             {[
-              { icon: KeyRound, title: 'Payout destination', copy: 'Add and verify the USDT or USDC wallet where withdrawals should land.' },
+              { icon: KeyRound, title: 'Payout destination', copy: 'Add and verify the USDT wallet where withdrawals should land.' },
               { icon: Wallet, title: 'Wallet visibility', copy: 'See available balance, deposits, and withdrawals from your account.' },
               { icon: CircleDollarSign, title: 'Maturity clarity', copy: 'Know the term, payout cadence, and principal treatment before you invest.' },
               { icon: ShieldCheck, title: 'Cold-hot custody split', copy: 'Deposits are split between cold storage and a hot wallet reserved for payouts.' },

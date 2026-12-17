@@ -68,7 +68,7 @@ export default function AdminUsersPage() {
         reason: adjust.reason,
       })
       if (!result) {
-        setAdjustError('Xano did not accept this balance adjustment.')
+        setAdjustError('Unable to apply this balance adjustment right now.')
         return
       }
       setAdjustMessage('Balance adjustment posted.')

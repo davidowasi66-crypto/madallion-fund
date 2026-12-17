@@ -67,7 +67,7 @@ export default function AccrualsPage() {
     try {
       const result = await runAccrual(1)
       if (!result) {
-        setRunError('Xano did not run the accrual engine.')
+        setRunError('Unable to run the accrual engine right now.')
         return
       }
       setRunMessage('Accrual and maturity engine completed. Refreshing investments.')

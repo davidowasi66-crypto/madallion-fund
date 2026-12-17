@@ -36,7 +36,7 @@ export default function WalletSweepsPage() {
         status: next,
         ...(txHashes[sweep.id]?.trim() ? { tx_hash: txHashes[sweep.id].trim() } : {}),
       })
-      if (!result) return setFailure('Xano did not update this sweep.')
+      if (!result) return setFailure('Unable to update this sweep right now.')
       await mutate()
       setMessage(`Sweep #${sweep.id} marked ${next}.`)
     } catch (cause) {

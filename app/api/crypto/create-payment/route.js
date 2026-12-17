@@ -21,6 +21,8 @@ function webhookSecretFor(orderId) {
   return crypto.createHmac('sha256', secret).update(orderId).digest('hex')
 }
 
+const STATIC_MINIMUMS = { BEP20: '10', POLYGON: '5', TRC20: '25' }
+
 const STATIC_NETWORK = {
   BSC: 'BEP20',
   BNB: 'BEP20',
@@ -228,7 +230,10 @@ export async function POST(request) {
       if (shouldUseStaticFallback(error)) {
         const endpoint = await activeStaticEndpoint(network, asset).catch(() => null)
         if (endpoint) {
-          const minimum = endpoint.min_amount != null ? String(Number(endpoint.min_amount) / 100) : undefined
+          const endpointMin = Number(endpoint.min_amount)
+          const minimum = Number.isFinite(endpointMin) && endpointMin > 0
+            ? String(endpointMin / 100)
+            : STATIC_MINIMUMS[STATIC_NETWORK[network]]
           await store.updateOrder(orderId, {
             status: 'pending',
             address_in: endpoint.address,

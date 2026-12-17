@@ -79,11 +79,11 @@ export function OtcRecordForm({ kind, onRecorded }: { kind: 'deposit' | 'withdra
       const result = kind === 'deposit' ? await recordOtcDeposit(input) : await recordOtcWithdrawal(input)
       if (!result) {
         const route = kind === 'deposit' ? 'fn_admin_record_deposit' : 'fn_admin_record_withdrawal'
-        setError(`Xano did not record this ${route} entry.`)
+        setError(`Unable to record this ${route} entry right now.`)
         return
       }
       if (result.success === false) {
-        setError(result.message ?? 'Xano rejected this record.')
+        setError(result.message ?? 'This record could not be accepted.')
         return
       }
       setMessage(

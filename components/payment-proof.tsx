@@ -341,7 +341,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     try {
       const result = await createWithdrawalCertificateShare(withdrawalId, { duration_days: 30 })
       if (!result) {
-        setShareError('Xano did not generate a withdrawal certificate share.')
+        setShareError('Unable to generate a withdrawal certificate share right now.')
         return
       }
       await mutateCertificate(result, { revalidate: false })

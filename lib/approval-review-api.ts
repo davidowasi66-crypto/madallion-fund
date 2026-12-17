@@ -33,13 +33,13 @@ export type ApprovalReviewResult = {
 export function approvalErrorMessage(cause: unknown): string {
   const message = cause instanceof Error ? cause.message : String(cause ?? '')
   if (/different ledger/i.test(message)) {
-    return 'This deposit is linked to an account in another ledger. Fix the account/ledger mapping in Xano, then refresh the queue and retry.'
+    return 'This deposit is linked to an account in another ledger. Fix the account/ledger mapping in the ledger API, then refresh the queue and retry.'
   }
   if (/idempotency key is currently processing/i.test(message)) {
     return 'This approval is already processing. Wait a few seconds, refresh the queue, and check the item status before retrying.'
   }
   if (/idempotency/i.test(message)) {
-    return 'Xano rejected this as a duplicate approval. Refresh the queue to see the latest status.'
+    return 'This looks like a duplicate approval. Refresh the queue to see the latest status.'
   }
   if (/insufficient|available balance/i.test(message)) {
     return 'The member does not have enough available balance for this withdrawal.'

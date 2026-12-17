@@ -102,7 +102,7 @@ export default function AdminDashboardPage() {
           <ReportTable rows={trialRows} empty="No trial-balance rows returned." maxColumns={6} />
         </SectionCard>
 
-        <SectionCard title="Reconciliation" action={recon.isLoading ? 'Loading' : recon.data ? 'Live Xano data' : 'Unavailable'} icon={Landmark}>
+        <SectionCard title="Reconciliation" action={recon.isLoading ? 'Loading' : recon.data ? 'Live ledger data' : 'Unavailable'} icon={Landmark}>
           <div className="mb-4 flex flex-wrap gap-3 text-sm text-slate-300">
             <span>Matched {countLabel(reconMatched)}</span>
             <span className={reconUnmatched ? 'text-amber-300' : 'text-emerald-300'}>Unmatched {countLabel(reconUnmatched)}</span>
@@ -113,12 +113,12 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <SectionCard title="Accruals" action={loading ? 'Loading' : 'Live Xano data'} icon={CalendarDays}>
+        <SectionCard title="Accruals" action={loading ? 'Loading' : 'Live ledger data'} icon={CalendarDays}>
           {loading ? (
             <p className="text-sm text-slate-400">Loading accrual data…</p>
           ) : (
             <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-400">
-              <p className="font-medium text-slate-200">No accrual rows returned by Xano.</p>
+              <p className="font-medium text-slate-200">No accrual rows returned by the ledger.</p>
               <p className="mt-1">Open <a href="/admin/analytics" className="text-emerald-300 underline underline-offset-2">Analytics</a> for the full accrual report.</p>
             </div>
           )}
@@ -150,7 +150,7 @@ export default function AdminDashboardPage() {
 
       <div className="mt-6 flex items-center gap-2 text-sm text-slate-400">
         <ArrowUpRight size={14} className="text-emerald-300" />
-        {loading ? 'Fetching live Xano metrics…' : dashboard || ledger ? 'Xano live metrics connected.' : 'Xano metrics unavailable.'}
+        {loading ? 'Fetching live ledger metrics…' : dashboard || ledger ? 'Live ledger metrics connected.' : 'Ledger metrics unavailable.'}
       </div>
     </AdminShell>
   )

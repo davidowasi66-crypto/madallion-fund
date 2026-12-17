@@ -28,7 +28,7 @@ export default function ApprovalsPage() {
     try {
       const result = await backfillDepositLedgers(dryRun)
       if (!result) {
-        setRepairError('Xano did not run the deposit-ledger backfill.')
+        setRepairError('Unable to run the deposit-ledger backfill right now.')
         return
       }
       setRepairResult(result)
@@ -42,7 +42,7 @@ export default function ApprovalsPage() {
   }
 
   return <AdminShell eyebrow="Risk and controls" title="Approvals">
-    <SectionCard title="Pending approvals" action={isLoading ? 'Loading Xano data' : error ? 'Xano unavailable' : 'Live Xano data'} icon={ClipboardCheck}>
+    <SectionCard title="Pending approvals" action={isLoading ? 'Loading ledger data' : error ? 'Ledger unavailable' : 'Live ledger data'} icon={ClipboardCheck}>
       <p className="mb-4 max-w-2xl text-xs leading-5 text-slate-400">Every decision records who decided, the reason, and the note in the Xano audit log before money moves.</p>
       <p className="mb-4 max-w-2xl text-xs leading-5 text-amber-200/80">
         If Xano says “different ledger”, the deposit account and the ledger posting account do not match. If it says

@@ -173,7 +173,7 @@ export const POST = handleSchedule(async (metadata) => {
     }
     console.log(JSON.stringify(output))
     if (summary.due > 0 && summary.sent === 0 && summary.failed > 0) {
-      throw new Error('All maturity notifications failed. Check the Xano admin token and permissions.')
+      throw new Error('All maturity notifications failed. Check the ledger admin token and permissions.')
     }
     await recordCronHeartbeat({
       job: 'maturity-notices',

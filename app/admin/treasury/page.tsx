@@ -103,7 +103,7 @@ export default function TreasuryPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Trial balance" action={trialBalance.isLoading ? 'Loading' : trialBalance.data ? 'Live Xano data' : 'Route pending'} icon={Scale}>
+        <SectionCard title="Trial balance" action={trialBalance.isLoading ? 'Loading' : trialBalance.data ? 'Live ledger data' : 'Route pending'} icon={Scale}>
           <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
             <BalanceBadge value={balanced} />
             <span>Debits {money(debits)}</span>
@@ -113,7 +113,7 @@ export default function TreasuryPage() {
           <ReportTable rows={trialRows} empty="No trial-balance rows returned." maxColumns={6} />
         </SectionCard>
 
-        <SectionCard title="Reconciliation" action={reconciliation.isLoading ? 'Loading' : reconciliation.data ? 'Live Xano data' : 'Route pending'} icon={GitCompare}>
+        <SectionCard title="Reconciliation" action={reconciliation.isLoading ? 'Loading' : reconciliation.data ? 'Live ledger data' : 'Route pending'} icon={GitCompare}>
           <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-300">
             <span>Matched {matched == null ? '—' : matched.toLocaleString('en-US')}</span>
             <span className={unmatched ? 'text-amber-300' : 'text-emerald-300'}>Unmatched {unmatched == null ? '—' : unmatched.toLocaleString('en-US')}</span>
@@ -124,7 +124,7 @@ export default function TreasuryPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Profit &amp; loss" action={pnl.isLoading ? 'Loading' : pnl.data ? 'Live Xano data' : 'Route pending'} icon={TrendingUp}>
+        <SectionCard title="Profit &amp; loss" action={pnl.isLoading ? 'Loading' : pnl.data ? 'Live ledger data' : 'Route pending'} icon={TrendingUp}>
           <ReportTable rows={pnlRows} empty="No P&amp;L lines returned." maxColumns={7} />
           {!pnlRows.length && pnl.data && (
             <p className="mt-3 text-xs text-slate-500">
@@ -136,7 +136,7 @@ export default function TreasuryPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Balance sheet position" action={position.isLoading ? 'Loading' : position.data ? 'Live Xano data' : 'Route pending'} icon={Landmark}>
+        <SectionCard title="Balance sheet position" action={position.isLoading ? 'Loading' : position.data ? 'Live ledger data' : 'Route pending'} icon={Landmark}>
           <div className="mb-4 flex flex-wrap gap-3 text-sm text-slate-300">
             <span>Assets {totalAssets == null ? '—' : money(totalAssets)}</span>
             <span>Liabilities {totalLiabilities == null ? '—' : money(totalLiabilities)}</span>

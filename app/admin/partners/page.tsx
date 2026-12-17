@@ -73,7 +73,7 @@ export default function PartnersPage() {
     try {
       const result = await saveAdminPartner({ ...form, ...(editingId ? { id: editingId } : {}) })
       if (!result) {
-        setFailure('Xano did not save this partner.')
+        setFailure('Unable to save this partner right now.')
         return
       }
       setMessage(editingId ? 'Partner updated.' : 'Partner created.')
@@ -105,7 +105,7 @@ export default function PartnersPage() {
         status: settlement.status,
       })
       if (!result) {
-        setFailure('Xano did not record this settlement.')
+        setFailure('Unable to record this settlement right now.')
         return
       }
       setMessage('Partner settlement recorded.')
@@ -128,7 +128,7 @@ export default function PartnersPage() {
       {failure && <div role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{failure}</div>}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
-        <SectionCard title="Partner list" action={isLoading ? 'Loading' : error ? 'Xano unavailable' : `${partners.length} partners`} icon={Handshake}>
+        <SectionCard title="Partner list" action={isLoading ? 'Loading' : error ? 'Ledger unavailable' : `${partners.length} partners`} icon={Handshake}>
           {error ? (
             <p className="text-sm text-red-300">Unable to load partners: {error.message}</p>
           ) : (

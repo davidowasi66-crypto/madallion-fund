@@ -109,7 +109,7 @@ export function DepositProof({
         narration: narration.trim() || undefined,
       })
       if (!result) {
-        setError('Xano did not accept this deposit proof.')
+        setError('Unable to submit this deposit proof right now.')
         return
       }
       if (result.success === false) {

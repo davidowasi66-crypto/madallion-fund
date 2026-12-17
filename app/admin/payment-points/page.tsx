@@ -130,7 +130,7 @@ export default function PaymentPointsPage() {
         max_amount: toMinor(draft.maxMajor) ?? null,
         instructions: draft.instructions?.trim() || undefined,
       })
-      if (!result) return setFailure('Xano did not save this payment point.')
+      if (!result) return setFailure('Unable to save this payment point right now.')
       await mutate()
       setMessage(draft.id ? 'Payment point updated.' : 'Payment point added.')
       setDraft(null)
@@ -159,7 +159,7 @@ export default function PaymentPointsPage() {
         max_amount: endpoint.max_amount ?? null,
         instructions: endpoint.instructions ?? undefined,
       })
-      if (!result) return setFailure('Xano did not change this payment point status.')
+      if (!result) return setFailure('Unable to change this payment point status right now.')
       await mutate()
       setMessage(isPaused(endpoint) ? 'Payment point activated.' : 'Payment point paused.')
     } catch (cause) {
@@ -176,7 +176,7 @@ export default function PaymentPointsPage() {
     setFailure('')
     try {
       const result = await archivePaymentEndpoint(confirmArchive.id)
-      if (!result) return setFailure('Xano did not archive this payment point.')
+      if (!result) return setFailure('Unable to archive this payment point right now.')
       await mutate()
       setMessage('Payment point archived.')
       setConfirmArchive(null)
@@ -221,7 +221,7 @@ export default function PaymentPointsPage() {
 
       <div className="mt-6 space-y-6">
         {isLoading ? (
-          <SectionCard title="Payment points" action="Loading Xano data" icon={Coins}><p className="py-8 text-center text-sm text-slate-400">Loading payment points from Xano…</p></SectionCard>
+          <SectionCard title="Payment points" action="Loading ledger data" icon={Coins}><p className="py-8 text-center text-sm text-slate-400">Loading payment points from the ledger…</p></SectionCard>
         ) : grouped.length === 0 ? (
           <SectionCard title="Payment points" action="No rows" icon={Coins}><p className="py-8 text-center text-sm text-slate-400">No payment points yet. Add the first deposit address.</p></SectionCard>
         ) : grouped.map(([asset, rows]) => (

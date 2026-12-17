@@ -20,14 +20,14 @@ function resolveRequestUrl(path: string) {
   const match = path.match(/^\/api:([^/]+)(\/.*)?$/)
   if (!match) {
     const origin = normalizeOrigin(XANO_BASE_URL)
-    if (!origin) throw new Error("Xano is not configured")
+    if (!origin) throw new Error("Ledger service is not configured")
     return `${origin}${path}`
   }
   const [, requestedGroup, suffix = ""] = match
   const group = requestedGroup === "admin-api" ? "yYNRHo4K" : requestedGroup
   if (typeof window !== "undefined") return `/api/xano/${group}${suffix}`
   const origin = normalizeOrigin(API_GROUPS[requestedGroup] || API_GROUPS[group] || XANO_BASE_URL)
-  if (!origin) throw new Error(`Xano API group ${group} is not configured`)
+  if (!origin) throw new Error(`Ledger API group ${group} is not configured`)
   return `${origin}/api:${group}${suffix}`
 }
 
@@ -60,14 +60,14 @@ export async function xanoRequest<T>(path: string, options: RequestInit = {}, to
   try {
     response = await fetch(url, { ...options, signal: options.signal ?? controller.signal, headers: buildXanoHeaders(token, options), credentials: "include", cache: options.cache ?? "no-store" })
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw new Error("Xano request timed out. Please try again.")
+    if (error instanceof DOMException && error.name === "AbortError") throw new Error("The request timed out. Please try again.")
     throw error
   } finally { clearTimeout(timeout) }
   if (!response.ok) {
     const text = await response.text().catch(() => "")
     let message = text
     try { const parsed = JSON.parse(text); message = parsed?.message || parsed?.error || text } catch { /* Keep plain response text. */ }
-    throw new Error(`${response.status}: ${message || "Xano request failed"}`)
+    throw new Error(`${response.status}: ${message || "Ledger request failed"}`)
   }
   const contentType = response.headers.get("content-type") ?? ""
   if (!contentType.includes("application/json")) return (await response.text()) as unknown as T

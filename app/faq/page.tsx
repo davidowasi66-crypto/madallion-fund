@@ -8,7 +8,7 @@ import {
   REFERRAL_DAILY_CREDITED_LIMIT,
   SELF_REFERRAL_MAX_LINKED_ACCOUNTS,
 } from '@/lib/referral-rewards'
-import { MIN_WITHDRAWAL_USDT, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
+import { MIN_DEPOSIT_USDT, MIN_WITHDRAWAL_USDT, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 import { EARLY_EXIT_FEE_PCT, formatFeePct } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { SiteHeader } from '@/components/site-header'
@@ -27,6 +27,11 @@ const items: Array<{ q: string; a: string; category: Exclude<Category, 'All'> }>
     category: 'Basics',
     q: 'Are returns guaranteed?',
     a: 'No. Investment always involves risk. Any projections on this site are illustrative and should never be read as a promise of performance.',
+  },
+  {
+    category: 'Basics',
+    q: 'How are deposits and custody handled?',
+    a: `Direct USDT deposits are supported on BEP20, Polygon, and TRC20. Other coins auto-convert to USDT through OxaPay. Deposits start at ${MIN_DEPOSIT_USDT} USDT. Custody is split 80% cold / 20% hot, and every movement is recorded on the double-entry ledger.`,
   },
   {
     category: 'Basics',

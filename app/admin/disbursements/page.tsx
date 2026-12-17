@@ -27,7 +27,7 @@ export default function DisbursementsPage() {
 
       <SectionCard
         title="Payout queue"
-        action={isLoading ? 'Loading' : error ? 'Xano unavailable' : `${rows.length} rows`}
+        action={isLoading ? 'Loading' : error ? 'Ledger unavailable' : `${rows.length} rows`}
         icon={Send}
       >
         <div className="mb-4 flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">

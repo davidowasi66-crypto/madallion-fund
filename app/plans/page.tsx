@@ -9,6 +9,8 @@ import { PlanComparisonTable } from '@/components/plan-comparison-table'
 import { PlanCalculator } from '@/components/investment-widgets'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
 import { getXanoSession } from '@/lib/xano-auth'
+import { EARLY_EXIT_FEE_PCT } from '@/lib/fee-schedule'
+import { MIN_DEPOSIT_USDT, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { SiteHeader } from '@/components/site-header'
@@ -65,10 +67,19 @@ export default function PlansPage() {
         <div className="mt-10">
           <ActivityTicker variant="landing" />
         </div>
-        <p className="mt-10 text-xs leading-5 text-[#9EB0A8]">
-          Returns shown are illustrative targets, not guarantees. Investment involves risk and capital may be at risk.{' '}
-          {sourceNote}
-        </p>
+        <div className="mt-10 space-y-2 text-xs leading-5 text-[#9EB0A8]">
+          <p>
+            Returns shown are illustrative targets, not guarantees. Investment involves risk and capital may be at risk.{' '}
+            {sourceNote}
+          </p>
+          <p>
+            Direct USDT deposits are supported on BEP20, Polygon, and TRC20; other coins auto-convert to USDT. Deposits start at {MIN_DEPOSIT_USDT} USDT.
+            Custody is split 80% cold / 20% hot, every movement is recorded on the double-entry ledger, and a partial early exit carries a {EARLY_EXIT_FEE_PCT}% penalty on the exited amount.
+          </p>
+          <p>
+            Withdrawal rail minimums: Polygon {WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 {WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 {WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT. The first Polygon withdrawal is free.
+          </p>
+        </div>
       </div>
       {hasSession && <MemberTabBar />}
       </main>

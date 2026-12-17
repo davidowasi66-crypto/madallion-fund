@@ -73,7 +73,7 @@ function resolveRequestUrl(path: string) {
   const match = path.match(/^\/api:([^/]+)(\/.*)?$/)
   if (!match) {
     const origin = normalizeOrigin(XANO_BASE_URL)
-    if (!origin) throw new Error("Xano is not configured")
+    if (!origin) throw new Error("Ledger service is not configured")
     return `${origin}${path}`
   }
 
@@ -82,7 +82,7 @@ function resolveRequestUrl(path: string) {
   if (typeof window !== "undefined") return `/api/xano/${group}${suffix}`
   const configuredGroupUrl = API_GROUPS[requestedGroup] || API_GROUPS[group] || XANO_BASE_URL
   const origin = normalizeOrigin(configuredGroupUrl)
-  if (!origin) throw new Error(`Xano API group ${group} is not configured`)
+  if (!origin) throw new Error(`Ledger API group ${group} is not configured`)
   return `${origin}/api:${group}${suffix}`
 }
 
@@ -134,7 +134,7 @@ function userIdFrom(payload: any): string {
 }
 
 export function normalizeAuthSession(payload: any) {
-  if (payload?.authenticated !== true) throw new Error(String(payload?.message || payload?.error || "Xano did not establish an authenticated session."))
+  if (payload?.authenticated !== true) throw new Error(String(payload?.message || payload?.error || "Authentication session could not be established. Please try again."))
   return { authenticated: true as const, user_id: userIdFrom(payload) }
 }
 
@@ -188,7 +188,7 @@ function endpoint(path: string) { return resolveRequestUrl(path) }
 
 async function xanoRequestFromBase<T>(baseUrl: string, path: string, init: RequestInit = {}, options: { auth?: boolean } = {}): Promise<T> {
   const base = baseUrl.trim().replace(/\/$/, '')
-  if (!base) throw new Error('Xano payments API is not configured')
+  if (!base) throw new Error('Payments API is not configured')
   const headers = new Headers(init.headers ?? {})
   if (options.auth && typeof window !== 'undefined' && !getXanoSession()?.authenticated) throw new Error('Not authenticated')
   headers.delete('Authorization')
@@ -321,7 +321,7 @@ async function executeRequest<T>(
       if (error instanceof DOMException && error.name === 'AbortError') {
         fetchError = init.signal?.aborted
           ? new DOMException('Aborted', 'AbortError')
-          : new Error('Xano request timed out. Please try again.')
+          : new Error('The request timed out. Please try again.')
       } else {
         fetchError = error instanceof Error ? error : new Error(String(error))
       }
@@ -340,7 +340,7 @@ async function executeRequest<T>(
       throw fetchError
     }
 
-    if (!response) throw lastError ?? new Error('Xano request failed')
+    if (!response) throw lastError ?? new Error('Request failed. Please try again.')
 
     if (response.status === 429) {
       const cooldown = Math.min(
@@ -371,7 +371,7 @@ async function executeRequest<T>(
     return body as T
   }
 
-  throw lastError ?? new Error('Xano request failed')
+  throw lastError ?? new Error('Request failed. Please try again.')
 }
 
 export async function xanoRequest<T>(path: string, init: RequestInit = {}, options: { auth?: boolean } = {}): Promise<T> {

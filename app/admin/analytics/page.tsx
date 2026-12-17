@@ -143,7 +143,7 @@ export default function AumTvlPage() {
           )}
         </SectionCard>
 
-        <SectionCard title="Interest forecast" action={forecastLoading ? 'Loading' : 'Live Xano data'} icon={CalendarClock}>
+        <SectionCard title="Interest forecast" action={forecastLoading ? 'Loading' : 'Live ledger data'} icon={CalendarClock}>
           <dl className="space-y-3 text-sm">
             {[
               ['Daily interest due', money(forecast?.daily_interest_due)],

@@ -183,7 +183,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         ...(plan.cancel_before_days != null ? { cancel_before_days: plan.cancel_before_days } : {}),
       })
       if (!result) {
-        setError('Xano did not accept this investment.')
+        setError('Unable to activate this plan right now. Please verify your balance and try again.')
         return
       }
       clearPendingPlan()

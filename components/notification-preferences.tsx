@@ -74,7 +74,7 @@ export function NotificationPreferences() {
       }
       const saved = await saveNotificationPreferences(payload)
       if (!saved) {
-        setSaveError('Xano did not save these notification preferences.')
+        setSaveError('Unable to save notification preferences right now.')
         return
       }
       setForm({ ...saved })

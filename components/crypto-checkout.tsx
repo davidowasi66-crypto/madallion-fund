@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, Info, Loader2, ShieldCheck } from 'lucide-react'
-import { verifyCryptoOrder, verifyDeposit } from '@/lib/payment-operations-api'
-import { getDepositAddress } from '@/lib/deposit-address'
-import { NETWORK_LABELS, supportsAutomatedCryptApi, type CryptoNetwork } from '@/lib/stablecoins'
+import { verifyCryptoOrder } from '@/lib/payment-operations-api'
+import { NETWORK_LABELS, type CryptoNetwork } from '@/lib/stablecoins'
 import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { forgetPendingDeposit, rememberPendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
 import { CoinBadgeIcon } from '@/components/brand-mark'
@@ -39,7 +38,7 @@ const DIRECT_NETWORKS: CryptoNetwork[] = ['BEP20', 'POLYGON', 'TRC20']
 
 const statusClass = (status: string) => {
   if (status === 'paid') return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-  if (status === 'pending') return 'border-amber-400/30 bg-amber-400/10 text-amber-300'
+  if (status === 'pending' || status === 'pending_review') return 'border-amber-400/30 bg-amber-400/10 text-amber-300'
   if (status === 'expired' || status === 'failed') return 'border-rose-400/30 bg-rose-400/10 text-rose-300'
   return 'border-slate-600/40 bg-slate-700/40 text-slate-300'
 }
@@ -123,8 +122,10 @@ export function CryptoCheckout({
 
   useEffect(() => {
     if (!selectedCoin) return
-    if (!selectedCoin.networks.some((item) => item.id === multiNetwork)) setMultiNetwork(selectedCoin.networks[0]?.id ?? '')
-  }, [multiNetwork, selectedCoin])
+    setMultiNetwork((current) =>
+      selectedCoin.networks.some((item) => item.id === current) ? current : selectedCoin.networks[0]?.id ?? '',
+    )
+  }, [selectedCoin])
 
   useEffect(() => { onNetworkChange?.(network) }, [network, onNetworkChange])
 
@@ -181,31 +182,6 @@ export function CryptoCheckout({
     setNow(Date.now())
     const depositNetwork = preferredNetwork(value, network) ?? network
     try {
-      if (!supportsAutomatedCryptApi(DIRECT_ASSET, depositNetwork)) {
-        const info = await getDepositAddress(DIRECT_ASSET, depositNetwork)
-        if (!info.configured || !info.address) throw new Error(`No active ${DIRECT_ASSET} deposit address is configured for ${NETWORK_LABELS[depositNetwork]}.`)
-        if (info.min_amount > 0 && value * 100 < info.min_amount) {
-          throw new Error(`The minimum ${DIRECT_ASSET} deposit on ${NETWORK_LABELS[depositNetwork]} is ${(info.min_amount / 100).toLocaleString('en-US')} ${DIRECT_ASSET}.`)
-        }
-        const staticOrderId = `static_${depositNetwork}_${Date.now()}`
-        setPayment({
-          order_id: staticOrderId,
-          network: depositNetwork,
-          currency: DIRECT_ASSET,
-          address_in: info.address,
-          amount: value,
-          minimum: info.min_amount > 0 ? String(info.min_amount / 100) : undefined,
-          order_status: 'pending',
-          provider: 'static',
-          instructions: info.instructions,
-          confirmations: info.confirmations,
-          expires_at: null,
-        })
-        setStatus('pending')
-        setQr(await QRCode.toDataURL(info.address, { margin: 1, width: 240 }))
-        onOrderCreated?.(rememberPendingDeposit({ order_id: staticOrderId, network: depositNetwork, asset: DIRECT_ASSET, amount: value, status: 'pending_review', provider: 'static', user_id: userId }))
-        return
-      }
       const res = await fetch('/api/crypto/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -214,12 +190,13 @@ export function CryptoCheckout({
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Unable to create payment')
       const expiry = data.expires_at ? Date.parse(data.expires_at) : NaN
+      const initialStatus = data.provider === 'static' ? 'pending_review' : data.order_status ?? 'pending'
       setPayment(data as Payment)
-      setStatus(data.order_status ?? 'pending')
-      setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
+      setStatus(initialStatus)
+      setExpiresAt(data.provider === 'static' ? null : Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
       setNow(Date.now())
       setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
-      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: depositNetwork, asset: DIRECT_ASSET, amount: value, status: data.order_status ?? 'pending', provider: data.provider, user_id: userId }))
+      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: depositNetwork, asset: DIRECT_ASSET, amount: value, status: initialStatus, provider: data.provider, user_id: userId }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong')
     } finally {
@@ -279,11 +256,11 @@ export function CryptoCheckout({
     try {
       const res = await fetch(`/api/crypto/status?orderId=${encodeURIComponent(payment.order_id)}`)
       const data = await res.json()
-      if (res.ok && data.status === 'paid') {
+      if (res.ok && (data.status === 'paid' || data.ledger_status === 'credited')) {
         setStatus('paid')
         notifyVerified(payment.amount ?? null)
-      } else if (res.ok && data.status) {
-        setStatus(data.status)
+      } else if (res.ok && (data.status || data.ledger_status)) {
+        setStatus(data.ledger_status === 'pending_review' ? 'pending_review' : data.status)
       }
       return data
     } catch {
@@ -341,24 +318,16 @@ export function CryptoCheckout({
     setVerifying(true)
     setVerifyMessage('')
     try {
-      if (payment.provider === 'static') {
-        const result = await verifyDeposit({ reference: txHash.trim(), orderId: payment.order_id, expectedAmount: payment.amount, network: payment.network, asset: payment.currency })
-        if (result.success || result.verified || result.auto_credit?.credited) {
-          setStatus('paid')
-          setVerifyMessage('Payment verified and credited to your wallet.')
-          notifyVerified(payment.amount ?? null)
-        } else {
-          setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
-        }
+      const result = await verifyCryptoOrder(payment.order_id, txHash.trim(), { expectedAmount: payment.amount, network: payment.network, asset: payment.currency })
+      if (result.credited || result.already_processed) {
+        setStatus('paid')
+        setVerifyMessage('Payment verified and credited to your wallet.')
+        notifyVerified(payment.amount ?? null)
+      } else if (result.review_required || result.submitted) {
+        setStatus('pending_review')
+        setVerifyMessage(result.message || 'Static deposit claim submitted for admin review.')
       } else {
-        const result = await verifyCryptoOrder(payment.order_id, txHash.trim(), { expectedAmount: payment.amount, network: payment.network, asset: payment.currency })
-        if (result.credited) {
-          setStatus('paid')
-          setVerifyMessage('Payment verified and credited to your wallet.')
-          notifyVerified(payment.amount ?? null)
-        } else {
-          setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
-        }
+        setVerifyMessage(result.reason || 'Payment is not confirmed yet. Try again after more confirmations.')
       }
     } catch (cause) {
       setVerifyMessage(cause instanceof Error ? cause.message : 'Verification failed')
@@ -503,10 +472,14 @@ export function CryptoCheckout({
             </div>
             <div className="min-w-0">
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>{status || 'pending'}</span>
+                <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>{status === 'pending_review' ? 'Pending review' : status || 'pending'}</span>
                 <span className="text-xs text-[#9EB0A8]">{networkShort}</span>
                 {payment.provider === 'oxapay' ? <span className="text-xs text-[#9EB0A8]">OxaPay auto-convert</span> : null}
+                {status !== 'paid' ? (
+                  <button type="button" onClick={() => void refreshStatus()} className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-medium text-[#D9E2DE] hover:border-[#C7A566]/50">Refresh status</button>
+                ) : null}
               </div>
+              {payment.minimum ? <p className="mb-3 text-xs text-[#9EB0A8]">Minimum: {payment.minimum} {payment.provider === 'oxapay' ? payment.pay_currency ?? payment.currency : payment.currency}.</p> : null}
               {status !== 'paid' && remainingMs != null && (
                 <div className={`mb-3 flex flex-wrap items-center gap-2 text-xs ${quoteExpired ? 'text-rose-300' : 'text-[#9EB0A8]'}`}>
                   <span className={`rounded-full border px-2 py-0.5 font-semibold ${quoteExpired ? 'border-rose-400/40 bg-rose-400/10' : 'border-white/10 bg-white/5'}`}>

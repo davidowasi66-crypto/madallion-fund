@@ -19,7 +19,7 @@ export default function CommandCentrePage() {
   return (
     <AdminShell eyebrow="Admin operations" title="Command Centre">
       <div className="grid gap-4 md:grid-cols-4">
-        <Metric label="Active principal" value={isLoading ? '…' : value(data?.aum.active_principal)} detail="Returned by Xano" tone="good" />
+        <Metric label="Active principal" value={isLoading ? '…' : value(data?.aum.active_principal)} detail="Returned by the ledger" tone="good" />
         <Metric label="Assets" value={isLoading ? '…' : value(data?.position.assets.total)} detail="Current position" />
         <Metric label="Pending approvals" value={isLoading ? '…' : String(data?.counts.total_pending_approvals ?? '—')} detail="Deposits and withdrawals" tone="warn" />
         <Metric label="Active investors" value={isLoading ? '…' : String(data?.counts.active_investors ?? '—')} detail="Current accounts" />
@@ -38,7 +38,7 @@ export default function CommandCentrePage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Position" action={error ? 'Xano unavailable' : 'Live Xano data'}>
+        <SectionCard title="Position" action={error ? 'Ledger unavailable' : 'Live ledger data'}>
           <dl className="space-y-3 text-sm">
             {[['Liabilities', data?.position.liabilities.total], ['Equity', data?.position.equity.net], ['Interest accrued today', data?.today.interest_accrued]].map(([label, amount]) => (
               <div key={String(label)} className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -48,7 +48,7 @@ export default function CommandCentrePage() {
             ))}
           </dl>
         </SectionCard>
-        <SectionCard title="Alerts" action="Returned by Xano">
+        <SectionCard title="Alerts" action="Returned by the ledger">
           <div className="space-y-3">
             {(data?.alerts ?? []).map((alert, index) => (
               <div key={`${alert.message}-${index}`} className={`rounded-lg border p-3 text-sm ${alert.severity === 'critical' ? 'border-red-500/20 bg-red-500/5 text-red-200' : 'border-amber-500/20 bg-amber-500/5 text-amber-200'}`}>

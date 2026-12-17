@@ -40,7 +40,7 @@ export function ApprovalDecisionForm({
       })
 
       if (!result) {
-        setError('Xano did not accept this approval decision. The request remains pending.')
+        setError('Unable to record this approval decision right now. The request remains pending.')
         return
       }
       if (result.status === 'failed') {

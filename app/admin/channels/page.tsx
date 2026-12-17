@@ -64,7 +64,7 @@ export default function MoneyChannelsPage() {
         bank_account_number: draft.bank_account_number?.trim() || undefined,
       })
       if (!result) {
-        setFailure('Xano did not save this channel.')
+        setFailure('Unable to save this channel right now.')
         return
       }
       await mutate()
@@ -84,7 +84,7 @@ export default function MoneyChannelsPage() {
     try {
       const result = await toggleMoneyChannel(channel.id, isPaused(channel) ? 'active' : 'paused')
       if (!result) {
-        setFailure('Xano did not change this channel status.')
+        setFailure('Unable to change this channel status right now.')
         return
       }
       await mutate()
@@ -104,7 +104,7 @@ export default function MoneyChannelsPage() {
     try {
       const result = await deleteMoneyChannel(confirmDelete.id)
       if (!result) {
-        setFailure('Xano did not delete this channel.')
+        setFailure('Unable to delete this channel right now.')
         return
       }
       await mutate()
@@ -143,7 +143,7 @@ export default function MoneyChannelsPage() {
       {error && <div role="alert" className="mt-5 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">Unable to load channels: {error.message}</div>}
 
       <div className="mt-6">
-        <SectionCard title="Channel catalogue" action={isLoading ? 'Loading' : pending ? 'Xano route pending' : `${channels.length} channels`} icon={Network}>
+        <SectionCard title="Channel catalogue" action={isLoading ? 'Loading' : pending ? 'Route pending' : `${channels.length} channels`} icon={Network}>
           {pending ? (
             <p className="py-8 text-center text-sm text-slate-400">
               No money channels were returned. The forms still use the built-in channels.

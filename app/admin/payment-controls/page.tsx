@@ -98,7 +98,7 @@ export default function PaymentControlsPage() {
         sweep_threshold: Math.round(threshold * 100),
         notes: form.notes.trim() || undefined,
       })
-      if (!result) return setFailure('Xano did not save payment controls.')
+      if (!result) return setFailure('Unable to save payment controls right now.')
       setMessage('Payment controls saved. The changes apply to the next verified deposit and fee split run.')
       await settingsSwr.mutate()
     } catch (cause) {
@@ -157,7 +157,7 @@ export default function PaymentControlsPage() {
         enabled: draft.enabled,
         note: draft.note.trim() || undefined,
       })
-      if (!result) return setFailure('Xano did not save this sweep target.')
+      if (!result) return setFailure('Unable to save this sweep target right now.')
       await targetsSwr.mutate()
       setMessage('Sweep target saved.')
       setDraft(null)
@@ -194,7 +194,7 @@ export default function PaymentControlsPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
-        <SectionCard title="Automation switches" action={settingsSwr.isLoading ? 'Loading' : 'Xano-backed'} icon={ShieldCheck}>
+        <SectionCard title="Automation switches" action={settingsSwr.isLoading ? 'Loading' : 'Ledger-backed'} icon={ShieldCheck}>
           {!form ? (
             <p className="py-8 text-center text-sm text-slate-400">Loading payment controls from Xano…</p>
           ) : (

@@ -7,7 +7,7 @@ const GROUP_ENV: Record<string, string | undefined> = {
 
 function groupOrigin(group: string): string {
   const configured = GROUP_ENV[group]?.trim()
-  if (!configured) throw new Error(`Xano group ${group} is not configured`)
+  if (!configured) throw new Error(`Ledger group ${group} is not configured`)
   return configured.replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
 }
 
@@ -39,7 +39,7 @@ async function request<T>(group: string, path: string, token: string | undefined
     const text = await response.text()
     let body: any = null
     try { body = text ? JSON.parse(text) : null } catch { body = text }
-    if (!response.ok) throw new Error(`${response.status}: ${body?.message || body?.error || 'Xano request failed'}`)
+    if (!response.ok) throw new Error(`${response.status}: ${body?.message || body?.error || 'Ledger request failed'}`)
     return body as T
   } finally {
     clearTimeout(timeout)
@@ -62,7 +62,7 @@ export async function getXanoServiceToken(): Promise<string> {
     body: JSON.stringify({ email, username: email, password }),
   })
   const token = findToken(payload)
-  if (!token) throw new Error('Xano login did not return an authentication token.')
+  if (!token) throw new Error('Authentication session could not be created. Please try again.')
   return token
 }
 

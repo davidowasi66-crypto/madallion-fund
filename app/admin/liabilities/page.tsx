@@ -256,7 +256,7 @@ export default function LiabilitiesPage() {
                 </div>
               </div>
             ))}
-            {!isLoading && liabilityMix.length === 0 && <p className="text-sm text-slate-500"><Inbox size={16} className="mr-2 inline text-slate-600" />No liability chart returned by Xano.</p>}
+            {!isLoading && liabilityMix.length === 0 && <p className="text-sm text-slate-500"><Inbox size={16} className="mr-2 inline text-slate-600" />No liability chart returned by the ledger.</p>}
           </div>
         </SectionCard>
 
@@ -312,7 +312,7 @@ export default function LiabilitiesPage() {
           </div>
         </SectionCard>
 
-        <SectionCard title="Channel performance" action={liabilityReport.data ? 'Xano lifetime totals' : deposits.isLoading || withdrawals.isLoading ? 'Loading' : `${effectiveChannels.length} channels`} icon={Network}>
+        <SectionCard title="Channel performance" action={liabilityReport.data ? 'Lifetime totals' : deposits.isLoading || withdrawals.isLoading ? 'Loading' : `${effectiveChannels.length} channels`} icon={Network}>
           <div className="mb-3 flex justify-end">
             <CsvDownloadButton
               filename={`channel-performance-${new Date().toISOString().slice(0, 10)}.csv`}
@@ -365,7 +365,7 @@ export default function LiabilitiesPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Liability report" action={liabilityReport.isLoading ? 'Loading' : liabilityReport.data ? 'Live Xano data' : 'Unavailable'} icon={FileText}>
+        <SectionCard title="Liability report" action={liabilityReport.isLoading ? 'Loading' : liabilityReport.data ? 'Live ledger data' : 'Unavailable'} icon={FileText}>
           <div className="mb-3 flex justify-end">
             <CsvDownloadButton
               filename={`liability-report-${new Date().toISOString().slice(0, 10)}.csv`}
@@ -381,7 +381,7 @@ export default function LiabilitiesPage() {
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Live treasury reserve & rail health" action={railHealth.isLoading ? 'Loading' : 'Crypto Chief · Xano'} icon={ShieldCheck}>
+        <SectionCard title="Live treasury reserve & rail health" action={railHealth.isLoading ? 'Loading' : 'Crypto Chief · Ledger'} icon={ShieldCheck}>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <p className="max-w-3xl text-xs leading-5 text-slate-400">
               Hot and cold USDT balances are read from Crypto Chief. Maturities come from the Xano investment ledger; unmatched

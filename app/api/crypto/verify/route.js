@@ -92,7 +92,7 @@ export async function POST(request) {
   }
 
   const origin = xanoOrigin()
-  if (!origin) return NextResponse.json({ error: 'Xano is not configured' }, { status: 500 })
+  if (!origin) return NextResponse.json({ error: 'Ledger service is not configured' }, { status: 500 })
 
   const response = await fetch(`${origin}/api:dKuEO75q/payments/verify-deposit`, {
     method: 'POST',
@@ -102,6 +102,7 @@ export async function POST(request) {
       order_id: orderId,
       ...(Number.isFinite(expectedAmount) && expectedAmount > 0 ? { expected_amount: expectedAmount } : {}),
       ...(network ? { network } : {}),
+      ...(order.address_in ? { address_in: order.address_in } : {}),
       asset,
       user_id: order.user_id ?? undefined,
     }),
@@ -127,10 +128,13 @@ export async function POST(request) {
   )
 
   if (credited) {
+    const valueCoin = result?.value_coin ?? result?.amount ?? null
     await store.updateOrder(orderId, {
       status: 'paid',
       txid_in: txHash,
       ledger_status: result?.auto_credit?.credited ? 'credited' : 'verified',
+      ...(valueCoin != null ? { value_coin: valueCoin } : {}),
+      paid_at: order.paid_at ?? new Date().toISOString(),
     }).catch(() => {})
 
     if (process.env.TELEGRAM_POST_DEPOSITS === 'true') {

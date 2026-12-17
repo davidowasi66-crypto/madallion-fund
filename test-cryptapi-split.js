@@ -18,6 +18,7 @@ const baseEnv = {
   CRYPTAPI_TICKER_POLYGON_USDC: 'polygon/usdc',
   CC_VAULT_ADDRESS_BSC: '0xHOTBSC',
   CC_VAULT_ADDRESS_TRON: 'THOTTRON',
+  CC_VAULT_ADDRESS_POLYGON: '0xHOTPOLY',
   CRYPTAPI_COLD_WALLET_BSC: '0xCOLDBSC',
   CRYPTAPI_COLD_WALLET_TRON: 'TCOLDTRON',
   CRYPTAPI_COLD_WALLET_POLYGON: '0xCOLDPOLY',
@@ -48,8 +49,15 @@ assert.equal(cryptoChiefNetworkFor(cfg, 'POLYGON'), 'POLYGON_MAINNET')
 assert.equal(tokenContractFor(cfg, 'POLYGON', 'USDC'), '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359')
 assert.equal(tokenContractFor(cfg, 'POLYGON', 'USDT'), '0xc2132D05D31c914a87C6611C10748AEb04B58e8F')
 assert.equal(tokenContractFor(cfg, 'ERC20', 'USDT'), '0xdAC17F958D2ee523a2206206994597C13D831ec7')
-assert.equal(vaultAddressFor(cfg, 'POLYGON'), '0xHOTBSC')
+assert.equal(vaultAddressFor(cfg, 'POLYGON'), '0xHOTPOLY')
 console.log('PASS Polygon and ERC20 payout rails resolve')
+
+const noPolygonVault = getConfig({ ...baseEnv, CC_VAULT_ADDRESS_POLYGON: '', CC_VAULT_ADDRESS: '0xGENERIC' })
+assert.equal(vaultAddressFor(noPolygonVault, 'POLYGON'), null)
+assert.equal(vaultAddressFor(noPolygonVault, 'BEP20'), '0xHOTBSC')
+const noTronVault = getConfig({ ...baseEnv, CC_VAULT_ADDRESS_TRON: '', CC_VAULT_ADDRESS: '0xGENERIC' })
+assert.equal(vaultAddressFor(noTronVault, 'TRC20'), null)
+console.log('PASS TRON and Polygon refuse generic EVM vault fallbacks')
 
 const oxaRaw = JSON.stringify({ status: 'paid', order_id: 'oxa_test' })
 const oxaSecret = 'test-secret'

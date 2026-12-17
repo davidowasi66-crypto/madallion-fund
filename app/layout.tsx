@@ -20,21 +20,21 @@ const bodyFont = Manrope({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'),
-  title: 'Madallion Fund — Structured USDT & USDC Yield',
+  title: 'Madallion Fund — Structured USDT & Crypto Yield',
   description:
-    'Structured USDT and USDC yield backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.',
+    'Structured USDT and crypto yield with direct USDT deposits on BEP20, Polygon, and TRC20, multi-coin auto-conversion, 80/20 cold-hot custody, and double-entry ledger tracking. Compare rates, terms, minimums, and maturity dates before you commit.',
   openGraph: {
-    title: 'Madallion Fund — Structured USDT & USDC Yield',
+    title: 'Madallion Fund — Structured USDT & Crypto Yield',
     description:
-      'Backed by a double-entry ledger and verifiable payouts. Compare plan terms before you commit and track every account movement in one place.',
+      'Direct USDT on BEP20, Polygon, and TRC20, multi-coin auto-conversion, 80/20 cold-hot custody, and a double-entry ledger for every movement. Compare plan terms before you commit.',
     type: 'website',
     siteName: 'Madallion Fund',
-    images: [{ url: '/images/madallion-og-share.jpg', width: 1200, height: 675, alt: 'Madallion Fund structured USDT and USDC yield' }],
+    images: [{ url: '/images/madallion-og-share.jpg', width: 1200, height: 675, alt: 'Madallion Fund structured USDT and crypto yield' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Madallion Fund — Structured USDT & USDC Yield',
-    description: 'Structured stablecoin yield with ledger-backed account activity and verified crypto payouts.',
+    title: 'Madallion Fund — Structured USDT & Crypto Yield',
+    description: 'Structured USDT and crypto yield with direct USDT rails, multi-coin auto-conversion, 80/20 cold-hot custody, and ledger-backed account activity.',
     images: ['/images/madallion-og-share.jpg'],
   },
   icons: {

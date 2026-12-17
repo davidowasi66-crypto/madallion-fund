@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Award, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Award, Bell, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, Trash2, Wallet } from 'lucide-react'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { clearXanoSession, getXanoSession, xanoDeleteAccount, xanoRequestReset } from '@/lib/xano-auth'
 import { getSiteSession } from '@/lib/site-session'
@@ -86,7 +86,7 @@ export default function AccountSettingsPage() {
       clearXanoSession()
       window.setTimeout(() => router.replace('/login?deleted=1'), 2400)
     } catch (cause) {
-      setDeleteError(memberSafeError(cause, 'Unable to delete your account. Resolve any active balance, investment, or pending transfer first.'))
+      setDeleteError(memberSafeError(cause, 'Unable to delete your account. Resolve any active balance, investment, or pending deposit or withdrawal first.'))
     } finally {
       setDeleteBusy(false)
     }
@@ -113,12 +113,12 @@ export default function AccountSettingsPage() {
         </div>
 
         <header className="mt-6">
-          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#b9f47f]">Account</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#C7A566]">Account</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Settings and security</h1>
-          <p className="mt-2 text-sm leading-6 text-[#a8c7b8]">Manage password recovery and permanently close your Madallion account.</p>
+          <p className="mt-2 text-sm leading-6 text-[#a8c7b8]">Manage your payout wallet, notifications, password recovery, and account closure in one place.</p>
         </header>
 
-        <section className="mt-6 rounded-3xl border border-white/10 bg-[#0a211e] p-5" aria-labelledby="profile-title">
+        <section className="soft-3d-dark mt-6 rounded-3xl border border-[#C7A566]/20 bg-[#0B2420] p-5" aria-labelledby="profile-title">
           <h2 id="profile-title" className="text-sm font-semibold text-white">Profile</h2>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
@@ -132,9 +132,28 @@ export default function AccountSettingsPage() {
           </dl>
         </section>
 
-        <section className="mt-4 rounded-3xl border border-white/10 bg-[#0a211e] p-5" aria-labelledby="certificates-title">
+        <section className="mt-4 grid gap-3 sm:grid-cols-2" aria-label="Account quick actions">
+          <Link href="/dashboard/wallet" className="soft-3d-dark group rounded-3xl border border-[#C7A566]/20 bg-[#0B2420] p-5 transition hover:border-[#C7A566]/45">
+            <span className="flex size-10 items-center justify-center rounded-full bg-[#C7A566]/10 text-[#E7D3A1]">
+              <Wallet size={18} aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Payments</p>
+            <h2 className="mt-1 text-sm font-semibold text-white">Saved payout wallet</h2>
+            <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">Review or update the USDT wallet that receives withdrawals.</p>
+          </Link>
+          <Link href="/dashboard/notifications" className="soft-3d-dark group rounded-3xl border border-[#C7A566]/20 bg-[#0B2420] p-5 transition hover:border-[#C7A566]/45">
+            <span className="flex size-10 items-center justify-center rounded-full bg-[#C7A566]/10 text-[#E7D3A1]">
+              <Bell size={18} aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Preferences</p>
+            <h2 className="mt-1 text-sm font-semibold text-white">Notification preferences</h2>
+            <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">Choose which account, maturity, and payout updates reach you.</p>
+          </Link>
+        </section>
+
+        <section className="soft-3d-dark mt-4 rounded-3xl border border-[#C7A566]/20 bg-[#0B2420] p-5" aria-labelledby="certificates-title">
           <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#b9f47f]/10 text-[#b9f47f]">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#C7A566]/10 text-[#E7D3A1]">
               <Award size={18} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -147,9 +166,9 @@ export default function AccountSettingsPage() {
           </div>
         </section>
 
-        <section className="mt-4 rounded-3xl border border-white/10 bg-[#0a211e] p-5" aria-labelledby="recovery-title">
+        <section className="soft-3d-dark mt-4 rounded-3xl border border-[#C7A566]/20 bg-[#0B2420] p-5" aria-labelledby="recovery-title">
           <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#b9f47f]/10 text-[#b9f47f]">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#C7A566]/10 text-[#E7D3A1]">
               <KeyRound size={18} aria-hidden="true" />
             </span>
             <div>
@@ -205,7 +224,7 @@ export default function AccountSettingsPage() {
                   Withdraw your active wallet balance before deleting.
                 </p>
                 <p className="mt-1">
-                  Any active wallet balance, accrued interest, or pending transfers cannot be recovered after account deletion. There is no claim process for funds left in the account.
+                  Any active wallet balance, accrued interest, or pending deposit or withdrawal cannot be recovered after account deletion. There is no claim process for funds left in the account.
                 </p>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">

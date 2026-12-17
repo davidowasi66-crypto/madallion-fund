@@ -59,11 +59,11 @@ export function MaturityPayoutActions({ row, onRefresh }: { row: MaturityRow; on
         planName: row.investment.plan?.name,
       })
       if (!result) {
-        setError('Xano did not create the maturity notification.')
+        setError('Unable to create the maturity notification right now.')
         return
       }
       if (result.success === false) {
-        setError(result.message ?? 'Xano rejected the notification.')
+        setError(result.message ?? 'The notification could not be created.')
         return
       }
       setMessage('Member notified with amount and payout date.')
@@ -88,11 +88,11 @@ export function MaturityPayoutActions({ row, onRefresh }: { row: MaturityRow; on
         planName: row.investment.plan?.name,
       })
       if (!result) {
-        setError('Xano did not create the maturity payout record.')
+        setError('Unable to create the maturity payout record right now.')
         return
       }
       if (result.success === false) {
-        setError(result.message ?? 'Xano rejected the payout record.')
+        setError(result.message ?? 'The payout record could not be created.')
         return
       }
       setMessage(`Payout ${result.reference ?? 'record'} created for review.`)
@@ -112,7 +112,7 @@ export function MaturityPayoutActions({ row, onRefresh }: { row: MaturityRow; on
     try {
       const result = await approveMaturityPayout(pendingId, `Maturity payout for investment #${row.investment.id}`)
       if (!result) {
-        setError('Xano did not approve this payout.')
+        setError('Unable to approve this payout right now.')
         return
       }
       if (result.status === 'failed') {
@@ -136,7 +136,7 @@ export function MaturityPayoutActions({ row, onRefresh }: { row: MaturityRow; on
     try {
       const result = await markMaturityPayoutPaid(pendingId, payoutRef.trim(), `Maturity payout for investment #${row.investment.id}`)
       if (!result) {
-        setError('Xano did not mark this payout paid.')
+        setError('Unable to mark this payout paid right now.')
         return
       }
       if (result.status === 'failed') {

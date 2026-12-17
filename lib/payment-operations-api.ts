@@ -18,10 +18,16 @@ export type PaymentEventRecord = {
 export type DepositVerificationResult = {
   success?: boolean
   verified?: boolean
+  credited?: boolean
+  already_processed?: boolean
+  submitted?: boolean
+  review_required?: boolean
+  message?: string
   reason?: string
   amount?: number | null
   amount_minor?: number | null
   expected_amount?: number | null
+  value_coin?: number | string | null
   confirmations?: number
   required_confirmations?: number
   network?: string
@@ -83,7 +89,7 @@ export async function verifyCryptoOrder(
   orderId: string,
   txHash: string,
   details: { expectedAmount?: number | null; network?: string; asset?: string } = {},
-): Promise<DepositVerificationResult & { credited?: boolean }> {
+): Promise<DepositVerificationResult> {
   const response = await fetch('/api/crypto/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -98,7 +104,7 @@ export async function verifyCryptoOrder(
   })
   const body = await response.json().catch(() => null)
   if (!response.ok) throw new Error(body?.error || 'Verification failed')
-  return (body ?? {}) as DepositVerificationResult & { credited?: boolean }
+  return (body ?? {}) as DepositVerificationResult
 }
 
 export async function getReconciliation(): Promise<ReconciliationResult> {

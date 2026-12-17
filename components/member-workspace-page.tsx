@@ -4,7 +4,7 @@ import Link from 'next/link'
 import useSWR, { useSWRConfig } from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   Activity,
   ArrowDownLeft,
@@ -59,11 +59,11 @@ type Row = Record<string, any>
 
 const navigation = [
   { href: '/dashboard', label: 'Overview' },
-  { href: '/dashboard/investments', label: 'Investments' },
   { href: '/dashboard/wallet', label: 'Wallet' },
+  { href: '/dashboard/investments', label: 'Investments' },
   { href: '/dashboard/activity', label: 'Activity' },
-  { href: '/dashboard/notifications', label: 'Notifications' },
   { href: '/affiliate', label: 'Referrals' },
+  { href: '/dashboard/notifications', label: 'Notifications' },
   { href: '/dashboard/account', label: 'Account' },
 ]
 
@@ -115,6 +115,7 @@ function authFailure(message: string) {
 
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
+  const pathname = usePathname() || ''
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const { mutate } = useSWRConfig()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -122,6 +123,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [walletInvestments, setWalletInvestments] = useState<Investment[]>([])
   const [walletTransactions, setWalletTransactions] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshTick, setRefreshTick] = useState(0)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit')
   const [amount, setAmount] = useState('')
@@ -238,7 +240,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     return () => {
       mounted = false
     }
-  }, [router, section])
+  }, [refreshTick, router, section])
 
   const title = section === 'wallet' ? 'Wallet' : section === 'activity' ? 'Activity' : 'Investments'
   const subtitle =
@@ -388,7 +390,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
   const firstWithdrawal = useMemo(() => !hasPriorWithdrawal(walletTransactions), [walletTransactions])
   const isEarly = lockUntil != null && Date.now() < lockUntil
-  const withdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule, isEarly) : 0
+  const policyWithdrawalMin = schedule ? withdrawalMinimum(firstWithdrawal, schedule, isEarly) : 0
+  const railWithdrawalMin = payoutDestination?.network
+    ? (WITHDRAWAL_RAIL_MINIMUMS[payoutDestination.network as keyof typeof WITHDRAWAL_RAIL_MINIMUMS] ?? 0)
+    : 0
+  const effectiveWithdrawalMin = Math.max(policyWithdrawalMin, railWithdrawalMin)
   const withdrawalQuote = schedule && mode === 'withdraw' && amountNum > 0 ? calculateWithdrawal(amountNum, firstWithdrawal, schedule, isEarly) : null
 
   const selectedPlan = useMemo<Plan | null>(() => {
@@ -539,7 +545,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             }
           : {}),
       })
-      if (!result) throw new Error('Xano did not accept this investment.')
+      if (!result) throw new Error('Unable to activate this investment right now. Please verify your balance and try again.')
       clearPendingPlan()
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
       await refreshWallet()
@@ -564,8 +570,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
   const amountError = !schedule
     ? 'The live fee policy is unavailable. Withdrawals are paused.'
-    : amountNum > 0 && amountNum < withdrawalMin
-      ? `Minimum withdrawal is ${formatStable(withdrawalMin, displayAsset)}.`
+    : amountNum > 0 && amountNum < effectiveWithdrawalMin
+      ? `Minimum withdrawal is ${formatStable(effectiveWithdrawalMin, displayAsset)}.`
       : amountNum > walletBalance
         ? 'Amount exceeds your available balance.'
         : ''
@@ -581,8 +587,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       setError('The live fee policy is unavailable. Withdrawals are paused.')
       return
     }
-    if (amountNum < withdrawalMin) {
-      setError(`The minimum withdrawal is ${toMoney(withdrawalMin)}.`)
+    if (amountNum < effectiveWithdrawalMin) {
+      setError(`The minimum withdrawal is ${toMoney(effectiveWithdrawalMin)}.`)
       return
     }
     if (amountNum > walletBalance) {
@@ -612,6 +618,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
         is_first_withdrawal: firstWithdrawal,
       })
+      setRefreshTick((tick) => tick + 1)
       setActionMessage('Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
     } catch (cause) {
@@ -673,7 +680,11 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
         <nav className="mt-4 space-y-1" aria-label="Account navigation">
           {navigation.map((item) => {
             const active =
-              item.href === `/dashboard/${section}` || (section === 'wallet' && item.href === '/dashboard/wallet')
+              item.href === '/dashboard'
+                ? pathname === '/dashboard'
+                : item.href === '/dashboard/investments'
+                  ? pathname.startsWith('/dashboard/investments') || pathname.startsWith('/plans')
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`)
             return (
               <Link
                 key={item.href}
@@ -731,7 +742,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[#b9f47f]">
-                      USDT / USDC
+                      USDT
                     </span>
                   </div>
 
@@ -891,7 +902,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Withdraw</p>
                       <h2 className="mt-1 text-xl font-semibold text-white">Cash out</h2>
-                      <p className="mt-1 text-xs leading-5 text-[#60716b]">Request a payout to your saved crypto wallet.</p>
+                      <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">Request a payout to your saved crypto wallet.</p>
                     </div>
                     <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
                       <ArrowUpRight size={18} />
@@ -906,8 +917,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     </p>
                     <p className="mt-1">
                       {isEarly && lockUntil != null
-                        ? `Early withdrawal: ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} fee and ${formatStable(withdrawalMin, displayAsset)} minimum until ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
-                        : `First withdrawal is free on Polygon (minimum ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). Amounts under 50 USDT default to BEP20; Tron is available from ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
+                        ? `Early withdrawal: ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} fee and ${formatStable(effectiveWithdrawalMin, displayAsset)} minimum until ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
+                        : `Withdrawals settle to your saved USDT wallet. First Polygon withdrawal is free (min ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). Rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
                     </p>
                     {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
                   </div>
@@ -919,7 +930,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <input
                         type="number"
                         inputMode="decimal"
-                        min={withdrawalMin}
+                        min={effectiveWithdrawalMin}
                         max={walletBalance}
                         step="1"
                         placeholder="0.00"
@@ -938,13 +949,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="mt-3 text-xs text-[#8eaea0]">Available: {formatStable(walletBalance, displayAsset)}</p>
                     {amountNum > 0 && (
                       <p className="mt-1 text-xs text-[#8eaea0]">
-                        {isEarly ? 'Early withdrawal' : firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)} fee · Minimum {formatStable(withdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
+                        {isEarly ? 'Early withdrawal' : firstWithdrawal ? 'First withdrawal' : 'On-demand withdrawal'} · {formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)} fee · Minimum {formatStable(effectiveWithdrawalMin, displayAsset)} · You receive {formatStable(withdrawalQuote?.net ?? 0, displayAsset)}
                       </p>
                     )}
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {WITHDRAWAL_PRESETS.filter((preset) => preset <= walletBalance).map((preset) => (
+                    {WITHDRAWAL_PRESETS.filter((preset) => preset >= effectiveWithdrawalMin && preset <= walletBalance).map((preset) => (
                       <button
                         key={preset}
                         type="button"
@@ -967,13 +978,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   </button>
 
                   {actionMessage && (
-                    <p role="status" className="mt-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-4 text-sm text-emerald-100">
+                    <p role="status" className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
                       {actionMessage}
                     </p>
                   )}
 
                   {error && (
-                    <div role="alert" className="mt-4 rounded-xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-100">
+                    <div role="alert" className="mt-4 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-100">
                       {error}
                     </div>
                   )}
@@ -1065,7 +1076,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             <section className="mx-auto max-w-7xl p-5 sm:p-8">
               <p className="text-sm text-[#60716b] lg:text-[#8eaea0]">{subtitle}</p>
               {error && section !== 'investments' && (
-                <div role="alert" className="mt-5 rounded-xl border border-red-300/20 bg-red-300/5 p-4 text-sm text-red-700 lg:text-red-200">
+                <div role="alert" className="mt-5 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-100">
                   <p>{error}</p>
                 </div>
               )}
@@ -1220,30 +1231,30 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
       {withdrawalConfirmOpen && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title">
-          <div className="w-full max-w-md rounded-3xl border border-[#dfe8e2] bg-[#f4f8f3] p-5 text-[#0b4537] shadow-2xl">
-            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">Final check</p>
-            <h2 id="withdraw-confirm-title" className="mt-1 text-xl font-semibold">Confirm network and fee</h2>
-            <p className="mt-1 text-xs leading-5 text-[#60716b]">
+          <div className="w-full max-w-md rounded-3xl border border-[#C7A566]/25 bg-[#0B2420] p-5 text-[#EDF5F0] shadow-2xl">
+            <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Final check</p>
+            <h2 id="withdraw-confirm-title" className="mt-1 text-xl font-semibold text-white">Confirm network and fee</h2>
+            <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
               Check the destination network before you submit. On-chain transfers cannot be reversed.
             </p>
-            <dl className="mt-4 space-y-2 rounded-2xl border border-[#dfe8e2] bg-white p-4 text-sm">
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Amount</dt><dd className="font-semibold">{formatStable(amountNum, displayAsset)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Network</dt><dd className="text-right font-semibold">{payoutDestination ? NETWORK_LABELS[payoutDestination.network] : '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Destination</dt><dd className="max-w-[60%] break-all text-right font-mono text-xs font-semibold">{payoutDestination?.address_masked ?? '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-[#60716b]">Fee</dt><dd className="font-semibold">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)}</dd></div>
-              <div className="flex justify-between gap-3 border-t border-[#e7eee8] pt-2"><dt className="font-semibold">You receive</dt><dd className="font-semibold text-[#2f7a4a]">{formatStable(withdrawalQuote?.net ?? 0, displayAsset)}</dd></div>
+            <dl className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-[#9EB0A8]">Amount</dt><dd className="font-semibold text-white">{formatStable(amountNum, displayAsset)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#9EB0A8]">Network</dt><dd className="text-right font-semibold text-white">{payoutDestination ? NETWORK_LABELS[payoutDestination.network] : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#9EB0A8]">Destination</dt><dd className="max-w-[60%] break-all text-right font-mono text-xs font-semibold text-white">{payoutDestination?.address_masked ?? '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-[#9EB0A8]">Fee</dt><dd className="font-semibold text-white">{formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, isEarly) : 0)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-white/10 pt-2"><dt className="font-semibold text-white">You receive</dt><dd className="font-semibold text-[#b9f47f]">{formatStable(withdrawalQuote?.net ?? 0, displayAsset)}</dd></div>
             </dl>
-            <p className="mt-3 text-[11px] leading-5 text-[#60716b]">
+            <p className="mt-3 text-[11px] leading-5 text-[#9EB0A8]">
               {isEarly && lockUntil != null
                 ? `An early withdrawal fee of ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} applies because your lock period ends ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
                 : 'Newly deposited funds become withdrawable 24 hours after they are credited. First withdrawals are free on Polygon only.'}
             </p>
-            <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-              <input type="checkbox" checked={withdrawalConfirmed} onChange={(event) => setWithdrawalConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b4537]" />
+            <label className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100">
+              <input type="checkbox" checked={withdrawalConfirmed} onChange={(event) => setWithdrawalConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#C7A566]" />
               I checked the network, address, and fee. I understand this withdrawal cannot be reversed after broadcast.
             </label>
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setWithdrawalConfirmOpen(false)} className="flex-1 rounded-xl border border-[#dfe8e2] bg-white py-3 text-sm font-semibold text-[#0b4537]">
+              <button type="button" onClick={() => setWithdrawalConfirmOpen(false)} className="flex-1 rounded-xl border border-white/15 bg-white/5 py-3 text-sm font-semibold text-[#DCEBE4]">
                 Cancel
               </button>
               <button
@@ -1253,7 +1264,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   setWithdrawalConfirmOpen(false)
                   void submitWithdrawal(true)
                 }}
-                className="flex-1 rounded-xl bg-[#0b4537] py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex-1 rounded-xl bg-[#C7A566] py-3 text-sm font-semibold text-[#171208] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting ? 'Submitting…' : 'Confirm withdrawal'}
               </button>

@@ -11,7 +11,7 @@ const groupEnv: Record<string, string | undefined> = {
 
 function xanoBase(group: string) {
   const configured = groupEnv[group]?.trim().replace(/\/+$/, '')
-  if (!configured) throw new Error(`Xano API group ${group} is not configured. Add its XANO URL environment variable in Vercel.`)
+  if (!configured) throw new Error(`Ledger API group ${group} is not configured. Add its ledger URL environment variable in Vercel.`)
   return configured.replace(/\/api:[^/]+$/, '') + `/api:${group}`
 }
 
@@ -159,7 +159,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
 
     return new NextResponse(response.body, { status: response.status, headers: responseHeaders })
   } catch (error) {
-    return NextResponse.json({ message: error instanceof Error ? error.message : 'Unable to reach Xano' }, { status: 502 })
+    return NextResponse.json({ message: error instanceof Error ? error.message : 'Unable to reach the ledger service' }, { status: 502 })
   }
 }
 
