@@ -3,7 +3,7 @@ import ledgerCore from '../../../../../ledger-core.js'
 import cryptoChiefClientModule from '../../../../../crypto-chief-client.js'
 import adminAlertModule from '../../../../../admin-alert.js'
 
-const { getConfig, vaultAddressFor, cryptoChiefNetworkFor, usdtContractFor } = ledgerCore
+const { getConfig, vaultAddressFor, cryptoChiefNetworkFor, tokenContractFor } = ledgerCore
 const { createCryptoChiefClient } = cryptoChiefClientModule
 const { buildTopupAlert, storeAdminAlert } = adminAlertModule
 
@@ -67,6 +67,7 @@ export async function POST(request) {
     const net = Number(context?.net_amount ?? withdrawal.amount ?? 0)
     const fee = Number(context?.fee_amount ?? 0)
     const network = String(context?.network ?? withdrawal.partner_name ?? destination.network ?? '')
+    const asset = String(context?.asset ?? withdrawal.currency ?? withdrawal.payout_asset ?? 'USDT').toUpperCase()
     const address = String(destination.address ?? '')
     const status = String(withdrawal.status ?? '').toLowerCase()
 
@@ -83,17 +84,20 @@ export async function POST(request) {
     const cfg = getConfig()
     const vaultAddress = vaultAddressFor(cfg, network)
     const chain = cryptoChiefNetworkFor(cfg, network)
-    const contract = usdtContractFor(cfg, network)
+    const contract = tokenContractFor(cfg, network, asset)
     if (!vaultAddress || !chain) {
-      return NextResponse.json({ error: `No Crypto Chief vault configured for ${network}` }, { status: 400 })
+      return NextResponse.json({ error: `No Crypto Chief vault configured for ${asset} on ${network}` }, { status: 400 })
+    }
+    if (!contract) {
+      return NextResponse.json({ error: `No Crypto Chief token contract configured for ${asset} on ${network}` }, { status: 400 })
     }
 
     const client = createCryptoChiefClient(cfg)
-    const vaultBalance = Number(await client.getBalance({ address: vaultAddress, chain, contract }))
+    const vaultBalance = Number(await client.getBalance({ address: vaultAddress, chain, contract, coin: asset }))
     const plan = {
       withdrawalId,
       reference: withdrawal.reference,
-      asset: withdrawal.currency,
+      asset,
       network,
       net,
       fee,
@@ -106,7 +110,7 @@ export async function POST(request) {
         await storeAdminAlert(buildTopupAlert({
           requestId: withdrawal.reference,
           userId: withdrawal.user_id,
-          asset: withdrawal.currency,
+          asset,
           network,
           net,
           fee,
@@ -122,7 +126,7 @@ export async function POST(request) {
 
     const payout = await client.executePayout({
       network: chain,
-      coin: cfg.cryptoChief.coin,
+      coin: asset,
       amount: net.toString(),
       toAddress: address,
       orderId: withdrawal.reference,
@@ -171,7 +175,7 @@ export async function POST(request) {
       const payload = {
         kind: 'withdrawal',
         amount: net,
-        asset: withdrawal.currency,
+        asset,
         network,
         member: memberName,
         reference: withdrawal.reference,

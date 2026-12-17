@@ -144,6 +144,20 @@ async function main() {
   check('vault drops by net only (fee retained)', round6(1000 - early.state.vaultBalance) === earlyResult.net)
   check('status paid', earlyResult.status === 'paid')
 
+  // 1a. Polygon USDC payout uses the Polygon Crypto Chief rail and USDC coin.
+  const polygonUsdc = makeDeps({
+    principal: 100,
+    lockUntil: new Date(now - DAY_MS).toISOString(),
+    now,
+    vaultBalance: 100,
+  })
+  const polygonUsdcResult = await handleWithdrawRequest(
+    { userId: 'u-polygon', requestedAmount: 50, currency: 'USDC', network: 'POLYGON', destination: '0x000000000000000000000000000000000000dEaD', requestId: 'wd-polygon-usdc' },
+    polygonUsdc,
+  )
+  check('Polygon USDC payout routes to POLYGON_MAINNET + USDC', polygonUsdc.state.payouts[0]?.network === 'POLYGON_MAINNET' && polygonUsdc.state.payouts[0]?.coin === 'USDC')
+  check('Polygon USDC payout succeeds', polygonUsdcResult.status === 'paid')
+
   // 1b. Early withdrawal of accrued interest only: no locked principal, no fee.
   const interestOnly = makeDeps({
     principal: 1000,

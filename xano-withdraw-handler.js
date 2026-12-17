@@ -1,6 +1,6 @@
 'use strict'
 
-const { getConfig, requireConfig, round6, computeWithdrawal, buildWithdrawalRows, vaultAddressFor, cryptoChiefNetworkFor, usdtContractFor } = require('./ledger-core')
+const { getConfig, requireConfig, round6, computeWithdrawal, buildWithdrawalRows, vaultAddressFor, cryptoChiefNetworkFor, tokenContractFor } = require('./ledger-core')
 const { createCryptoChiefClient } = require('./crypto-chief-client')
 const { sendAdminAlert, buildTopupAlert } = require('./admin-alert')
 
@@ -61,9 +61,14 @@ async function handleWithdrawRequest(input, deps = {}) {
   const cryptoChief = deps.cryptoChief ?? createCryptoChiefClient(cfg)
   const alertAdmin = deps.alertAdmin ?? createAdminAlert(cfg)
 
-  const asset = input.currency ?? 'USDT'
-  const vaultAddress = vaultAddressFor(cfg, input.network ?? asset)
-  const cryptoChiefNetwork = cryptoChiefNetworkFor(cfg, input.network ?? asset)
+  const asset = String(input.currency ?? 'USDT').toUpperCase()
+  const network = String(input.network ?? 'BEP20').toUpperCase()
+  const vaultAddress = vaultAddressFor(cfg, network)
+  const cryptoChiefNetwork = cryptoChiefNetworkFor(cfg, network)
+  const contract = tokenContractFor(cfg, network, asset)
+  if (deps.cryptoChief == null && (!vaultAddress || !cryptoChiefNetwork || !contract)) {
+    return { ok: false, reason: 'rail_not_configured', asset, network }
+  }
   const requested = round6(input.requestedAmount)
   const user = await xano.getUser(input.userId)
   const available = round6(Number(user.principal_balance ?? 0) + Number(user.accrued_balance ?? 0))
@@ -88,7 +93,7 @@ async function handleWithdrawRequest(input, deps = {}) {
     user_id: input.userId,
     request_id: input.requestId,
     currency: asset,
-    network: input.network,
+    network,
     destination: input.destination,
     vault_address: vaultAddress,
     requested_amount: requested,
@@ -110,7 +115,8 @@ async function handleWithdrawRequest(input, deps = {}) {
     await cryptoChief.getBalance({
       address: vaultAddress,
       chain: cryptoChiefNetwork,
-      contract: usdtContractFor(cfg, input.network ?? asset),
+      contract,
+      coin: asset,
     }),
   )
   if (vaultBalance < net) {
@@ -122,13 +128,13 @@ async function handleWithdrawRequest(input, deps = {}) {
       vault_address: vaultAddress,
       reason: 'vault_below_net',
     })
-    await alertAdmin({ requestId: input.requestId, userId: input.userId, asset, network: input.network, net, fee, vaultBalance })
+    await alertAdmin({ requestId: input.requestId, userId: input.userId, asset, network, net, fee, vaultBalance })
     return { ok: true, status: 'queued_for_topup', isEarly, fee, net, vaultBalance, rows, slices }
   }
 
   const payout = await cryptoChief.executePayout({
     network: cryptoChiefNetwork,
-    coin: cfg.cryptoChief.coin,
+    coin: asset,
     amount: net.toString(),
     toAddress: input.destination,
     orderId: input.requestId,

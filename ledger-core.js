@@ -29,18 +29,27 @@ function getConfig(env = process.env) {
       networkByNetwork: {
         BSC: env.CRYPTO_CHIEF_NETWORK_BSC || 'BSC_MAINNET',
         TRON: env.CRYPTO_CHIEF_NETWORK_TRON || 'TRON_MAINNET',
+        ERC20: env.CRYPTO_CHIEF_NETWORK_ERC20 || 'ETH_MAINNET',
+        POLYGON: env.CRYPTO_CHIEF_NETWORK_POLYGON || 'POLYGON_MAINNET',
       },
       usdtContractByNetwork: {
         BSC: env.CRYPTO_CHIEF_USDT_CONTRACT_BSC || '0x55d398326f99059fF775485246999027B3197955',
         TRON: env.CRYPTO_CHIEF_USDT_CONTRACT_TRON || 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+        ERC20: env.CRYPTO_CHIEF_USDT_CONTRACT_ERC20 || '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+        POLYGON: env.CRYPTO_CHIEF_USDT_CONTRACT_POLYGON || '0xc2132D05D31c914a87C6611C10748AaCbAedA4b7',
+      },
+      usdcContractByNetwork: {
+        BSC: env.CRYPTO_CHIEF_USDC_CONTRACT_BSC || '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
+        ERC20: env.CRYPTO_CHIEF_USDC_CONTRACT_ERC20 || '0xA0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+        POLYGON: env.CRYPTO_CHIEF_USDC_CONTRACT_POLYGON || '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359',
       },
       walletAddress: env.WALLET_ADDRESS,
       vaultAddress: env.CC_VAULT_ADDRESS,
       vaultAddressByNetwork: {
         BSC: env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CC_VAULT_ADDRESS_TRON,
-        ERC20: env.CC_VAULT_ADDRESS_ERC20,
-        POLYGON: env.CC_VAULT_ADDRESS_POLYGON,
+        ERC20: env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
+        POLYGON: env.CC_VAULT_ADDRESS_POLYGON || env.CC_VAULT_ADDRESS_BSC,
       },
     },
     cryptapi: {
@@ -53,14 +62,14 @@ function getConfig(env = process.env) {
       coldWalletByNetwork: {
         BSC: env.CRYPTAPI_COLD_WALLET_BSC,
         TRON: env.CRYPTAPI_COLD_WALLET_TRON,
-        ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM,
-        POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON,
+        ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM || env.CRYPTAPI_COLD_WALLET_BSC,
+        POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON || env.CRYPTAPI_COLD_WALLET_BSC,
       },
       hotWalletByNetwork: {
         BSC: env.CRYPTAPI_HOT_WALLET_BSC || env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CRYPTAPI_HOT_WALLET_TRON || env.CC_VAULT_ADDRESS_TRON,
-        ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20,
-        POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON,
+        ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
+        POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON || env.CC_VAULT_ADDRESS_BSC,
       },
       coldSplit: envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8),
       hotSplit: envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2),
@@ -156,10 +165,18 @@ function cryptoChiefNetworkFor(cfg, network) {
   return (key && byNetwork[key]) || null
 }
 
-function usdtContractFor(cfg, network) {
+function tokenContractFor(cfg, network, asset = 'USDT') {
   const key = networkKey(network)
-  const byNetwork = cfg.cryptoChief.usdtContractByNetwork ?? {}
-  return (key && byNetwork[key]) || null
+  if (!key) return null
+  const assetKey = String(asset || 'USDT').toUpperCase()
+  const byNetwork = assetKey === 'USDC'
+    ? cfg.cryptoChief.usdcContractByNetwork ?? {}
+    : cfg.cryptoChief.usdtContractByNetwork ?? {}
+  return byNetwork[key] || null
+}
+
+function usdtContractFor(cfg, network) {
+  return tokenContractFor(cfg, network, 'USDT')
 }
 
 function computeLockUntil(nowMs, lockDays) {
@@ -283,6 +300,7 @@ module.exports = {
   cryptapiTickerFor,
   cryptoChiefNetworkFor,
   usdtContractFor,
+  tokenContractFor,
   computeWithdrawal,
   buildWithdrawalRows,
 }

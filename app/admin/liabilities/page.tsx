@@ -45,6 +45,7 @@ import {
 
 const money = (value: unknown) => `${Math.round(Number(value || 0)).toLocaleString('en-US')} USDT`
 const moneyExact = (value: unknown) => `${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
+const moneyAsset = (value: unknown, asset: string) => `${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${asset}`
 const count = (value: unknown) => Number(value || 0).toLocaleString('en-US')
 const coveragePercent = (ratio: number | null) => (ratio == null ? '—' : `${Math.round(ratio * 100)}%`)
 
@@ -459,20 +460,20 @@ export default function LiabilitiesPage() {
                           ? { label: 'Unavailable', className: 'bg-slate-700/60 text-slate-300' }
                           : { label: 'Live', className: 'bg-emerald-400/10 text-emerald-300' }
                       return (
-                        <tr key={rail.network} className="border-t border-slate-800 align-top text-slate-200">
+                        <tr key={`${rail.network}-${rail.asset}`} className="border-t border-slate-800 align-top text-slate-200">
                           <td className="py-3 pr-4">
                             <p className="font-medium text-white">{rail.label}</p>
-                            <p className="mt-0.5 text-[10px] uppercase tracking-[.12em] text-slate-500">{rail.network}</p>
+                            <p className="mt-0.5 text-[10px] uppercase tracking-[.12em] text-slate-500">{rail.network} · {rail.asset}</p>
                           </td>
                           <td className="py-3 pr-4">
-                            <p className="font-medium text-white">{rail.hot.balance == null ? '—' : moneyExact(rail.hot.balance)}</p>
+                            <p className="font-medium text-white">{rail.hot.balance == null ? '—' : moneyAsset(rail.hot.balance, rail.asset)}</p>
                             <p className="mt-0.5 font-mono text-[10px] text-slate-500" title={rail.hot.address ?? undefined}>{maskAddress(rail.hot.address)}</p>
                           </td>
                           <td className="py-3 pr-4">
-                            <p className="font-medium text-white">{rail.cold.balance == null ? '—' : moneyExact(rail.cold.balance)}</p>
+                            <p className="font-medium text-white">{rail.cold.balance == null ? '—' : moneyAsset(rail.cold.balance, rail.asset)}</p>
                             <p className="mt-0.5 font-mono text-[10px] text-slate-500" title={rail.cold.address ?? undefined}>{maskAddress(rail.cold.address)}</p>
                           </td>
-                          <td className="py-3 pr-4 font-medium text-white">{rail.total == null ? '—' : moneyExact(rail.total)}</td>
+                          <td className="py-3 pr-4 font-medium text-white">{rail.total == null ? '—' : moneyAsset(rail.total, rail.asset)}</td>
                           <td className="py-3">
                             <span className={`rounded-full px-2.5 py-1 text-xs ${health.className}`}>{health.label}</span>
                             {rail.error && <p className="mt-1 max-w-[220px] text-[10px] leading-4 text-red-200/80">{rail.error}</p>}

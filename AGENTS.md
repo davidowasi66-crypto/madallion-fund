@@ -141,7 +141,7 @@ npx tsc --noEmit
 - Verify the `x-ca-signature` RSA-SHA256 header over the raw POST body and the per-order secret. Respond `*ok*`.
 - `CRYPTAPI_CALLBACK_URL` must be a public HTTPS URL on a domain verified at cryptapi.io.
 - Crypto Chief requests use HMAC-SHA256 v1: `Merchant`, `X-CC-Timestamp`, `X-CC-Nonce`, `X-CC-Signature: v1=...`.
-- Payout: `POST /v1/payout/execute` body `{order_id, amount, network, coin, to_address}`; networks `BSC_MAINNET`/`TRON_MAINNET`, coin `USDT`.
+- Payout: `POST /v1/payout/execute` body `{order_id, amount, network, coin, to_address}`; networks `BSC_MAINNET`, `TRON_MAINNET`, `ETH_MAINNET`, `POLYGON_MAINNET`; coin follows the withdrawal asset (`USDT`/`USDC`).
 - Balance: `POST /v1/blockchain/wallet/balance` body `{chain, addresses:[vault], contracts:[usdt]}`; read `human_value`.
 - Crypto Chief holds the internal hot wallet; CryptAPI deposits land directly in the per-network vault.
 - `crypto-orders.js` uses Xano when `XANO_BASE_URL` and a usable token/login are set, else an in-memory store (not durable/serverless). It normalizes quoted/`Bearer ` values and tries `XANO_SERVICE_TOKEN`, `XANO_ADMIN_TOKEN`, then `XANO_CRON_TOKEN`; on 401 it logs in with `XANO_SERVICE_EMAIL`/`XANO_ADMIN_EMAIL`/`XANO_CRON_EMAIL` plus the matching password and retries. A live Node test returned `mode xano`.
@@ -165,7 +165,7 @@ npx tsc --noEmit
 
 ### Checkout UX and rail labels
 
-- `components/crypto-checkout.tsx` is the automated CryptAPI checkout for USDT on TRC20/BEP20 only. Polygon and other static deposit rails use `components/deposit-network-panel.tsx` via `deposit/address`.
+- `components/crypto-checkout.tsx` uses automated CryptAPI for USDT on TRC20/ERC20/BEP20/Polygon and USDC on BEP20/Polygon. Other asset/network pairs use `components/deposit-network-panel.tsx` via `deposit/address`.
 - The checkout shows a 30-minute quote countdown (`expires_at`), an estimated confirmation window, a copy-amount button, and a bold wrong-network warning above the QR.
 - `POST /api/crypto/create-payment` returns `expires_at` and `confirmations`; the quote expiry is also stored in the order `metadata`.
 - Withdrawal rail minimums are shared in `lib/program-limits.ts` as `WITHDRAWAL_RAIL_MINIMUMS` (Polygon 5, BEP20 10, TRC20 25). The FAQ uses the same constants.
@@ -296,3 +296,13 @@ npx tsc --noEmit
 - Env overrides: `CRYPTAPI_TICKER_ERC20`, `CRYPTAPI_TICKER_POLYGON`, `CRYPTAPI_TICKER_BSC_USDC`, `CRYPTAPI_TICKER_POLYGON_USDC`; legacy `CRYPTAPI_TICKER_BSC`/`CRYPTAPI_TICKER_TRON` still apply to USDT.
 - New networks need payout addresses before automated checkout works: `CRYPTAPI_COLD_WALLET_ERC20`, `CRYPTAPI_HOT_WALLET_ERC20`, `CRYPTAPI_COLD_WALLET_POLYGON`, `CRYPTAPI_HOT_WALLET_POLYGON` (or `CC_VAULT_ADDRESS_ERC20`/`CC_VAULT_ADDRESS_POLYGON` for the hot leg). If an address is missing, `create-payment` falls back to the active static endpoint for that asset/network when one exists.
 - `POST /api/crypto/create-payment` accepts `{ asset, network, amount }`, validates the asset/network, and stores the asset on the order. `CryptoCheckout` defaults USDC to BEP20 and USDT to TRC20, and only uses automated checkout for ticker-backed pairs.
+
+
+## Polygon and USDC payout rails (2026-12-14)
+
+- `cryptoChief.networkByNetwork` maps `ERC20` to `ETH_MAINNET` and `POLYGON` to `POLYGON_MAINNET`; override with `CRYPTO_CHIEF_NETWORK_ERC20` / `CRYPTO_CHIEF_NETWORK_POLYGON`.
+- `tokenContractFor(cfg, network, asset)` selects USDT/USDC contracts per chain. Override with `CRYPTO_CHIEF_USDT_CONTRACT_*` / `CRYPTO_CHIEF_USDC_CONTRACT_*`.
+- `vaultAddressFor` and CryptAPI hot-wallet lookup fall back to the BSC EVM address for `ERC20`/`POLYGON` when chain-specific addresses are missing, because the Crypto Chief EVM master wallet is valid on all EVM chains. Set `CC_VAULT_ADDRESS_ERC20` / `CC_VAULT_ADDRESS_POLYGON` (and `CRYPTAPI_COLD_WALLET_*`) when separate wallets are available.
+- `/api/admin/withdrawals/pay` and `xano-withdraw-handler.js` read the withdrawal asset, resolve the matching contract, check the correct vault balance, and send `coin: USDT|USDC` with the chain network.
+- `/api/admin/treasury/rail-health` reports BEP20/TRC20/ERC20/Polygon USDT and USDC rails. The admin liabilities table keys rows by `network + asset`.
+- Crypto Chief must have payout liquidity on the target chain/asset. If the API returns `NO_AVAILABLE_WALLETS`, top up/enable that rail before retrying the payout; the route will not fall back to a different chain.

@@ -34,7 +34,7 @@ function newNonce() {
 }
 
 /** Crypto Chief balance payloads vary; normalise to a USDT amount. */
-function extractBalance(payload, { chain, contract } = {}) {
+function extractBalance(payload, { chain, contract, coin } = {}) {
   if (payload == null) return 0
   if (typeof payload === 'number') return payload
   if (typeof payload === 'string') return Number(payload) || 0
@@ -43,6 +43,7 @@ function extractBalance(payload, { chain, contract } = {}) {
     if (!row) return false
     if (chain && row.chain !== chain) return false
     if (contract && String(row.contract ?? '').toLowerCase() !== String(contract).toLowerCase()) return false
+    if (coin && row.coin && String(row.coin).toUpperCase() !== String(coin).toUpperCase()) return false
     return true
   }
   const amountOf = (row) => Number(row?.human_value ?? row?.amount ?? row?.balance ?? row?.value ?? 0) || 0
@@ -53,13 +54,13 @@ function extractBalance(payload, { chain, contract } = {}) {
   }
   if (Array.isArray(payload.coins)) {
     const row = payload.coins.find(
-      (item) => matches(item) && (!item.coin || String(item.coin).toUpperCase() === 'USDT'),
+      (item) => matches(item) && (!coin || !item.coin || String(item.coin).toUpperCase() === String(coin).toUpperCase()),
     )
     return row ? amountOf(row) : 0
   }
   if (payload.balance != null) return Number(payload.balance) || 0
-  if (Array.isArray(payload.balances)) return extractBalance(payload.balances, { chain, contract })
-  if (payload.data != null) return extractBalance(payload.data, { chain, contract })
+  if (Array.isArray(payload.balances)) return extractBalance(payload.balances, { chain, contract, coin })
+  if (payload.data != null) return extractBalance(payload.data, { chain, contract, coin })
   return 0
 }
 
@@ -116,11 +117,11 @@ function createCryptoChiefClient(cfg, fetchImpl = fetch) {
 
   return {
     request,
-    async getBalance({ address, chain, contract }) {
+    async getBalance({ address, chain, contract, coin = 'USDT' }) {
       const body = { chain, addresses: [address] }
       if (contract) body.contracts = [contract]
       const payload = await request('POST', '/v1/blockchain/wallet/balance', { body })
-      return round6(extractBalance(payload, { chain, contract }))
+      return round6(extractBalance(payload, { chain, contract, coin }))
     },
     estimatePayout({ network, coin, amount, toAddress, orderId }) {
       return request('POST', '/v1/payout/estimate', {

@@ -6,6 +6,7 @@ export type TreasuryWalletBalance = {
 
 export type TreasuryRailHealth = {
   network: string
+  asset: string
   label: string
   hot: TreasuryWalletBalance
   cold: TreasuryWalletBalance
