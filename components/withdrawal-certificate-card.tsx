@@ -10,6 +10,7 @@ import { dateLabel, makeQrDataUrl, money, safeHttpsUrl, stableShareId } from '@/
 import type { WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 
 function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -24,7 +25,7 @@ export function WithdrawalCertificateCard({
   memberName?: string
   onPreview?: () => void
 }) {
-  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const referralCode = useMemberReferralCode()
   const withdrawalId = withdrawal?.id

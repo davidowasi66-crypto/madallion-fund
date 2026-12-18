@@ -9,7 +9,6 @@ import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
 import { calculateFee, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
-import { WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 import { formatPercent } from '@/lib/format'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
@@ -92,7 +91,7 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
         {plan.early_exit_allowed !== false
           ? `Exit up to 30% of principal once after day 7 and before the final 7 days. ${earlyExitBps != null ? `${formatFeePct(earlyExitBps)} penalty on the exited amount. ` : ''}`
           : ''}
-        Your first Polygon withdrawal is free (minimum {WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT).
+        Your first Polygon withdrawal is fee-free.
       </p>
 
       <dl className="plan-rule relative mt-6 grid grid-cols-2 gap-2 border-t pt-4 text-xs">
@@ -138,19 +137,19 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
                   <dd className="text-right font-medium">
                     {payoutMode === 'upfront'
                       ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit`
-                      : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}
+                      : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (payouts from ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt>First withdrawal</dt>
                   <dd className="text-right font-medium">
-                    {formatFeePct(schedule.first_withdrawal.feeBps)} (min {formatUsdt(schedule.first_withdrawal.minimumAmount)})
+                    {formatFeePct(schedule.first_withdrawal.feeBps)} (from {formatUsdt(schedule.first_withdrawal.minimumAmount)})
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt>Later on-demand</dt>
                   <dd className="text-right font-medium">
-                    {formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min {formatUsdt(schedule.on_demand_withdrawal.minimumAmount)})
+                    {formatFeePct(schedule.on_demand_withdrawal.feeBps)} (from {formatUsdt(schedule.on_demand_withdrawal.minimumAmount)})
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">

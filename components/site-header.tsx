@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { LayoutDashboard, LogIn, Menu, UserPlus, X } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { MadallionMark } from '@/components/brand-mark'
+import { ActivityTicker } from '@/components/activity-ticker'
 
 const links = [
   ['/plans', 'Plans'],
@@ -65,6 +66,8 @@ export function SiteHeader() {
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
+
+      <ActivityTicker variant="header" />
 
       {open && (
         <div className="border-t border-white/10 bg-[#071711] px-5 pb-5 pt-2 lg:hidden">

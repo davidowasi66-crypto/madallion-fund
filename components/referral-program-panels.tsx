@@ -81,7 +81,7 @@ export function ReferralPaymentCard({
         </Link>
       ) : (
         <div className="mt-3 rounded-xl bg-white/[.045] px-3 py-2 text-[11px] leading-5 text-[#A8C7B8]">
-          Withdrawals open at {money(minimum)} for your first withdrawal and {money(schedule?.on_demand_withdrawal.minimumAmount ?? 0)} after that. Earn {money(remaining ?? 0)} more in referral payments to reach the first minimum.
+          Withdrawals open at {money(minimum)} for your first non-Polygon withdrawal and {money(schedule?.on_demand_withdrawal.minimumAmount ?? 0)} after that. Earn {money(remaining ?? 0)} more in referral payments to reach the first minimum.
         </div>
       )}
     </section>
@@ -152,7 +152,7 @@ export function ReferralCreditsHistory() {
                 <p className="mt-1 text-[11px] text-[#94A69D]">
                   Referral payments are credited to your wallet after the invited member activates an investment.{' '}
                   {schedule
-                    ? `Withdrawals open at ${money(schedule.first_withdrawal.minimumAmount)} for your first withdrawal and ${money(schedule.on_demand_withdrawal.minimumAmount)} after that.`
+                    ? `Withdrawals open at ${money(schedule.first_withdrawal.minimumAmount)} for your first non-Polygon withdrawal and ${money(schedule.on_demand_withdrawal.minimumAmount)} after that.`
                     : 'Withdrawal minimums appear when the ledger returns the fee policy.'}
                 </p>
               </div>

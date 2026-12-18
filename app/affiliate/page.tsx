@@ -27,6 +27,7 @@ import { ReferralSampleLedger } from '@/components/referral-sample-ledger'
 import { ReferralDownlinePanel } from '@/components/referral-downline-panel'
 import { ReferralShareActions } from '@/components/referral-share-actions'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 
 const money = (value: unknown) =>
   `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US', {
@@ -113,7 +114,7 @@ export default function AffiliatePage() {
 
   const inviteDisplay =
     !hasSession
-      ? `${mounted ? referralSiteOrigin() : 'https://madallion-fund.vercel.app'}/?ref=YOUR-CODE`
+      ? `${mounted ? referralSiteOrigin() : SITE_URL}/?ref=YOUR-CODE`
       : referralInfoLoading
         ? 'Preparing your invite link…'
         : inviteUrl || 'Unable to issue invite link — check that your account is signed in'
@@ -152,11 +153,6 @@ export default function AffiliatePage() {
         <section className="-mt-5 rounded-3xl border border-white/10 soft-3d-dark p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]">Your invite link</p>
-            {!hasSession && (
-              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] text-[#A8C7B8]">
-                Sample
-              </span>
-            )}
           </div>
           <p className="mt-3 break-all rounded-2xl bg-white/[.045] px-4 py-3 font-mono text-xs leading-5 text-[#F3F6F2]">
             {inviteDisplay}
@@ -198,7 +194,7 @@ export default function AffiliatePage() {
                 : 'Their plan sets your reward. The live plan catalogue shows the exact amount for each tier.',
               `The ledger credits the referral payment to your wallet. Rewards pay once per referred user per tier, with a ${REFERRAL_CLAWBACK_DAYS}-day clawback if the position exits early.`,
               schedule
-                ? `Withdraw it with your balance. First withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
+                ? `Withdraw it with your balance. First non-Polygon withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
                 : 'Withdraw it with your balance once the ledger returns the live fee policy.',
             ].map((step, index) => (
               <li key={step} className="flex gap-3">
@@ -284,7 +280,7 @@ export default function AffiliatePage() {
                 : ['Reward amount is set by the plan your invitee activates and is shown in the live plan catalogue.']),
               ...REFERRAL_POLICY_RULES,
               schedule
-                ? `First withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals open at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
+                ? `First non-Polygon withdrawal opens at ${money(schedule.first_withdrawal.minimumAmount)}; later on-demand withdrawals open at ${money(schedule.on_demand_withdrawal.minimumAmount)}.`
                 : 'Withdrawal minimums follow the live fee policy and appear before you confirm.',
             ].map((item) => (
               <li key={item} className="flex gap-2.5">

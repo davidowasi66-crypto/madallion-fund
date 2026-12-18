@@ -11,6 +11,7 @@ import { ShareLinkManager } from '@/components/share-link-manager'
 import { SocialShareButtons } from '@/components/social-share-buttons'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
 
 function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: string): string {
@@ -335,7 +336,7 @@ export async function shareInvestmentCertificate(investment: Investment, memberN
     const share = await createPublicShare(investment.id, 30).catch(() => null)
     if (share?.url) certificate = { ...(certificate ?? {}), signed_share_url: share.url }
   }
-  const origin = typeof window === 'undefined' ? 'https://madallion-fund.vercel.app' : window.location.origin
+  const origin = typeof window === 'undefined' ? SITE_URL : window.location.origin
   const qrDataUrl = await makeQrDataUrl(investmentCertificateVerifyUrl(investment, certificate, origin, referralCode))
   const view = buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode })
   if (!view.canGenerate) throw new Error('A certificate becomes available when the investment has a principal amount.')
@@ -348,7 +349,7 @@ export function InvestmentCertificate({ investment, memberName = '' }: { investm
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState('')
-  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const investmentId = investment.id
   const referralCode = useMemberReferralCode()

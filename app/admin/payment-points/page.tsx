@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { Coins, Copy, Pause, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
+import { AssetIcon } from '@/components/brand-mark'
 import {
   archivePaymentEndpoint,
   listPaymentEndpoints,
@@ -201,7 +202,7 @@ export default function PaymentPointsPage() {
     <AdminShell eyebrow="Money controls" title="Payment Points">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <p className="max-w-2xl text-sm leading-6 text-slate-400">
-          Every deposit address lives in Xano. Add a TRC20, ERC20, BEP20, Solana, Polygon, or Base wallet here, activate it,
+          Every deposit address lives in the ledger. Add a TRC20, ERC20, BEP20, Solana, Polygon, or Base wallet here, activate it,
           and the member deposit screen reads it from the secure backend. Paused or archived points never reach members.
         </p>
         <button onClick={openNew} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950">
@@ -232,7 +233,15 @@ export default function PaymentPointsPage() {
                 <tbody>
                   {rows.map((endpoint) => (
                     <tr key={endpoint.id} className="border-t border-slate-800 text-slate-200">
-                      <td className="py-3 pr-4"><p className="font-medium text-white">{NETWORK_LABELS[endpoint.network]}</p><p className="text-xs text-slate-500">{endpoint.label || 'No label'}</p></td>
+                      <td className="py-3 pr-4">
+                        <div className="flex items-center gap-2">
+                          <AssetIcon symbol={endpoint.network} size={18} />
+                          <div>
+                            <p className="font-medium text-white">{NETWORK_LABELS[endpoint.network]}</p>
+                            <p className="text-xs text-slate-500">{endpoint.label || 'No label'}</p>
+                          </div>
+                        </div>
+                      </td>
                       <td className="py-3 pr-4">
                         {endpoint.address ? (
                           <button onClick={() => void copyAddress(endpoint)} className="inline-flex items-center gap-2 font-mono text-xs text-emerald-300 hover:text-emerald-200" title={endpoint.address}>

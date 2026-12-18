@@ -149,6 +149,12 @@ const optionalNumber = (value: unknown): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
+/** Xano fee_settings stores money fields in minor units. */
+const optionalMinorMoney = (value: unknown): number | undefined => {
+  const parsed = optionalNumber(value)
+  return parsed == null ? undefined : parsed / 100
+}
+
 const optionalString = (value: unknown): string | undefined =>
   value == null || value === '' ? undefined : String(value)
 
@@ -221,22 +227,22 @@ export async function getFeePolicy(asset?: string, network?: string): Promise<In
       rollover_fee_bps: optionalNumber(body.rollover_fee_bps),
       early_exit_fee_bps: EARLY_EXIT_FEE_BPS,
       early_exit_penalty_pct: EARLY_EXIT_FEE_PCT,
-      early_exit_min_amount: optionalNumber(body.early_exit_min_amount),
+      early_exit_min_amount: optionalMinorMoney(body.early_exit_min_amount),
       early_exit_min_fee: 0,
       early_exit_max_fee: 0,
-      min_withdrawal_fee: optionalNumber(body.min_withdrawal_fee),
-      max_withdrawal_fee: optionalNumber(body.max_withdrawal_fee),
+      min_withdrawal_fee: optionalMinorMoney(body.min_withdrawal_fee),
+      max_withdrawal_fee: optionalMinorMoney(body.max_withdrawal_fee),
       maturity_principal_fee_bps: optionalNumber(body.maturity_principal_fee_bps),
       scheduled_settlement_fee_bps: optionalNumber(body.scheduled_settlement_fee_bps),
-      scheduled_settlement_min_amount: optionalNumber(body.scheduled_settlement_min_amount),
+      scheduled_settlement_min_amount: optionalMinorMoney(body.scheduled_settlement_min_amount),
       first_withdrawal_fee_bps: optionalNumber(body.first_withdrawal_fee_bps),
-      first_withdrawal_min_amount: optionalNumber(body.first_withdrawal_min_amount),
-      first_withdrawal_min_fee: optionalNumber(body.first_withdrawal_min_fee),
-      first_withdrawal_max_fee: optionalNumber(body.first_withdrawal_max_fee),
+      first_withdrawal_min_amount: optionalMinorMoney(body.first_withdrawal_min_amount),
+      first_withdrawal_min_fee: optionalMinorMoney(body.first_withdrawal_min_fee),
+      first_withdrawal_max_fee: optionalMinorMoney(body.first_withdrawal_max_fee),
       on_demand_withdrawal_fee_bps: optionalNumber(body.on_demand_withdrawal_fee_bps),
-      on_demand_withdrawal_min_amount: optionalNumber(body.on_demand_withdrawal_min_amount),
-      on_demand_withdrawal_min_fee: optionalNumber(body.on_demand_withdrawal_min_fee),
-      on_demand_withdrawal_max_fee: optionalNumber(body.on_demand_withdrawal_max_fee),
+      on_demand_withdrawal_min_amount: optionalMinorMoney(body.on_demand_withdrawal_min_amount),
+      on_demand_withdrawal_min_fee: optionalMinorMoney(body.on_demand_withdrawal_min_fee),
+      on_demand_withdrawal_max_fee: optionalMinorMoney(body.on_demand_withdrawal_max_fee),
       effective_from: optionalString(body.effective_date) ?? optionalString(body.effective_from),
     }
   } catch (cause) {

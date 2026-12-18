@@ -65,7 +65,7 @@ export default function SettingsPage() {
   return (
     <AdminShell eyebrow="Platform configuration" title="Settings">
       <p className="max-w-2xl text-sm leading-6 text-slate-400">
-        The admin audit trail and external settlement sync are live from Xano. The reporting links below cover the rest of the operational controls.
+        The admin audit trail and external settlement sync are live from the ledger. The reporting links below cover the rest of the operational controls.
       </p>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -112,7 +112,7 @@ export default function SettingsPage() {
         <SectionCard title="External settlement sync" action="POST /api:ledger-api/bank/sync" icon={Landmark}>
           <p className="max-w-3xl text-xs leading-5 text-slate-400">
             Map an external settlement reference into balanced double-entry postings. Amounts are entered in USDT and sent
-            to Xano in minor units.
+            to the ledger in minor units.
           </p>
           <form onSubmit={syncBank} className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <label className="block"><span className="text-xs text-slate-400">Ledger ID</span><input required type="number" min="1" value={bank.ledger_id} onChange={(e) => setBank({ ...bank, ledger_id: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" /></label>

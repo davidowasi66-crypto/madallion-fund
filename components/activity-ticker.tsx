@@ -360,42 +360,56 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
   }, [])
 
   const usingLive = liveItems.length > 0
+  const headerLiveItems = useMemo(
+    () => liveItems.filter((item) => item.type !== 'Deposit').slice(0, 12),
+    [liveItems],
+  )
+  // A single live row repeats into a stuck-looking marquee; wait for a few real events.
+  const headerUsingLive = headerLiveItems.length >= 3
   const showSample = !usingLive
   const items = useMemo(() => {
-    if (isHeader) return usingLive ? liveItems.slice(0, 12) : sampleItems
+    if (isHeader) {
+      const source = headerUsingLive ? headerLiveItems : sampleItems
+      return source.filter((item) => item.type !== 'Deposit')
+    }
     return usingLive ? liveItems.slice(0, MAX_LIVE) : showSample ? sampleItems : []
-  }, [isHeader, liveItems, sampleItems, showSample, usingLive])
+  }, [headerLiveItems, headerUsingLive, isHeader, liveItems, sampleItems, showSample, usingLive])
   const half = useMemo(() => repeatToFill(items), [items])
 
   if (isHeader) {
     return (
       <div
-        className="sticky top-0 z-40 overflow-hidden border-b border-white/10 bg-[#06130F]/95 py-2 shadow-[0_10px_30px_rgba(0,0,0,.28)] backdrop-blur-md"
-        aria-label={usingLive ? 'Recent member activity' : 'Sample member activity'}
+        className="relative z-0 overflow-hidden border-t border-white/10 bg-[#06130F]/95 py-2 backdrop-blur-md"
+        aria-label="Recent withdrawals and payouts"
       >
-        <div className="relative overflow-hidden activity-marquee-mask">
-          {!usingLive && (
-            <span className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#C7A566]/30 bg-[#06130F]/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[.12em] text-[#C7A566]">Sample</span>
+        <div className="flex items-center gap-3 pl-3">
+          {headerUsingLive && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#B9F47F]/25 bg-[#06130F]/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[.12em] text-[#D9FFB2]">
+              <span className="size-1.5 animate-pulse rounded-full bg-[#B9F47F]" aria-hidden="true" />
+              Live
+            </span>
           )}
-          {mounted ? (
-            <div className={`activity-marquee flex w-max ${usingLive ? '' : 'pl-16'}`} style={{ animationDuration: `${Math.max(32, half.length * 3.2)}s` }}>
-              {[0, 1].map((copy) => (
-                <div key={copy} className="flex shrink-0 items-center gap-6 pr-6" aria-hidden={copy === 1 ? true : undefined}>
-                  {half.map((item, index) => (
-                    <span key={`${item.id}-header-${copy}-${index}`} className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[#91b0a2]">
-                      {directionIcon(item.type, 12)}
-                      <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
-                      <span className="text-[#91b0a2]">{verb(item.type)}</span>
-                      <span className="font-semibold text-[#C7A566]">{money(item.amount, item.currency)}</span>
-                      <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="h-4 w-full animate-pulse rounded bg-[#12342d]" />
-          )}
+          <div className={`relative min-w-0 flex-1 overflow-hidden activity-marquee-mask ${headerUsingLive ? 'border-l border-white/10 pl-3' : ''}`}>
+            {mounted ? (
+              <div className="activity-marquee flex w-max" style={{ animationDuration: `${Math.max(32, half.length * 3.2)}s` }}>
+                {[0, 1].map((copy) => (
+                  <div key={copy} className="flex shrink-0 items-center gap-6 pr-6" aria-hidden={copy === 1 ? true : undefined}>
+                    {half.map((item, index) => (
+                      <span key={`${item.id}-header-${copy}-${index}`} className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[#91b0a2]">
+                        {directionIcon(item.type, 12)}
+                        <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
+                        <span className="text-[#91b0a2]">{verb(item.type)}</span>
+                        <span className="font-semibold text-[#C7A566]">{money(item.amount, item.currency)}</span>
+                        <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="h-4 w-full animate-pulse rounded bg-[#12342d]" />
+            )}
+          </div>
         </div>
       </div>
     )
@@ -403,7 +417,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
 
   return (
     <section
-      aria-label={usingLive ? 'Live USDT activity' : 'Sample USDT activity'}
+      aria-label="USDT activity"
       className="soft-3d-dark rounded-2xl border border-white/10 p-4 sm:p-5"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -412,19 +426,21 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
             className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C7A566]"
           >
             <Activity size={12} aria-hidden="true" />
-            {usingLive ? 'Live USDT activity' : 'Sample USDT activity'}
+            USDT activity
           </p>
           <h2 className="mt-0.5 text-base font-semibold sm:text-lg text-[#EDF5F0]">
             USDT payouts · deposits · withdrawals
           </h2>
         </div>
-        <span
-          role="status"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#C7A566]/25 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]"
-        >
-          <span className={`size-1.5 rounded-full ${usingLive ? 'animate-pulse bg-[#B9F47F]' : 'bg-[#C7A566]'}`} aria-hidden="true" />
-          {usingLive ? 'Live' : 'Sample'}
-        </span>
+        {usingLive && (
+          <span
+            role="status"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#C7A566]/25 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-[#B9F47F]" aria-hidden="true" />
+            Live
+          </span>
+        )}
       </div>
 
       {isMember ? (

@@ -12,6 +12,7 @@ import { makeQrDataUrl, renderPng, safeHttpsUrl, saveFile } from '@/lib/shareabl
 import { createPublicShare } from '@/lib/share-api'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 
@@ -63,7 +64,7 @@ function InvestmentRewardPoster({
   memberName: string
   onClose: () => void
 }) {
-  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')

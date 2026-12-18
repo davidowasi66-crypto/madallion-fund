@@ -244,7 +244,7 @@ export function PayoutDestinationCard({
       ) : (
         <form className="mt-3 flex flex-col gap-3" onSubmit={submit}>
           <p className="text-xs leading-5 text-[#9EB0A8]">
-            {`Withdrawals settle to your saved USDT wallet. First Polygon withdrawal is free (min ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). Rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
+            {`Withdrawals settle to your saved USDT wallet. First Polygon withdrawal is fee-free. Rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#C8D8CF]" htmlFor="payout-asset">

@@ -43,9 +43,9 @@ export default function ApprovalsPage() {
 
   return <AdminShell eyebrow="Risk and controls" title="Approvals">
     <SectionCard title="Pending approvals" action={isLoading ? 'Loading ledger data' : error ? 'Ledger unavailable' : 'Live ledger data'} icon={ClipboardCheck}>
-      <p className="mb-4 max-w-2xl text-xs leading-5 text-slate-400">Every decision records who decided, the reason, and the note in the Xano audit log before money moves.</p>
+      <p className="mb-4 max-w-2xl text-xs leading-5 text-slate-400">Every decision records who decided, the reason, and the note in the ledger audit log before money moves.</p>
       <p className="mb-4 max-w-2xl text-xs leading-5 text-amber-200/80">
-        If Xano says “different ledger”, the deposit account and the ledger posting account do not match. If it says
+        If the ledger says “different ledger”, the deposit account and the ledger posting account do not match. If it says
         “idempotency key is currently processing”, the previous attempt is still running; wait a few seconds and refresh
         before retrying.
       </p>
@@ -57,7 +57,7 @@ export default function ApprovalsPage() {
         </button>
       </div>
       {error ? (
-        <p className="text-sm text-red-300">Unable to load approvals from Xano: {error.message}</p>
+        <p className="text-sm text-red-300">Unable to load approvals from the ledger: {error.message}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">

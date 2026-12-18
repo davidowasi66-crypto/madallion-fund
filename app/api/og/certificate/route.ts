@@ -1,9 +1,7 @@
 import React from 'react'
 import { ImageResponse } from 'next/og'
+import { SITE_URL } from '@/lib/site-url'
 
-export const runtime = 'edge'
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'
 const LEDGER = process.env.NEXT_PUBLIC_XANO_LEDGER_URL ?? process.env.XANO_LEDGER_URL ?? ''
 
 type CertificateSummary = {
@@ -221,7 +219,7 @@ export async function GET(request: Request) {
             'div',
             { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' } },
             h('span', { style: { fontSize: '17px', color: '#E7D3A1', fontWeight: 700, letterSpacing: '2px' } }, 'VERIFY ONLINE'),
-            h('span', { style: { fontSize: '16px', color: '#8fb6a6' } }, SITE.replace(/^https?:\/\//, '')),
+            h('span', { style: { fontSize: '16px', color: '#8fb6a6' } }, SITE_URL.replace(/^https?:\/\//, '')),
           ),
         ),
       ),

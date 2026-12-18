@@ -10,6 +10,7 @@ type Cached = { at: number; body: Policy }
 const cache = new Map<string, Cached>()
 const inflight = new Map<string, Promise<Policy | null>>()
 
+// Money fields mirror Xano fee_settings minor units; getFeePolicy converts them for display.
 const FALLBACK: Policy = {
   currency: 'USDT',
   supported_currencies: ['USDT', 'USDC'],

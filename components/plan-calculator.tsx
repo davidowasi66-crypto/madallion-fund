@@ -62,6 +62,11 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const effectiveDays = days * reinvestTerms
   const termInterest = amountIsValid ? amount * (daily / 100) * effectiveDays : 0
   const totalValue = amountIsValid ? amount + termInterest : 0
+  const growthBonusBps = Number(plan?.growth_bonus_bps ?? 0)
+  const growthDailyPercent = daily + growthBonusBps / 100
+  const growthTotal = amountIsValid ? amount * Math.pow(1 + growthDailyPercent / 100, effectiveDays) : 0
+  const growthInterest = amountIsValid ? growthTotal - amount : 0
+  const growthAdvantage = growthInterest - termInterest
   const termPercent = daily * effectiveDays
   const dayGrowth = daily / 100
   const weekGrowth = dayGrowth * 7
@@ -132,7 +137,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   }
 
   const feeText = schedule
-    ? `Fees: scheduled settlement ${formatFeePct(schedule.scheduled_settlement.feeBps)} (min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}); maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}. First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}).`
+    ? `Fees: scheduled settlement ${formatFeePct(schedule.scheduled_settlement.feeBps)} (payouts from ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}); maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}. First withdrawal on other rails ${formatFeePct(schedule.first_withdrawal.feeBps)} from ${formatUsdt(schedule.first_withdrawal.minimumAmount)}; later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} from ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}.`
     : 'Fees: live fee schedule unavailable until the ledger responds.'
 
   if (!plan) {
@@ -156,8 +161,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               Choose a plan, see what it pays.
             </h2>
             <p className="plan-muted mt-1.5 max-w-2xl text-xs leading-5">
-              Pick a plan category and set the principal to see simple interest on the plan&apos;s daily rate. Figures are
-              illustrative until the live plan and ledger confirm them.
+              Pick a plan category and set the principal to compare simple interest with daily growth compounding. Figures
+              are illustrative until the live plan and ledger confirm them.
             </p>
           </div>
           <span className="plan-inset plan-muted inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.16em]">
@@ -341,7 +346,26 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             </p>
           </div>
 
-          <dl className="grid grid-cols-2 gap-1.5">
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="plan-inset rounded-xl border px-3 py-2.5">
+              <p className="plan-muted text-[10px] font-bold uppercase tracking-[.12em]">Simple interest</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{amountIsValid ? money(termInterest) : '—'}</p>
+              <p className="plan-muted mt-0.5 text-[10px]">
+                {amountIsValid ? `Total ${money(totalValue)} over ${effectiveDays} days` : 'Set a valid amount'}
+              </p>
+            </div>
+            <div className="plan-inset rounded-xl border px-3 py-2.5">
+              <p className="plan-muted text-[10px] font-bold uppercase tracking-[.12em]">Daily growth compounding</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{amountIsValid ? money(growthInterest) : '—'}</p>
+              <p className="plan-muted mt-0.5 text-[10px]">
+                {amountIsValid
+                  ? `Total ${money(growthTotal)} · ${growthAdvantage >= 0 ? '+' : ''}${money(growthAdvantage)} vs simple${growthBonusBps > 0 ? ` · +${(growthBonusBps / 100).toFixed(2)}%/day bonus` : ''}`
+                  : 'Set a valid amount'}
+              </p>
+            </div>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-2 gap-1.5">
             {[
               ['Per day', amountIsValid ? money(amount * dayGrowth) : '—'],
               ['Per week', amountIsValid ? money(amount * weekGrowth) : '—'],

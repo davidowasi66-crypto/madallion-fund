@@ -59,6 +59,14 @@ const noTronVault = getConfig({ ...baseEnv, CC_VAULT_ADDRESS_TRON: '', CC_VAULT_
 assert.equal(vaultAddressFor(noTronVault, 'TRC20'), null)
 console.log('PASS TRON and Polygon refuse generic EVM vault fallbacks')
 
+const noTronHot = getConfig({ ...baseEnv, CC_VAULT_ADDRESS_TRON: '', CRYPTAPI_HOT_WALLET_TRON: '', CC_VAULT_ADDRESS: '0xGENERIC' })
+assert.equal(hotWalletAddressFor(noTronHot, 'TRC20'), null)
+assert.equal(cryptapiPayoutAddress(noTronHot, 'TRC20'), 'TCOLDTRON')
+const noPolygonHot = getConfig({ ...baseEnv, CC_VAULT_ADDRESS_POLYGON: '', CRYPTAPI_HOT_WALLET_POLYGON: '', CC_VAULT_ADDRESS: '0xGENERIC' })
+assert.equal(hotWalletAddressFor(noPolygonHot, 'POLYGON'), null)
+assert.equal(cryptapiPayoutAddress(noPolygonHot, 'POLYGON'), '0xCOLDPOLY')
+console.log('PASS TRON and Polygon refuse generic hot-wallet fallbacks')
+
 const oxaRaw = JSON.stringify({ status: 'paid', order_id: 'oxa_test' })
 const oxaSecret = 'test-secret'
 const oxaSignature = crypto.createHmac('sha512', oxaSecret).update(oxaRaw).digest('hex')

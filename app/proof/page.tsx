@@ -9,24 +9,24 @@ import { PublicStats } from '@/components/public-stats'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { getPublicWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://madallion-fund.vercel.app'
+import { SITE_URL } from '@/lib/site-url'
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
   const params = await searchParams
   const raw = params.withdrawal_id ?? params.id ?? params.ref
   const id = Array.isArray(raw) ? raw[0] : raw
   const certificate = id ? await getPublicWithdrawalCertificate(id).catch(() => null) : null
-  if (!certificate) return { title: 'Public ledger proof — Madallion Fund' }
+  if (!certificate) return { title: 'Public ledger proof — Madallion Fund', alternates: { canonical: '/proof' } }
   const asset = String(certificate.payout_asset ?? certificate.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
   const amount = certificate.display_amount ?? certificate.amount
   const title = `Withdrawal certificate — Madallion Fund`
   const description = `${certificate.masked_member_name ?? certificate.member_alias ?? 'A Madallion member'} withdrew ${amount != null ? Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'} ${asset}${certificate.payout_network ? ` on ${certificate.payout_network}` : ''}.`
-  const image = `${SITE}/api/og/certificate?type=withdrawal&id=${encodeURIComponent(id!)}`
+  const image = `${SITE_URL}/api/og/certificate?type=withdrawal&id=${encodeURIComponent(id!)}`
   return {
     title,
     description,
-    openGraph: { title, description, images: [image], type: 'website', siteName: 'Madallion Fund' },
+    alternates: { canonical: `/proof?withdrawal_id=${encodeURIComponent(id!)}` },
+    openGraph: { title, description, url: `/proof?withdrawal_id=${encodeURIComponent(id!)}`, images: [image], type: 'website', siteName: 'Madallion Fund' },
     twitter: { card: 'summary_large_image', title, description, images: [image] },
   }
 }
@@ -41,7 +41,7 @@ export default function ProofPage() {
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]"><FileCheck2 size={14} aria-hidden="true" /> Public ledger activity</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-.06em] text-[#F3F6F2] sm:text-5xl">Proof, in public.</h1>
           <p className="mt-5 text-base leading-7 text-[#9EB0A8] sm:text-lg">
-            Live deposits, withdrawals, and payouts appear here when returned by the ledger. Sample activity is shown only as a preview until live entries arrive. Investor names are masked.
+            Live deposits, withdrawals, and payouts appear here when returned by the ledger. Preview activity is shown until live entries arrive. Investor names are masked.
           </p>
         </header>
         <PublicStats variant="proof" />

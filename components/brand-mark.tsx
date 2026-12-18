@@ -17,6 +17,14 @@ const COIN_COLORS: Record<string, { bg: string; fg: string; glyph: string }> = {
   SHIB: { bg: '#F00500', fg: '#ffffff', glyph: 'S' },
   NOT: { bg: '#111111', fg: '#ffffff', glyph: 'N' },
   DASH: { bg: '#008CE7', fg: '#ffffff', glyph: 'D' },
+  BEP20: { bg: '#F3BA2F', fg: '#171208', glyph: 'B' },
+  BSC: { bg: '#F3BA2F', fg: '#171208', glyph: 'B' },
+  TRC20: { bg: '#EF0027', fg: '#ffffff', glyph: 'T' },
+  TRON: { bg: '#EF0027', fg: '#ffffff', glyph: 'T' },
+  POLYGON: { bg: '#8247E5', fg: '#ffffff', glyph: 'P' },
+  MATIC: { bg: '#8247E5', fg: '#ffffff', glyph: 'P' },
+  ERC20: { bg: '#627EEA', fg: '#ffffff', glyph: 'Ξ' },
+  BASE: { bg: '#0052FF', fg: '#ffffff', glyph: 'B' },
 }
 
 export const RAIL_BADGES = [
@@ -25,9 +33,9 @@ export const RAIL_BADGES = [
   { coin: 'USDT', network: 'TRC20' },
   { coin: 'USDC', network: 'BEP20' },
   { coin: 'USDC', network: 'Polygon' },
-  { coin: 'BTC', network: 'OxaPay' },
-  { coin: 'ETH', network: 'OxaPay' },
-  { coin: 'SOL', network: 'OxaPay' },
+  { coin: 'BTC', network: 'Auto-convert' },
+  { coin: 'ETH', network: 'Auto-convert' },
+  { coin: 'SOL', network: 'Auto-convert' },
 ] as const
 
 export function MadallionMark({ size = 36, className = '' }: { size?: number; className?: string }) {
@@ -51,6 +59,27 @@ export function MadallionMark({ size = 36, className = '' }: { size?: number; cl
       <circle cx="32" cy="32" r="3.2" fill="#B9F47F" />
     </svg>
   )
+}
+
+const PUBLIC_ASSET_ICONS: Record<string, string> = {
+  USDT: '/icons/usdt.svg',
+  USDC: '/icons/usdc.svg',
+  BTC: '/icons/btc.svg',
+  ETH: '/icons/eth.svg',
+  SOL: '/icons/sol.svg',
+  TON: '/icons/ton.svg',
+  BEP20: '/icons/bep20.svg',
+  BSC: '/icons/bep20.svg',
+  TRC20: '/icons/trc20.svg',
+  TRON: '/icons/trc20.svg',
+  POLYGON: '/icons/polygon.svg',
+  MATIC: '/icons/polygon.svg',
+}
+
+export function AssetIcon({ symbol, size = 20, className = '' }: { symbol: string; size?: number; className?: string }) {
+  const src = PUBLIC_ASSET_ICONS[String(symbol).toUpperCase()]
+  if (!src) return <CoinBadgeIcon coin={symbol} size={size} className={className} />
+  return <img src={src} alt="" width={size} height={size} className={`shrink-0 ${className}`} referrerPolicy="no-referrer" />
 }
 
 export function CoinBadgeIcon({ coin, size = 20, className = '' }: { coin: string; size?: number; className?: string }) {
@@ -78,14 +107,14 @@ export function SupportedRailsStrip({ compact = false, className = '' }: { compa
     <div className={`flex flex-wrap items-center gap-2 ${className}`} aria-label="Supported deposit rails">
       {rails.map((rail) => (
         <span key={`${rail.coin}-${rail.network}`} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[.04] px-2.5 py-1 text-[10px] font-semibold text-[#C8D8CF]">
-          <CoinBadgeIcon coin={rail.coin} size={15} />
+          <AssetIcon symbol={rail.coin} size={15} />
           {rail.coin}
           <span className="text-[#72857C]">· {rail.network}</span>
         </span>
       ))}
       {!compact && (
         <span className="inline-flex items-center rounded-full border border-[#C7A566]/30 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]">
-          15+ coins via OxaPay
+          15+ coins via auto-convert
         </span>
       )}
     </div>

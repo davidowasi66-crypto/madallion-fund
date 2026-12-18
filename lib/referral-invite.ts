@@ -1,3 +1,9 @@
+import { FALLBACK_SITE_URL, SITE_URL } from '@/lib/site-url'
+
+function productionOrigin(): string {
+  return /localhost|127\.0\.0\.1|\.v0\.build|\.prod-runtime\.all-hands\.dev/.test(SITE_URL) ? FALLBACK_SITE_URL : SITE_URL
+}
+
 export function pickReferralCode(profile: Record<string, unknown> | null, userId: string): string {
   if (profile) {
     const candidates = [
@@ -24,12 +30,13 @@ export function pickReferralCode(profile: Record<string, unknown> | null, userId
 }
 
 export function referralSiteOrigin(): string {
-  if (typeof window === 'undefined') return 'https://madallion-fund.vercel.app'
+  if (typeof window === 'undefined') return productionOrigin()
   const hostname = window.location.hostname.toLowerCase()
   const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')
   const isPreview = hostname.endsWith('.v0.build') ||
-    (hostname.endsWith('.vercel.app') && hostname !== 'madallion-fund.vercel.app')
-  return isLocalhost || isPreview ? 'https://madallion-fund.vercel.app' : window.location.origin
+    hostname.endsWith('.prod-runtime.all-hands.dev') ||
+    (hostname.endsWith('.vercel.app') && hostname !== new URL(FALLBACK_SITE_URL).hostname)
+  return isLocalhost || isPreview ? productionOrigin() : window.location.origin
 }
 
 /** Adds the member's referral code to a public link without overwriting an existing ref. */

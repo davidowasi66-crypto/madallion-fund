@@ -918,7 +918,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="mt-1">
                       {isEarly && lockUntil != null
                         ? `Early withdrawal: ${formatFeePct(schedule ? withdrawalFeeBps(firstWithdrawal, schedule, true) : 0)} fee and ${formatStable(effectiveWithdrawalMin, displayAsset)} minimum until ${new Date(lockUntil).toLocaleDateString('en-US', { dateStyle: 'medium' })}.`
-                        : `Withdrawals settle to your saved USDT wallet. First Polygon withdrawal is free (min ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). Rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
+                        : `Withdrawals settle to your saved USDT wallet. First Polygon withdrawal is fee-free. Rail minimums: Polygon ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 ${WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 ${WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT.`}
                     </p>
                     {payoutGuard && !payoutGuard.allowed && <p className="mt-1 font-medium text-amber-200">{payoutGuard.message}</p>}
                   </div>

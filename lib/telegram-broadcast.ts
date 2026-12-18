@@ -1,4 +1,5 @@
 import { explorerTxUrl, isCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
+import { SITE_URL } from '@/lib/site-url'
 
 export type TelegramProofKind = 'withdrawal' | 'deposit' | 'investment'
 
@@ -22,15 +23,13 @@ export type TelegramBroadcastResult = {
   error?: string
 }
 
-const FALLBACK_BASE_URL = 'https://madallion-fund.vercel.app'
-
 function env(name: string): string {
   return String(process.env[name] ?? '').trim()
 }
 
 export function publicBaseUrl(): string {
   const base = env('APP_URL') || env('NEXT_PUBLIC_APP_URL') || (env('VERCEL_URL') ? `https://${env('VERCEL_URL')}` : '')
-  return (base || FALLBACK_BASE_URL).replace(/\/+$/, '')
+  return (base || SITE_URL).replace(/\/+$/, '')
 }
 
 function botToken(): string {

@@ -22,7 +22,7 @@ export async function POST(request) {
   const rawBody = await request.text()
   const cfg = getConfig()
   if (!cfg.configured) {
-    return NextResponse.json({ error: 'OxaPay is not configured' }, { status: 503 })
+    return NextResponse.json({ error: 'Multi-coin checkout is not configured' }, { status: 503 })
   }
 
   const signature =
@@ -64,7 +64,7 @@ export async function POST(request) {
 
   const metadata = metadataOf(order)
   if (String(metadata.provider ?? '').toLowerCase() !== 'oxapay') {
-    return NextResponse.json({ error: 'order is not an OxaPay order' }, { status: 409 })
+    return NextResponse.json({ error: 'order is not a multi-coin order' }, { status: 409 })
   }
 
   const status = String(payload.status ?? payload.payment_status ?? '').toLowerCase()

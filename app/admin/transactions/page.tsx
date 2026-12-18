@@ -151,7 +151,7 @@ export default function AdminTransactionsPage() {
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-500">
                     <ArrowLeftRight size={20} className="mx-auto mb-2 text-slate-600" />
-                    No transactions returned from ledger-api.
+                    No transactions returned from the ledger.
                   </td>
                 </tr>
               )}

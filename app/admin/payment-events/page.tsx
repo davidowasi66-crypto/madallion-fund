@@ -4,6 +4,7 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { AlertTriangle, CheckCircle2, RefreshCw, Search, ShieldCheck, Webhook } from 'lucide-react'
 import { AdminShell, Metric, SectionCard } from '@/components/admin-shell'
+import { AssetIcon } from '@/components/brand-mark'
 import {
   listPaymentEvents,
   verifyDeposit,
@@ -122,7 +123,12 @@ export default function PaymentEventsPage() {
                     <td className="py-3 pr-4 text-xs text-slate-400">{dateLabel(event.created_at)}</td>
                     <td className="py-3 pr-4 text-xs">{event.event_type}</td>
                     <td className="py-3 pr-4 font-mono text-xs text-emerald-300">{event.reference || '—'}</td>
-                    <td className="py-3 pr-4 text-xs">{event.network || '—'}{event.asset ? ` · ${event.asset}` : ''}</td>
+                    <td className="py-3 pr-4 text-xs">
+                      <span className="inline-flex items-center gap-1.5">
+                        <AssetIcon symbol={event.network || event.asset || ''} size={14} />
+                        {event.network || '—'}{event.asset ? ` · ${event.asset}` : ''}
+                      </span>
+                    </td>
                     <td className="py-3 pr-4 text-xs">{event.amount != null ? `${(event.amount / 100).toLocaleString('en-US')} ${event.asset ?? ''}` : '—'}</td>
                     <td className="py-3 pr-4"><span className={`rounded-full px-2.5 py-1 text-[11px] ${statusClass(event.status)}`}>{event.status}</span></td>
                     <td className="py-3 text-xs text-slate-400">{event.message || '—'}</td>

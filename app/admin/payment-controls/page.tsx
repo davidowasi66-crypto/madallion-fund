@@ -171,7 +171,7 @@ export default function PaymentControlsPage() {
   return (
     <AdminShell eyebrow="Money controls" title="Payment Controls">
       <p className="max-w-3xl text-sm leading-6 text-slate-400">
-        Control the crypto money rail from Xano. Auto-credit releases a verified deposit without an admin approval. Fee split
+        Control the crypto money rail from the ledger. Auto-credit releases a verified deposit without an admin approval. Fee split
         moves the withdrawal fee out of platform cash into revenue and an optional reserve. Sweeps queue hot-to-cold
         instructions when a verified deposit reaches the threshold.
       </p>
@@ -196,7 +196,7 @@ export default function PaymentControlsPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
         <SectionCard title="Automation switches" action={settingsSwr.isLoading ? 'Loading' : 'Ledger-backed'} icon={ShieldCheck}>
           {!form ? (
-            <p className="py-8 text-center text-sm text-slate-400">Loading payment controls from Xano…</p>
+            <p className="py-8 text-center text-sm text-slate-400">Loading payment controls from the ledger…</p>
           ) : (
             <form onSubmit={save} className="space-y-5">
               <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-700 bg-slate-900/60 p-4">

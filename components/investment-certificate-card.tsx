@@ -10,6 +10,7 @@ import { makeQrDataUrl, safeHttpsUrl } from '@/lib/shareable-image'
 import type { Investment } from '@/lib/investment-api'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 
 export function InvestmentCertificateCard({
   investment,
@@ -20,7 +21,7 @@ export function InvestmentCertificateCard({
   memberName?: string
   onPreview?: () => void
 }) {
-  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const referralCode = useMemberReferralCode()
   const investmentId = investment?.id

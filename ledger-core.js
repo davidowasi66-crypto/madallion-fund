@@ -131,16 +131,22 @@ function vaultAddressFor(cfg, network) {
   return key === 'BSC' || key === 'ERC20' ? fallback : null
 }
 
+function chainSafeFallback(key, fallback) {
+  if (!key) return fallback
+  // TRON and Polygon must use their own wallet; a generic EVM address is unsafe.
+  return key === 'BSC' || key === 'ERC20' ? fallback : null
+}
+
 function coldWalletAddressFor(cfg, network) {
   const key = networkKey(network)
   const byNetwork = cfg.cryptapi.coldWalletByNetwork ?? {}
-  return (key && byNetwork[key]) || cfg.cryptapi.coldWalletAddress || null
+  return (key && byNetwork[key]) || chainSafeFallback(key, cfg.cryptapi.coldWalletAddress)
 }
 
 function hotWalletAddressFor(cfg, network) {
   const key = networkKey(network)
   const byNetwork = cfg.cryptapi.hotWalletByNetwork ?? {}
-  return (key && byNetwork[key]) || cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress || null
+  return (key && byNetwork[key]) || chainSafeFallback(key, cfg.cryptoChief.vaultAddress || cfg.cryptoChief.walletAddress)
 }
 
 function cryptapiPayoutAddress(cfg, network) {

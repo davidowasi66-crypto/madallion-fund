@@ -227,7 +227,7 @@ export default function AccrualsPage() {
           </p>
           <p className="mt-2 max-w-3xl text-[11px] leading-5 text-amber-200/80">
             Vercel Schedules runs <code className="text-slate-300">accrual-run</code> daily at 00:10 Africa/Lagos.
-            The Xano engine is idempotent, so a manual run is safe if the scheduled run needs a retry.
+            The ledger engine is idempotent, so a manual run is safe if the scheduled run needs a retry.
           </p>
           <button type="button" onClick={() => void runEngine()} disabled={running} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60">
             <Play size={16} />

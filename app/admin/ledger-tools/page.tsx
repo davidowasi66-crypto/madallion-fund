@@ -250,7 +250,7 @@ export default function LedgerToolsPage() {
       <div className="mt-6">
         <SectionCard title="Demo seed" action="POST /api:ledger-api/admin/seed" icon={Sprout}>
           <p className="max-w-3xl text-xs leading-5 text-amber-200/80">
-            Populates sample ledgers, accounts, plans, investments, and transactions. This is for a fresh demo
+            Populates demo ledgers, accounts, plans, investments, and transactions. This is for a fresh demo
             environment only; running it against production data can duplicate records.
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">

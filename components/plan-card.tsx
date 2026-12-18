@@ -8,7 +8,6 @@ import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
 import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
-import { WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
 import { formatPercent } from '@/lib/format'
 
 const money = (value: number) => `${value.toLocaleString('en-US')} USDT`
@@ -24,7 +23,7 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
   const payoutFee = schedule
     ? planPayoutMode(plan) === 'upfront'
       ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit`
-      : `${formatFeePct(schedule.scheduled_settlement.feeBps)} · min ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}`
+      : `${formatFeePct(schedule.scheduled_settlement.feeBps)} · payouts from ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}`
     : 'Fee schedule unavailable'
   const earlyExitBps = policy?.early_exit_fee_bps
   const earlyExit = plan.early_exit_allowed === false
@@ -33,7 +32,7 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
       ? `30% once after day 7 · ${formatFeePct(earlyExitBps)} penalty`
       : '30% once after day 7 · live fee'
   const withdrawalFee = schedule
-    ? `First Polygon withdrawal is free (min ${WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT). First withdrawal ${formatFeePct(schedule.first_withdrawal.feeBps)} (min ${formatUsdt(schedule.first_withdrawal.minimumAmount)}); later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} (min ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}). Maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}.`
+    ? `First Polygon withdrawal is fee-free. First withdrawal on other rails ${formatFeePct(schedule.first_withdrawal.feeBps)} from ${formatUsdt(schedule.first_withdrawal.minimumAmount)}; later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} from ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}. Maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}.`
     : 'Fee schedule unavailable until the ledger responds.'
 
   return (
@@ -62,7 +61,7 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
           {plan.early_exit_allowed !== false
             ? `Take up to 30% of your original principal once after day 7 and before the final 7 days, with ${earlyExitBps != null ? formatFeePct(earlyExitBps) : 'the live fee'} on the exited amount. `
             : ''}
-          Your first Polygon withdrawal is free (minimum {WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT).
+          Your first Polygon withdrawal is fee-free.
         </p>
         <dl className="plan-rule mt-8 space-y-4 border-t pt-6 text-sm">
           <div className="flex justify-between gap-4"><dt className="plan-muted">Duration</dt><dd className="font-semibold">{plan.duration_days} days</dd></div>

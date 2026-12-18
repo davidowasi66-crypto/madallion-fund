@@ -26,13 +26,13 @@ export function ReferralSampleLedger({ tiers }: { tiers: ReferralRewardTier[] })
   const lifetime = available + onHold
 
   return (
-    <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="sample-ledger-title">
+    <section className="mt-4 rounded-3xl border border-white/10 soft-3d p-5" aria-labelledby="example-ledger-title">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">
-            <FlaskConical size={12} aria-hidden="true" /> Sample ledger
+            <FlaskConical size={12} aria-hidden="true" /> Example ledger
           </p>
-          <h2 id="sample-ledger-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">What referral credits look like</h2>
+          <h2 id="example-ledger-title" className="mt-1 text-lg font-semibold text-[#F3F6F2]">What referral credits look like</h2>
           <p className="mt-1 text-xs leading-5 text-[#94A69D]">
             Illustrative only, using the live bounty amounts above. Sign in to see your own referral wallet.
           </p>
@@ -55,7 +55,7 @@ export function ReferralSampleLedger({ tiers }: { tiers: ReferralRewardTier[] })
           </div>
 
           <div className="mt-3 overflow-x-auto rounded-2xl border border-white/10 bg-white/[.025]">
-            <table className="w-full table-fixed border-collapse text-left text-xs" aria-label="Sample referral ledger">
+            <table className="w-full table-fixed border-collapse text-left text-xs" aria-label="Example referral ledger">
               <colgroup>
                 <col className="w-[36%]" />
                 <col className="w-[18%]" />
@@ -85,7 +85,7 @@ export function ReferralSampleLedger({ tiers }: { tiers: ReferralRewardTier[] })
         </>
       ) : (
         <p className="mt-4 rounded-2xl border border-dashed border-white/15 bg-white/[.035] px-4 py-5 text-xs leading-5 text-[#94A69D]">
-          The sample ledger appears when the live bounty table loads.
+          The example ledger appears when the live bounty table loads.
         </p>
       )}
 

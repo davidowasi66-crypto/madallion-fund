@@ -8,6 +8,7 @@ import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/li
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
+import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
 
 type Row = Record<string, any>
@@ -196,7 +197,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
-  const [origin, setOrigin] = useState('https://madallion-fund.vercel.app')
+  const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')

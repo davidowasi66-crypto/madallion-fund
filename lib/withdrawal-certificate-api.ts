@@ -16,6 +16,11 @@ export type WithdrawalCertificate = {
   channel?: string
   bank_name?: string
   payout_reference?: string
+  txid?: string
+  tx_hash?: string
+  transaction_hash?: string
+  payout_txid?: string
+  explorer_url?: string
   created_at?: string
   settled_at?: string
   masked_member_name?: string
@@ -70,6 +75,11 @@ function normalize(value: unknown): WithdrawalCertificate | null {
     channel: optionalString(body.channel),
     bank_name: optionalString(body.bank_name),
     payout_reference: optionalString(body.payout_reference),
+    txid: optionalString(body.txid),
+    tx_hash: optionalString(body.tx_hash),
+    transaction_hash: optionalString(body.transaction_hash),
+    payout_txid: optionalString(body.payout_txid),
+    explorer_url: optionalString(body.explorer_url),
     created_at: optionalString(body.created_at),
     settled_at: optionalString(body.settled_at),
     masked_member_name: optionalString(body.masked_member_name),

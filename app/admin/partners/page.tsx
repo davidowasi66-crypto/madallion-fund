@@ -164,7 +164,7 @@ export default function PartnersPage() {
                   ))}
                   {!isLoading && partners.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-500"><Handshake size={20} className="mx-auto mb-2 text-slate-600" />No partners returned from Xano yet.</td>
+                      <td colSpan={6} className="py-8 text-center text-slate-500"><Handshake size={20} className="mx-auto mb-2 text-slate-600" />No partners returned from the ledger yet.</td>
                     </tr>
                   )}
                 </tbody>

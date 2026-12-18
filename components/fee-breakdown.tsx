@@ -80,7 +80,7 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
                 <dd className="text-right font-semibold text-[#0b4537]">
                   {formatFeePct(rule.feeBps)}
                   <span className="ml-2 text-[11px] font-normal text-[#829088]">
-                    {rule.minimumAmount > 0 ? `min ${formatUsdt(rule.minimumAmount)}` : '—'}
+                    {rule.minimumAmount > 0 ? `from ${formatUsdt(rule.minimumAmount)}` : '—'}
                     {rule.minFee > 0 || rule.maxFee > 0
                       ? ` · fee ${rule.minFee > 0 ? formatUsdt(rule.minFee) : '0'}–${rule.maxFee > 0 ? formatUsdt(rule.maxFee) : 'no cap'}`
                       : ''}
@@ -90,8 +90,8 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
             ))}
           </dl>
           <p className="mt-2 text-[11px] leading-4 text-[#829088]">
-            {ruleFor('scheduled_settlement')?.label} is {formatFeePct(ruleFor('scheduled_settlement')?.feeBps ?? 0)} with a{' '}
-            {formatUsdt(ruleFor('scheduled_settlement')?.minimumAmount ?? 0)} minimum. Your first withdrawal is{' '}
+            {ruleFor('scheduled_settlement')?.label} is {formatFeePct(ruleFor('scheduled_settlement')?.feeBps ?? 0)} on payouts from{' '}
+            {formatUsdt(ruleFor('scheduled_settlement')?.minimumAmount ?? 0)}. Your first withdrawal on other rails is{' '}
             {formatFeePct(ruleFor('first_withdrawal')?.feeBps ?? 0)} from {formatUsdt(ruleFor('first_withdrawal')?.minimumAmount ?? 0)};
             later on-demand withdrawals carry {formatFeePct(ruleFor('on_demand_withdrawal')?.feeBps ?? 0)} from{' '}
             {formatUsdt(ruleFor('on_demand_withdrawal')?.minimumAmount ?? 0)}. Maturity principal returns at{' '}
@@ -113,13 +113,13 @@ export function FeeBreakdown({ investment }: { investment: Investment }) {
               </div>
             ))}
           </dl>
-          {policy.withdrawal_fee_bps != null && (policy.min_withdrawal_fee != null || policy.max_withdrawal_fee != null) && (
+          {policy.withdrawal_fee_bps != null && (Number(policy.min_withdrawal_fee) > 0 || Number(policy.max_withdrawal_fee) > 0) && (
             <p className="mt-2 text-[11px] text-[#829088]">
               Withdrawal fee
-              {policy.min_withdrawal_fee != null && policy.max_withdrawal_fee != null
-                ? ` is between ${money(policy.min_withdrawal_fee)} and ${money(policy.max_withdrawal_fee)}.`
-                : policy.min_withdrawal_fee != null
-                  ? ` is at least ${money(policy.min_withdrawal_fee)}.`
+              {Number(policy.min_withdrawal_fee) > 0 && Number(policy.max_withdrawal_fee) > 0
+                ? ` is between ${money(policy.min_withdrawal_fee as number)} and ${money(policy.max_withdrawal_fee as number)}.`
+                : Number(policy.min_withdrawal_fee) > 0
+                  ? ` is at least ${money(policy.min_withdrawal_fee as number)}.`
                   : ` is at most ${money(policy.max_withdrawal_fee as number)}.`}
             </p>
           )}

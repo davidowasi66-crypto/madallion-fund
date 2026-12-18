@@ -58,7 +58,7 @@ function ProofCard({ proof }: { proof: PublicProof }) {
           </div>
         </div>
         <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[.12em] ${proof.is_sample ? 'bg-[#C7A566]/10 text-[#E7C98F]' : 'bg-[#B9F47F]/10 text-[#D9FFB2]'}`}>
-          {proof.is_sample ? 'Sample' : 'Live'}
+          {proof.is_sample ? 'Preview' : 'Live'}
         </span>
       </div>
       <p className="mt-4 text-2xl font-semibold tracking-tight text-[#F3F6F2]">{money(proof.amount, proof.currency)}</p>
@@ -96,7 +96,7 @@ export function PaymentProofGallery() {
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Payment proof</p>
           <h2 id="payment-proof-title" className="mt-1 text-xl font-semibold text-[#F3F6F2]">Permissioned receipts and payouts</h2>
           <p className="mt-1 max-w-2xl text-xs leading-5 text-[#9EB0A8]">
-            Live cards appear only when the ledger returns a public, member-permissioned proof. Sample cards show the format and are never counted as live activity.
+            Live cards appear only when the ledger returns a public, member-permissioned proof. Preview cards show the format and are never counted as live activity.
           </p>
         </div>
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#B9F47F]/25 bg-[#B9F47F]/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-[#D9FFB2]">
@@ -116,7 +116,7 @@ export function PaymentProofGallery() {
       )}
 
       <div className="mt-5">
-        <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7C98F]">Sample proof</p>
+        <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7C98F]">Preview proof</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(live.length ? samples.slice(0, 3) : samples).map((proof) => (
             <ProofCard key={proof.id} proof={proof} />

@@ -65,7 +65,7 @@ export default function AumTvlPage() {
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <p className="max-w-3xl text-sm leading-6 text-slate-400">
           Total value locked and assets under management across live plans. TVL / AUM = active investment principal plus unpaid
-          accrued yield, sourced from the Xano reporting functions.
+          accrued yield, sourced from the ledger reporting functions.
         </p>
         <span className="text-xs text-slate-500">
           {formatReportTime(dashboard.data?.generated_at) ? `Report generated ${formatReportTime(dashboard.data?.generated_at)}` : 'Awaiting report'}

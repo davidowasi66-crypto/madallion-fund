@@ -45,7 +45,7 @@ export function SiteFooter() {
 
         <div className="mt-10 flex flex-col justify-between gap-3 border-t border-white/10 pt-5 text-[10px] leading-5 text-[#72857C] sm:flex-row sm:items-center">
           <p>© {new Date().getFullYear()} Madallion Fund. Investments carry risk; returns are not guaranteed.</p>
-          <p>USDT / USDC · Direct vault rails + OxaPay multi-coin checkout</p>
+          <p>USDT / USDC · Direct vault rails + multi-coin auto-convert</p>
         </div>
       </div>
     </footer>

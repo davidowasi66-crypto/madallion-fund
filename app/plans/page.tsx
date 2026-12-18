@@ -74,7 +74,7 @@ export default function PlansPage() {
           </p>
           <p>
             Direct USDT deposits are supported on BEP20, Polygon, and TRC20; other coins auto-convert to USDT. Deposits start at {MIN_DEPOSIT_USDT} USDT.
-            Custody is split 80% cold / 20% hot, every movement is recorded on the double-entry ledger, and a partial early exit carries a {EARLY_EXIT_FEE_PCT}% penalty on the exited amount.
+            Custody is split 80% cold / 20% hot, and every movement is recorded on the double-entry ledger. One partial early exit is available after day 7 and before the final 7 days, for up to 30% of the original principal, with a fixed {EARLY_EXIT_FEE_PCT}% penalty on the exited amount.
           </p>
           <p>
             Withdrawal rail minimums: Polygon {WITHDRAWAL_RAIL_MINIMUMS.POLYGON} USDT · BEP20 {WITHDRAWAL_RAIL_MINIMUMS.BEP20} USDT · TRC20 {WITHDRAWAL_RAIL_MINIMUMS.TRC20} USDT. The first Polygon withdrawal is free.

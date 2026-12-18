@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { FormEvent, useState } from 'react'
 import { Mail, ShieldCheck } from 'lucide-react'
 import { xanoRequestReset } from '@/lib/xano-auth'
+import { verifyHumanCheck } from '@/lib/anti-bot'
+import { authSafeError } from '@/lib/member-routes'
+import { HumanCheckFields, useHumanCheck } from '@/components/human-check-fields'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 
@@ -25,6 +28,7 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const human = useHumanCheck()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -32,13 +36,24 @@ export default function ForgotPasswordPage() {
     setMessage('')
     setError('')
     try {
+      const humanCheck = await verifyHumanCheck({
+        honeypot: human.honeypot,
+        startedAt: human.getStartedAt(),
+        token: human.token,
+      })
+      if (!humanCheck.ok) {
+        setError(humanCheck.error ?? 'Complete the human verification check and try again.')
+        human.reset()
+        return
+      }
       const result = await xanoRequestReset(email.trim().toLowerCase())
       setMessage(result?.message || GENERIC_MESSAGE)
     } catch (cause) {
+      human.reset()
       if (isUnknownEmail(cause)) {
         setMessage(GENERIC_MESSAGE)
       } else {
-        setError('We could not send the reset email right now. Please try again or contact support for help recovering your account.')
+        setError(authSafeError(cause, 'We could not send the reset email right now. Please try again or contact support for help recovering your account.'))
       }
     } finally {
       setLoading(false)
@@ -59,6 +74,7 @@ export default function ForgotPasswordPage() {
             <span className="inline-flex items-center gap-1.5"><Mail size={16} aria-hidden="true" /> Email address</span>
             <input id="reset-email" name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
           </label>
+          <HumanCheckFields honeypot={human.honeypot} onHoneypotChange={human.setHoneypot} onToken={human.setToken} resetKey={human.resetKey} />
           {message && <p role="status" className="auth-success">{message}</p>}
           {error && <p role="alert" className="auth-error">{error}</p>}
           <button type="submit" disabled={loading}>{loading ? 'Sending reset link…' : 'Send reset link'}</button>

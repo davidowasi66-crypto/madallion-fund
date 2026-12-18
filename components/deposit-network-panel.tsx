@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { AlertTriangle, Check, Copy, Network, ShieldCheck } from 'lucide-react'
 import { depositAddressKey, getDepositAddress } from '@/lib/deposit-address'
 import { NETWORK_CONFIRMATIONS, NETWORK_LABELS, NETWORK_SEND_HINTS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
+import { AssetIcon } from '@/components/brand-mark'
 
 export function DepositNetworkPanel({ asset, network }: { asset: Stablecoin; network: CryptoNetwork }) {
   const { data, error, isLoading } = useSWR(depositAddressKey(asset, network), () => getDepositAddress(asset, network), {
@@ -35,7 +36,8 @@ export function DepositNetworkPanel({ asset, network }: { asset: Stablecoin; net
           <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#b9f47f]">
             <Network size={12} aria-hidden="true" /> Deposit network
           </p>
-          <h3 id="deposit-network-title" className="mt-1 text-sm font-semibold text-white">
+          <h3 id="deposit-network-title" className="mt-1 flex items-center gap-2 text-sm font-semibold text-white">
+            <AssetIcon symbol={network} size={18} />
             {asset} on {NETWORK_LABELS[network]}
           </h3>
         </div>

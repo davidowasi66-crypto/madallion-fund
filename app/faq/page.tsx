@@ -31,7 +31,7 @@ const items: Array<{ q: string; a: string; category: Exclude<Category, 'All'> }>
   {
     category: 'Basics',
     q: 'How are deposits and custody handled?',
-    a: `Direct USDT deposits are supported on BEP20, Polygon, and TRC20. Other coins auto-convert to USDT through OxaPay. Deposits start at ${MIN_DEPOSIT_USDT} USDT. Custody is split 80% cold / 20% hot, and every movement is recorded on the double-entry ledger.`,
+    a: `Direct USDT deposits are supported on BEP20, Polygon, and TRC20. Other coins auto-convert to USDT through our multi-coin checkout. Deposits start at ${MIN_DEPOSIT_USDT} USDT. Custody is split 80% cold / 20% hot, and every movement is recorded on the double-entry ledger.`,
   },
   {
     category: 'Basics',

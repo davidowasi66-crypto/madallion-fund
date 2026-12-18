@@ -7,7 +7,7 @@ import { verifyCryptoOrder } from '@/lib/payment-operations-api'
 import { NETWORK_LABELS, type CryptoNetwork } from '@/lib/stablecoins'
 import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { forgetPendingDeposit, rememberPendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
-import { CoinBadgeIcon } from '@/components/brand-mark'
+import { AssetIcon, CoinBadgeIcon } from '@/components/brand-mark'
 
 type Lane = 'direct' | 'multi'
 type MultiCoin = { coin: string; label: string; networks: Array<{ id: string; label: string }> }
@@ -308,9 +308,9 @@ export function CryptoCheckout({
     if (!payment) return
     if (payment.provider === 'oxapay') {
       setVerifying(true)
-      setVerifyMessage('Checking the server for an OxaPay confirmation…')
+      setVerifyMessage('Checking the server for payment confirmation…')
       const data = await refreshStatus()
-      setVerifyMessage(data?.status === 'paid' ? 'Payment confirmed and credited to your wallet.' : 'OxaPay has not confirmed this payment yet. It will credit automatically when confirmed.')
+      setVerifyMessage(data?.status === 'paid' ? 'Payment confirmed and credited to your wallet.' : 'The payment has not been confirmed yet. It will credit automatically when confirmed.')
       setVerifying(false)
       return
     }
@@ -372,7 +372,7 @@ export function CryptoCheckout({
         {(['direct', 'multi'] as Lane[]).map((value) => (
           <button key={value} type="button" onClick={() => setLane(value)} className={`rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition ${lane === value ? 'bg-[#C7A566] text-[#171208]' : 'text-[#A8C7B8] hover:bg-white/5'}`}>
             <span className="block">{value === 'direct' ? 'Direct USDT' : 'Any coin → USDT'}</span>
-            <span className={`mt-0.5 block text-[10px] font-medium ${lane === value ? 'text-[#4A3818]' : 'text-[#72857C]'}`}>{value === 'direct' ? '80/20 cold-hot vault' : '15+ assets via OxaPay'}</span>
+            <span className={`mt-0.5 block text-[10px] font-medium ${lane === value ? 'text-[#4A3818]' : 'text-[#72857C]'}`}>{value === 'direct' ? '80/20 cold-hot vault' : '15+ assets auto-convert'}</span>
           </button>
         ))}
       </div>
@@ -382,7 +382,7 @@ export function CryptoCheckout({
           <div className="grid grid-cols-3 gap-2">
             {DIRECT_NETWORKS.map((value) => (
               <button key={value} type="button" onClick={() => changeNetwork(value)} className={`rounded-xl border px-2.5 py-3 text-left transition ${network === value ? 'border-[#C7A566] bg-[#C7A566]/15' : 'border-white/10 bg-white/[.03] hover:border-white/20'}`}>
-                <CoinBadgeIcon coin="USDT" size={20} />
+                <AssetIcon symbol={value} size={20} />
                 <span className="mt-2 block text-xs font-semibold text-white">{value === 'BEP20' ? 'BEP20' : value === 'POLYGON' ? 'Polygon' : 'TRC20'}</span>
                 <span className="mt-0.5 block text-[10px] text-[#9EB0A8]">min {railMinimum(value)} USDT</span>
               </button>
@@ -446,7 +446,7 @@ export function CryptoCheckout({
                   {busy ? 'Preparing…' : 'Continue'}
                 </button>
               </div>
-              <p className="text-xs leading-5 text-[#9EB0A8]">OxaPay converts the coin you send into USDT and credits your Madallion wallet after confirmation.</p>
+              <p className="text-xs leading-5 text-[#9EB0A8]">The multi-coin checkout converts the coin you send into USDT and credits your Madallion wallet after confirmation.</p>
             </>
           )}
         </div>
@@ -474,7 +474,7 @@ export function CryptoCheckout({
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>{status === 'pending_review' ? 'Pending review' : status || 'pending'}</span>
                 <span className="text-xs text-[#9EB0A8]">{networkShort}</span>
-                {payment.provider === 'oxapay' ? <span className="text-xs text-[#9EB0A8]">OxaPay auto-convert</span> : null}
+                {payment.provider === 'oxapay' ? <span className="text-xs text-[#9EB0A8]">Auto-convert</span> : null}
                 {status !== 'paid' ? (
                   <button type="button" onClick={() => void refreshStatus()} className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-medium text-[#D9E2DE] hover:border-[#C7A566]/50">Refresh status</button>
                 ) : null}
@@ -514,7 +514,7 @@ export function CryptoCheckout({
             <p className="inline-flex items-center gap-2 text-sm font-medium text-slate-200"><ShieldCheck size={15} className="text-[#C7A566]" /> Already sent?</p>
             {payment.provider === 'oxapay' ? (
               <>
-                <p className="mt-1 text-xs text-[#9EB0A8]">OxaPay confirms and credits the wallet automatically. You can also check the server now.</p>
+                <p className="mt-1 text-xs text-[#9EB0A8]">The multi-coin checkout confirms and credits the wallet automatically. You can also check the server now.</p>
                 <button onClick={() => void verifyPayment()} disabled={verifying} className="mt-3 rounded-lg bg-[#C7A566] px-4 py-2 text-sm font-semibold text-[#171208] disabled:opacity-50">{verifying ? 'Checking…' : 'Check status'}</button>
               </>
             ) : (

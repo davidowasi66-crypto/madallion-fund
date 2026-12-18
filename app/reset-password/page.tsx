@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { FormEvent, Suspense, useEffect, useState } from 'react'
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react'
 import { clearXanoSession, xanoMagicLinkLogin, xanoUpdatePassword } from '@/lib/xano-auth'
+import { authSafeError } from '@/lib/member-routes'
 import { PasswordInput } from '@/components/password-input'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
@@ -89,7 +90,7 @@ function ResetPasswordForm() {
       clearXanoSession()
       window.setTimeout(() => router.replace('/login'), 1200)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to update your password.')
+      setError(authSafeError(cause, 'Unable to update your password.'))
     } finally {
       setLoading(false)
     }

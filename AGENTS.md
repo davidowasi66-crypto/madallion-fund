@@ -26,6 +26,7 @@ Next.js 16 frontend with a Xano backend and double-entry ledger.
 - `admin/payment-endpoints` lists, creates, updates, and archives deposit points.
 - `payments/verify-deposit` verifies TRC20 and EVM deposits against public chain RPCs.
 - `admin/payment-events` and `admin/reconciliation` power the admin operations pages.
+- OxaPay is an internal multi-coin provider only. Member and admin UI call the lane `auto-convert` or `multi-coin` and never show the provider name.
 
 ## Commands
 
@@ -34,6 +35,8 @@ npm run dev
 npm run build
 npx tsc --noEmit
 ```
+
+- Remote preview hosts must be listed in `next.config.mjs` `allowedDevOrigins`. Otherwise Next blocks HMR/font chunks and client hydration stalls with server-rendered loading states.
 
 ## Admin pages
 
@@ -50,6 +53,7 @@ npx tsc --noEmit
 - `ledger-api/fee-policy` reads `fee_settings`; optional `asset` and `network` query params select overrides.
 - `withdrawal/request` ignores client `fee_bps` and reads the server fee rule. The legacy input remains only for old clients.
 - `/admin/fee-settings` sets rate, min/max fee, minimum amount, and enabled/disabled per stablecoin/network.
+- `fee_settings` money fields (`min_fee`, `max_fee`, `min_amount`) are minor units. `getFeePolicy` converts them to major units before display and quote calculations.
 - Fee split controls remain separate in `/admin/payment-controls`.
 
 ## Payment automation
@@ -201,7 +205,8 @@ npx tsc --noEmit
 
 - `/api/stats` reads `fn_admin_dashboard`, `ledger/admin/dashboard`, and `fn_admin_plan_accruals`; `getXanoServiceToken()` prefers `XANO_SERVICE_TOKEN`, then `XANO_CRON_TOKEN`/`XANO_ADMIN_TOKEN`, then `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD`. When active principal is null or zero, it serves the labelled seeded launch baseline instead of publishing zero AUM; live figures replace it once investments exist.
 - When live figures are unavailable, `seededPublicStats()` serves a launch baseline. The UI labels it `Launch baseline` and says live ledger totals replace it; do not call seeded figures ledger-reported.
-- `ActivityTicker` shows sample rows only when the live feed is empty. The header and section display a `Sample` label, and live and sample rows are never mixed.
+- `ActivityTicker` fills with sample rows only when the live feed is empty. Sample rows carry no UI label; live rows show a `Live` badge. Live and sample rows are never mixed.
+- `ActivityTicker variant="header"` is activity only (deposits, withdrawals, payouts) and scrolls horizontally. TVL, AUM, users, and plan totals stay in the separate `PublicStats` component, not the header.
 
 ## Static deposit claim risk (2026-12-13)
 
@@ -303,7 +308,7 @@ npx tsc --noEmit
 
 - `cryptoChief.networkByNetwork` maps `ERC20` to `ETH_MAINNET` and `POLYGON` to `POLYGON_MAINNET`; override with `CRYPTO_CHIEF_NETWORK_ERC20` / `CRYPTO_CHIEF_NETWORK_POLYGON`.
 - `tokenContractFor(cfg, network, asset)` selects USDT/USDC contracts per chain. Override with `CRYPTO_CHIEF_USDT_CONTRACT_*` / `CRYPTO_CHIEF_USDC_CONTRACT_*`.
-- `vaultAddressFor` and CryptAPI hot-wallet lookup fall back to the BSC EVM address for `ERC20`/`POLYGON` when chain-specific addresses are missing, because the Crypto Chief EVM master wallet is valid on all EVM chains. Set `CC_VAULT_ADDRESS_ERC20` / `CC_VAULT_ADDRESS_POLYGON` (and `CRYPTAPI_COLD_WALLET_*`) when separate wallets are available.
+- `vaultAddressFor` and the CryptAPI hot/cold wallet lookup may reuse the generic EVM address only for `BSC`/`ERC20`. `TRON` and `POLYGON` must have their own wallet; a missing address returns `null` instead of silently using a BSC address.
 - `/api/admin/withdrawals/pay` and `xano-withdraw-handler.js` read the withdrawal asset, resolve the matching contract, check the correct vault balance, and send `coin: USDT|USDC` with the chain network.
 - `/api/admin/treasury/rail-health` reports BEP20/TRC20/ERC20/Polygon USDT and USDC rails. The admin liabilities table keys rows by `network + asset`.
 - Crypto Chief must have payout liquidity on the target chain/asset. If the API returns `NO_AVAILABLE_WALLETS`, top up/enable that rail before retrying the payout; the route will not fall back to a different chain.
@@ -318,3 +323,12 @@ npx tsc --noEmit
 - Home hero uses the backdrop as a low-opacity texture. The `#safety` section renders the vault raster with an `onError` fallback, then the custody-flow SVG.
 - Verified certificates show `madallion-seal.svg` beside the verified badge.
 - OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.
+
+
+## Anti-bot, proxy, and SEO (2026-12-17)
+
+- Next.js 16 uses `proxy.ts` (the renamed middleware convention) for security headers, bot blocking, and per-IP sliding-window rate limits. It applies `X-Robots-Tag: noindex` to private paths and rate-limits `/api/crypto/create-payment`, `/api/crypto/verify`, `/api/crypto/status`, `/api/security/verify-human`, `/api/plans`, `/api/stats`, and `/api/fee-policy`.
+- Payment webhooks, cron routes, admin alerts, and Telegram broadcasts bypass bot blocking and rate limits so provider callbacks keep working.
+- `lib/anti-bot.ts` holds shared bot patterns, rate-limit helpers, and honeypot/dwell/Turnstile checks. `components/human-check-fields.tsx` renders the hidden honeypot and optional Turnstile widget on login, registration, and password reset.
+- Turnstile is optional: set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Honeypot and dwell-time checks run without it.
+- `lib/site-url.ts` resolves canonical URLs from `APP_URL`, `NEXT_PUBLIC_APP_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, then `NEXT_PUBLIC_SITE_URL`. `app/robots.ts`, `app/sitemap.ts`, and `app/manifest.ts` are the SEO metadata routes. Root JSON-LD is injected in `app/layout.tsx`.

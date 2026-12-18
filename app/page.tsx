@@ -427,7 +427,7 @@ export default function Home() {
             <div className="relative">
               <PlanCalculator
                 plans={plans}
-                sourceNote={liveTerms ? 'Live plan catalogue.' : 'Sample plan terms until the live catalogue loads.'}
+                sourceNote={liveTerms ? 'Live plan catalogue.' : 'Preview plan terms until the live catalogue loads.'}
               />
             </div>
           </div>
@@ -437,7 +437,7 @@ export default function Home() {
       <section id="safety" className="bg-[#06130F] px-5 py-24 text-[#F3F6F2] lg:px-8">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-5">
-            <Eyebrow light>04 / Safety</Eyebrow>
+            <Eyebrow light>04 / Custody &amp; Safety</Eyebrow>
             <h2 className="cinematic-display mt-5 max-w-lg text-5xl font-semibold leading-[.94] tracking-[-.055em] sm:text-6xl">
               Trust comes from what you can verify.
             </h2>
@@ -556,14 +556,14 @@ export default function Home() {
             {[
               {
                 icon: TrendingUp,
-                title: 'Auto-reinvest earnings',
-                copy: 'Choose whether principal and earnings renew at maturity, or return to your wallet.',
+                title: 'Auto-reinvest & compounding',
+                copy: 'Choose whether principal and earnings renew at maturity, or switch on daily growth compounding for the term.',
                 href: '/dashboard/investments',
               },
               {
                 icon: Clock3,
-                title: 'Maturity tracking',
-                copy: 'View progress, payout dates, and reinvestment status.',
+                title: '30% partial early exit',
+                copy: `After day 7, exit up to 30% of the original principal once per position. A fixed ${EARLY_EXIT_FEE_PCT}% fee applies to the amount exited.`,
                 href: '/dashboard/investments',
               },
               {

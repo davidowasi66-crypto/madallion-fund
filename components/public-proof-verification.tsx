@@ -3,12 +3,34 @@
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
-import { BadgeCheck, FileCheck2, Search, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, ExternalLink, FileCheck2, Search, ShieldAlert } from 'lucide-react'
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { getPublicWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
+import { explorerTxUrl, isCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
 
 function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+const NETWORK_ALIASES: Record<string, CryptoNetwork> = {
+  tron: 'TRC20',
+  trc20: 'TRC20',
+  ethereum: 'ERC20',
+  erc20: 'ERC20',
+  bsc: 'BEP20',
+  bep20: 'BEP20',
+  polygon: 'POLYGON',
+  matic: 'POLYGON',
+  solana: 'SOLANA',
+  sol: 'SOLANA',
+  base: 'BASE',
+}
+
+function explorerNetwork(value?: string): CryptoNetwork | null {
+  if (!value) return null
+  const upper = value.trim().toUpperCase()
+  if (isCryptoNetwork(upper)) return upper as CryptoNetwork
+  return NETWORK_ALIASES[value.trim().toLowerCase()] ?? null
 }
 
 export function PublicProofVerification() {
@@ -35,6 +57,13 @@ export function PublicProofVerification() {
   const asset = String(certificate?.payout_asset ?? certificate?.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
   const network = certificate?.payout_network
   const addressMasked = certificate?.payout_address_masked
+  const txHash = certificate?.txid ?? certificate?.tx_hash ?? certificate?.transaction_hash ?? certificate?.payout_txid
+  const explorerNetworkValue = explorerNetwork(network)
+  const explorerUrl = certificate?.explorer_url?.startsWith('https://')
+    ? certificate.explorer_url
+    : txHash && explorerNetworkValue
+      ? explorerTxUrl(explorerNetworkValue, txHash)
+      : null
 
   return (
     <section className="mt-8 rounded-[2rem] border border-[#C7A566]/35 bg-[#0b2420] p-5 text-[#eaf2ed] shadow-sm sm:p-6" aria-label="Payment certificate">
@@ -125,6 +154,17 @@ export function PublicProofVerification() {
                 <dd className="mt-1 break-all font-mono text-[11px] text-[#eaf2ed]">{addressMasked ?? '—'}</dd>
               </div>
             </dl>
+          )}
+
+          {explorerUrl && (
+            <a
+              href={explorerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-[#D9FFB2] hover:border-[#B9F47F]/40"
+            >
+              View transaction on explorer <ExternalLink size={12} aria-hidden="true" />
+            </a>
           )}
 
           <p className="mt-4 text-xs leading-5 text-[#8eaea0]">

@@ -212,7 +212,7 @@ export default function LiabilitiesPage() {
     <AdminShell eyebrow="Treasury controls" title="Liability & Settlement">
       <p className="max-w-3xl text-sm leading-6 text-slate-400">
         This is the admin view for what the platform owes members, what it holds across hot and cold wallets, what is
-        pending, and how each crypto rail is performing. Figures come from the ledger, Crypto Chief, and Xano.
+        pending, and how each crypto rail is performing. Figures come from the ledger, Crypto Chief, and payment records.
       </p>
 
       {error && (
@@ -384,7 +384,7 @@ export default function LiabilitiesPage() {
         <SectionCard title="Live treasury reserve & rail health" action={railHealth.isLoading ? 'Loading' : 'Crypto Chief · Ledger'} icon={ShieldCheck}>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <p className="max-w-3xl text-xs leading-5 text-slate-400">
-              Hot and cold USDT balances are read from Crypto Chief. Maturities come from the Xano investment ledger; unmatched
+              Hot and cold USDT balances are read from Crypto Chief. Maturities come from the investment ledger; unmatched
               sweeps are pending, broadcast, or completed without a transaction hash.
             </p>
             <button type="button" onClick={refreshReservePanel} className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">

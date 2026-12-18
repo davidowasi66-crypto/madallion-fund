@@ -101,6 +101,18 @@ export function memberSafeError(cause: unknown, fallback = 'Something went wrong
   return cleaned.length > 140 ? fallback : cleaned
 }
 
+/** Auth forms keep useful credential errors but never expose backend/provider names. */
+export function authSafeError(cause: unknown, fallback = 'Unable to complete that request. Check your details and try again.'): string {
+  const raw = backendMessage(cause)
+  if (!raw) return fallback
+  if (/failed to fetch|networkerror|network error|timed out|timeout/i.test(raw)) {
+    return 'We could not reach the server. Check your connection and try again.'
+  }
+  if (/xano|sample|stack|traceback|exception|sqlstate|postgres|unable to locate var/i.test(raw)) return fallback
+  const cleaned = raw.replace(/\s+/g, ' ').trim()
+  return cleaned.length > 160 ? fallback : cleaned
+}
+
 function creditsFromReferralMe(me: ReferralMe | null): ReferralCredits | null {
   if (!me) return null
   const available = me.available ?? me.credits

@@ -68,7 +68,7 @@ export default function TreasuryPage() {
     <AdminShell eyebrow="Treasury controls" title="Treasury">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <p className="max-w-3xl text-sm leading-6 text-slate-400">
-          Live P&amp;L, trial balance, and reconciliation from the Xano reporting functions. Use this alongside Liability &amp;
+          Live P&amp;L, trial balance, and reconciliation from the ledger reporting functions. Use this alongside Liability &amp;
           Settlement for the full position.
         </p>
         <div className="flex flex-wrap gap-2 text-xs">
