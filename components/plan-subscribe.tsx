@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import useSWR, { useSWRConfig } from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { ArrowRight } from 'lucide-react'
@@ -16,6 +17,7 @@ import { cadenceDescription, cadenceLabel } from '@/lib/payout-cadence'
 import { formatFeePct } from '@/lib/fee-schedule'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 
 const money = (value: number) => `${value.toLocaleString('en-US')} USDT`
 
@@ -54,6 +56,8 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
   useEffect(() => {
     setAuthenticated(Boolean(getXanoSession()?.authenticated))
   }, [])
+
+  useDialogBehavior(open, () => setOpen(false))
 
   const planId = Number(plan.id)
   const hasPlanId = Number.isFinite(planId) && planId > 0
@@ -215,13 +219,13 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
         Fund {plan.name} <ArrowRight size={15} aria-hidden="true" />
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center">
-          <form onSubmit={continueToDeposit} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
+      {open && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setOpen(false)}>
+          <form onSubmit={continueToDeposit} onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="plan-subscribe-title" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0B1B17] p-6 text-[#EAF2ED] shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Fund this plan</p>
-                <h2 className="mt-2 text-xl font-semibold text-[#EAF2ED]">{plan.name}</h2>
+                <h2 id="plan-subscribe-title" className="mt-2 text-xl font-semibold text-[#EAF2ED]">{plan.name}</h2>
                 <p className="mt-1 text-xs text-[#94A69D]">{plan.duration_days} days · {planDailyRate(plan).toFixed(2)}% daily</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#EAF2ED]">Close</button>
@@ -400,7 +404,8 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               </div>
             )}
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {shareInvestment && <InvestmentShareDialog investment={shareInvestment} onClose={() => setShareInvestment(null)} />}

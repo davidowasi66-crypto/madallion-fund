@@ -12,6 +12,7 @@ import { planMinimum } from '@/lib/plan-tiers'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { SocialShareButtons } from '@/components/social-share-buttons'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 
 const DISMISS_KEY = 'madallion_invite_prompt_dismissed_until'
 const DISMISS_DAYS = 14
@@ -74,17 +75,7 @@ export function InviteEarnPopup() {
   const commissionLabel = range.max > 0 ? rewardLabel : '2–150 USDT'
   const shareText = `I invest with Madallion Fund. ${rewardLabel ? `Earn ${rewardLabel} when you fund and invest.` : 'Referral rewards follow the plan you choose.'}`
 
-  useEffect(() => {
-    if (!open) return
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss() }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDialogBehavior(open, dismiss)
 
   function dismiss() {
     window.localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_DAYS * 86_400_000))

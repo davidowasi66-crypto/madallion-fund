@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowRight,
   Banknote,
@@ -25,6 +26,7 @@ import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 
 export type WithdrawalShareDetails = {
   id?: string | number
@@ -107,16 +109,7 @@ function WithdrawalRewardPoster({
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+  useDialogBehavior(true, onClose)
 
   const status = String(certificate?.status ?? withdrawal.status ?? 'Processing')
   const verified = certificateIsVerified(certificate?.is_verified, status)
@@ -257,12 +250,14 @@ function WithdrawalRewardPoster({
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4">
+  if (typeof document === 'undefined') return null
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="withdrawal-reward-title"
+        onClick={(event) => event.stopPropagation()}
         className="relative max-h-[96svh] w-full max-w-md overflow-y-auto rounded-t-[2rem] border border-[#C7A566]/40 bg-[#06130F] text-white shadow-[0_40px_120px_rgba(0,0,0,.72)] sm:rounded-[2rem]"
       >
         <PosterBackdrop />
@@ -440,6 +435,7 @@ function WithdrawalRewardPoster({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

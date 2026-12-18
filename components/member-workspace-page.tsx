@@ -33,6 +33,7 @@ import { useFeeSchedule } from '@/lib/use-fee-schedule'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { MemberTabBar } from '@/components/member-tab-bar'
 import { InviteEarnPopup } from '@/components/invite-earn-popup'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgressBar, PortfolioSummary, SettlementCalendar, TierLadderCard, TierMigrationNotice } from '@/components/investment-widgets'
 import { MemberPortfolioChart } from '@/components/member-portfolio-chart'
 import { InvestmentCertificateCard } from '@/components/investment-certificate-card'
@@ -135,6 +136,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
   const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
+  useDialogBehavior(withdrawalConfirmOpen, () => setWithdrawalConfirmOpen(false))
+  useDialogBehavior(ledgerOpen, () => setLedgerOpen(false))
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
   const [depositNetwork, setDepositNetwork] = useState<CryptoNetwork>('BEP20')
@@ -1234,8 +1237,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       </div>
 
       {withdrawalConfirmOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title">
-          <div className="w-full max-w-md rounded-3xl border border-[#C7A566]/25 bg-[#0B2420] p-5 text-[#EDF5F0] shadow-2xl">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title" onClick={() => setWithdrawalConfirmOpen(false)}>
+          <div className="w-full max-w-md rounded-3xl border border-[#C7A566]/25 bg-[#0B2420] p-5 text-[#EDF5F0] shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Final check</p>
             <h2 id="withdraw-confirm-title" className="mt-1 text-xl font-semibold text-white">Confirm network and fee</h2>
             <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">

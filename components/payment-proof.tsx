@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import useSWR from 'swr'
 import { CheckCircle2, Copy, Download, Link2, Share2, X } from 'lucide-react'
 import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
@@ -10,6 +11,7 @@ import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 
 type Row = Record<string, any>
 
@@ -203,6 +205,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const [shareMessage, setShareMessage] = useState('')
   const [shareError, setShareError] = useState('')
   const referralCode = useMemberReferralCode()
+  useDialogBehavior(open, () => setOpen(false))
   const kind = String(transaction.type ?? transaction.kind ?? transaction.description ?? '').toLowerCase()
   const rawTransactionAmount = Number(transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
   const withdrawal = /withdraw|cash.?out|payout|disbur/.test(kind) || rawTransactionAmount < 0
@@ -375,12 +378,13 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
         <Share2 size={10} aria-hidden="true" /> {withdrawal ? 'Share certificate' : 'Share proof'}
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center">
+      {open && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center" onClick={() => setOpen(false)}>
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby={`payment-proof-${proofId}`}
+            onClick={(event) => event.stopPropagation()}
             className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#C7A566]/35 bg-[#06130F] p-4 shadow-2xl sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
@@ -466,7 +470,8 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
             )}
             {message && <p role="status" className="mt-2 text-xs text-[#E7D3A1]">{message}</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

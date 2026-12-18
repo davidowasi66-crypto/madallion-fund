@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import useSWR from 'swr'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowRight, Coins, Download, Link2, Share2, Sparkles, X } from 'lucide-react'
 import { getPlans, PLANS_KEY, type Investment } from '@/lib/investment-api'
 import { getInvestmentCertificate } from '@/lib/member-routes'
@@ -15,6 +16,7 @@ import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
 import { antiThrottleSwrConfig } from '@/lib/swr'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
@@ -81,16 +83,7 @@ function InvestmentRewardPoster({
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
   }, [])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+  useDialogBehavior(true, onClose)
 
   const view = useMemo(
     () => buildInvestmentCertificateView({ investment, certificate, memberName, origin, qrDataUrl, referralCode }),
@@ -167,12 +160,14 @@ function InvestmentRewardPoster({
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4">
+  if (typeof document === 'undefined') return null
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="investment-reward-title"
+        onClick={(event) => event.stopPropagation()}
         className="relative max-h-[96svh] w-full max-w-md overflow-y-auto rounded-t-[2rem] border border-[#C7A566]/40 bg-[#06130F] text-white shadow-[0_40px_120px_rgba(0,0,0,.72)] sm:rounded-[2rem]"
       >
         <PosterBackdrop />
@@ -321,6 +316,7 @@ function InvestmentRewardPoster({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
