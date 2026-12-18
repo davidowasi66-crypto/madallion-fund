@@ -1,1 +1,1 @@
-TEST_RESTORE_MARKER_ONLY
+@file:///tmp/push_file_0.txt
