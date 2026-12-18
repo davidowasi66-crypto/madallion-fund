@@ -42,23 +42,23 @@ const money = (value: number) => `${(Number.isFinite(value) ? value : 0).toLocal
 const trustItems = [
   {
     icon: ShieldCheck,
-    title: 'Ledger-backed records',
-    copy: 'Deposits, accruals, and payouts are recorded against your account.',
+    title: 'Account history you can read',
+    copy: 'Every deposit, accrual, and payout shows up on your account.',
   },
   {
     icon: BarChart3,
     title: 'Terms shown upfront',
-    copy: 'See the daily rate, term, minimum, and principal treatment before you commit.',
+    copy: 'Rate, term, minimum, and principal rules before you commit.',
   },
   {
     icon: Clock3,
     title: 'Maturity tracking',
-    copy: 'Follow progress, payout dates, and reinvestment status from your dashboard.',
+    copy: 'See progress and payout dates on one dashboard.',
   },
   {
     icon: LockKeyhole,
-    title: 'Account protection',
-    copy: 'A saved payout destination and clear ledger activity keep withdrawals predictable.',
+    title: 'Saved payout wallet',
+    copy: 'Withdrawals only go to your verified USDT payout address.',
   },
 ]
 
@@ -95,7 +95,7 @@ const steps = [
 
 const faqs: Array<[string, string]> = [
   [
-    'How does Madallion fund work?',
+    'How does Madallion Fund work?',
     'Choose an investment plan, fund your wallet, and track the plan from your dashboard. Each plan has its own daily rate, term, minimum, and maturity terms. Your ledger records the activity against your account.',
   ],
   [
@@ -184,12 +184,12 @@ export default function Home() {
 
         <div className="relative mx-auto grid max-w-7xl gap-12 px-5 pb-24 pt-16 sm:pt-20 lg:grid-cols-12 lg:px-8 lg:pb-32 lg:pt-24">
           <div className="relative z-10 lg:col-span-7">
-            <Eyebrow light>Institutional digital asset yield</Eyebrow>
+            <Eyebrow light>Structured stablecoin yield</Eyebrow>
             <h1 className="cinematic-display mt-7 max-w-3xl text-6xl font-semibold leading-[.9] tracking-[-.065em] text-[#F3F6F2] sm:text-7xl lg:text-[6.4rem]">
               Structured <span className="text-[#C7A566]">USDT &amp; crypto</span> yield.
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-[#AABBB3] sm:text-lg">
-              Backed by a double-entry ledger and verifiable payouts. Compare rates, terms, minimums, and maturity dates before you commit.
+              Compare rates, terms, and maturity dates before you commit. Every deposit, accrual, and payout is recorded on your account.
             </p>
             <SupportedRailsStrip className="mt-5" />
 
@@ -378,7 +378,7 @@ export default function Home() {
             </Link>
             <div className="mt-10 hidden items-center gap-4 text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566] lg:flex">
               <Route size={14} aria-hidden="true" />
-              Four movements, one ledger
+              Four steps, one account
             </div>
           </div>
 

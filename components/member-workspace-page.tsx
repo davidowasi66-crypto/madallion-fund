@@ -245,9 +245,9 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const title = section === 'wallet' ? 'Wallet' : section === 'activity' ? 'Activity' : 'Investments'
   const subtitle =
     section === 'wallet'
-      ? 'Deposit, withdraw, and review your ledger balances.'
+      ? 'Deposit, withdraw, and see what’s available to use.'
       : section === 'activity'
-        ? 'Recent transactions recorded on your ledger.'
+        ? 'Recent transactions on your account.'
         : 'Your investment positions and maturity progress.'
 
   const investments = rows as Investment[]
@@ -746,14 +746,18 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     </span>
                   </div>
 
+                  {walletBalance === 0 && pendingDeposits.length === 0 && (
+                    <p className="mt-3 text-sm leading-6 text-[#a8c7b8]">No balance yet. Deposit USDT to get started.</p>
+                  )}
+
                   <div className="mt-4 space-y-1.5 border-t border-white/10 pt-3 text-[11px] leading-5 text-[#a8c7b8]">
                     <p>
-                      <span className="font-semibold text-white">{toMoney(lockedPrincipal)}</span> locked in {activeInvestments.length}{' '}
+                      <span className="font-semibold text-white">{toMoney(lockedPrincipal)}</span> locked across {activeInvestments.length}{' '}
                       {activeInvestments.length === 1 ? 'plan' : 'plans'}
-                      <span className="text-[#6f8d80]"> · </span>earliest {shortDate(earliestMaturity)}
+                      <span className="text-[#6f8d80]"> · </span>first maturity {shortDate(earliestMaturity)}
                     </p>
                     <p>
-                      <span className="font-semibold text-white">{toMoney(accruedEarnings)}</span> accrued
+                      <span className="font-semibold text-white">{toMoney(accruedEarnings)}</span> earned so far
                       <span className="text-[#6f8d80]"> · </span>
                       {settlementLabel}
                     </p>
@@ -996,7 +1000,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   <ul className="flex flex-col gap-2 text-xs text-[#9EB0A8]">
                     <li className="flex items-center gap-2">
                       <Clock3 size={14} className="text-[#C7A566]" />
-                      Processing follows ledger settlement windows
+                      Processing follows account settlement windows
                     </li>
                     <li className="flex items-center gap-2">
                       <ArrowUpRight size={14} className="text-[#C7A566]" />
@@ -1040,7 +1044,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     className="flex w-full items-center justify-between gap-3 rounded-3xl border border-white/10 bg-white/[.035] px-4 py-3.5 text-left transition hover:bg-white/[.06]"
                   >
                     <span>
-                      <span className="block text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Ledger accounts</span>
+                      <span className="block text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Account breakdown</span>
                       <span className="mt-0.5 block text-sm font-semibold text-white">Principal held · Accrued · Available</span>
                     </span>
                     <ChevronRight size={16} className="shrink-0 text-[#94A69D]" aria-hidden="true" />
@@ -1092,7 +1096,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <p className="font-medium text-[#0b4537] lg:text-white">No investments yet</p>
                       <p className="mt-2 text-sm text-[#708079]">
                         Your investments will appear here after you subscribe to a plan.
-                        {error ? ' (Ledger is still syncing — try again shortly.)' : ''}
+                        {error ? ' (Account is still syncing — try again shortly.)' : ''}
                       </p>
                       <Link
                         href="/plans"
@@ -1287,15 +1291,15 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Ledger accounts</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Account breakdown</p>
                 <h2 id="ledger-sheet-title" className="mt-1 text-lg font-semibold text-white">Where your money sits</h2>
               </div>
-              <button type="button" onClick={() => setLedgerOpen(false)} className="rounded-lg p-2 text-[#94A69D] hover:bg-white/5" aria-label="Close ledger accounts">×</button>
+              <button type="button" onClick={() => setLedgerOpen(false)} className="rounded-lg p-2 text-[#94A69D] hover:bg-white/5" aria-label="Close account breakdown">×</button>
             </div>
             <div className="mt-4 space-y-2">
               <LedgerViewRow
                 label="Principal held"
-                detail={`${activeInvestments.length} active ${activeInvestments.length === 1 ? 'plan' : 'plans'} · earliest ${shortDate(earliestMaturity)}`}
+                detail={`${activeInvestments.length} active ${activeInvestments.length === 1 ? 'plan' : 'plans'} · first maturity ${shortDate(earliestMaturity)}`}
                 value={toMoney(lockedPrincipal)}
               />
               <LedgerViewRow
@@ -1306,7 +1310,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
               <LedgerViewRow label="Available" detail="Ready to withdraw" value={toMoney(walletBalance)} />
             </div>
             <p className="mt-3 text-[10px] leading-4 text-[#829088]">
-              Internal ledger view. Principal held comes from active positions; available and accrued reconcile to the member ledger.
+              Internal account view. Principal held comes from active positions; available and accrued reconcile to your account.
             </p>
           </div>
         </div>
@@ -1342,7 +1346,7 @@ function LedgerViewRow({ label, detail, value }: { label: string; detail: string
 }
 
 function transactionLabel(row: Row): string {
-  const raw = String(row.description ?? row.narration ?? row.reference ?? row.type ?? 'Ledger transaction')
+  const raw = String(row.description ?? row.narration ?? row.reference ?? row.type ?? 'Account transaction')
   const combined = [row.description, row.narration, row.reference, row.type, row.kind, row.category]
     .filter(Boolean)
     .join(' ')
