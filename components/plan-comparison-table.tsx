@@ -6,17 +6,28 @@ import { formatPercent } from '@/lib/format'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
-function totalReturn(plan: Plan): string {
+function termProfit(plan: Plan): number | null {
   const daily = planDailyRate(plan)
   const days = Number(plan.duration_days ?? 0)
-  if (!Number.isFinite(daily) || !Number.isFinite(days) || days <= 0) return '—'
-  return `${formatPercent(daily * days)}%`
+  if (!Number.isFinite(daily) || !Number.isFinite(days) || days <= 0) return null
+  return daily * days
+}
+
+function profitOnPrincipal(plan: Plan): string {
+  const profit = termProfit(plan)
+  return profit === null ? '—' : `${formatPercent(profit)}%`
+}
+
+function totalReceived(plan: Plan): string {
+  const profit = termProfit(plan)
+  return profit === null ? '—' : `${formatPercent(100 + profit)}%`
 }
 
 const features: Array<{ label: string; render: (plan: Plan) => string; emphasis?: boolean }> = [
   { label: 'Daily rate', render: (plan) => `${planDailyRate(plan).toFixed(2)}%`, emphasis: true },
   { label: 'Term', render: (plan) => `${plan.duration_days ?? '—'} days` },
-  { label: 'Total return', render: totalReturn, emphasis: true },
+  { label: 'Profit on principal', render: profitOnPrincipal, emphasis: true },
+  { label: 'Total received', render: totalReceived, emphasis: true },
   { label: 'Minimum', render: (plan) => (Number(plan.min_amount ?? 0) ? money(Number(plan.min_amount)) : '—') },
   { label: 'Maximum', render: (plan) => (Number(plan.max_amount ?? 0) ? money(Number(plan.max_amount)) : 'No cap') },
   { label: 'Payout', render: cadenceLabel },
@@ -39,7 +50,7 @@ export function PlanComparisonTable({ plans }: { plans: Plan[] }) {
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[980px] border-collapse text-left text-xs">
-          <caption className="sr-only">Live yield plans compared by rate, term, return, range, payout, early exit, and referral reward.</caption>
+          <caption className="sr-only">Live yield plans compared by rate, term, profit on principal, total received, range, payout, early exit, and referral reward.</caption>
           <thead>
             <tr className="border-b border-white/10">
               <th scope="col" className="sticky left-0 z-10 bg-[#0b1723] px-4 py-3 text-[9px] font-semibold uppercase tracking-[.14em] text-[#72857C]">Feature</th>
@@ -71,6 +82,9 @@ export function PlanComparisonTable({ plans }: { plans: Plan[] }) {
           </tbody>
         </table>
       </div>
+      <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-5 text-[#9EB0A8] sm:px-5">
+        Yield is profit paid on top of principal. Principal returns in full at maturity.
+      </p>
     </section>
   )
 }
