@@ -3,13 +3,40 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BadgeCheck, ExternalLink, Eye, ShieldCheck } from 'lucide-react'
 import { PaymentProof, proofSvg } from '@/components/payment-proof'
+import { InvestmentCertificatePreview } from '@/components/investment-certificate-preview'
 import { WithdrawalShareDialog } from '@/components/withdrawal-share-dialog'
 import { makeQrDataUrl } from '@/lib/shareable-image'
+import type { Investment } from '@/lib/investment-api'
 
 const PREVIEW_DATE = 'Dec 13, 2026'
 const PREVIEW_HOLDER = 'Ma***n F.'
 const PREVIEW_HOST = 'madallion.fund'
 const PREVIEW_REFERRAL = `${PREVIEW_HOST}/plans`
+
+const PREVIEW_INVESTMENT: Investment = {
+  id: 'preview-investment',
+  principal: 2500,
+  currency: 'USDT',
+  status: 'active',
+  created_at: '2026-11-13T10:00:00.000Z',
+  ends_at: '2027-02-11T10:00:00.000Z',
+  plan: { name: 'Growth 90', duration_days: 90, daily_rate_bps: 65 },
+}
+
+const PREVIEW_INVESTMENT_CERTIFICATE = {
+  is_verified: true,
+  status: 'active',
+  plan_name: 'Growth 90',
+  principal: 2500,
+  currency: 'USDT',
+  daily_rate_bps: 65,
+  duration_days: 90,
+  expected_return: 146.25,
+  certificate_id: 'MDF-I-PREVIEW-001',
+  issued_at: '2026-11-13T10:00:00.000Z',
+  maturity_at: '2027-02-11T10:00:00.000Z',
+  signed_share_url: `https://${PREVIEW_HOST}/proof?investment=preview`,
+}
 
 type PreviewKind = 'deposit' | 'withdrawal'
 
@@ -192,6 +219,26 @@ export function CertificatePreviewGallery() {
           </div>
         </section>
       ))}
+      <section className="lg:col-span-2 overflow-hidden rounded-[2rem] border border-[#C7A566]/25 bg-[#081421]/90 p-4 sm:p-5" aria-label="Investment certificate preview">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Investment certificate</p>
+            <h2 className="mt-1 text-lg font-semibold text-[#F3F6F2]">Position recorded</h2>
+            <p className="mt-1 max-w-xl text-xs leading-5 text-[#91A39B]">
+              Investment certificates verify the ledger position and plan terms. They do not claim an on-chain payout transaction.
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#B9F47F]/25 bg-[#B9F47F]/10 px-2.5 py-1 text-[10px] font-semibold text-[#D9FFB2]">
+            <BadgeCheck size={12} aria-hidden="true" /> Verified sample
+          </span>
+        </div>
+        <InvestmentCertificatePreview
+          investment={PREVIEW_INVESTMENT}
+          memberName={PREVIEW_HOLDER}
+          certificate={PREVIEW_INVESTMENT_CERTIFICATE}
+          signedShareUrl={PREVIEW_INVESTMENT_CERTIFICATE.signed_share_url}
+        />
+      </section>
       <p className="lg:col-span-2 flex items-center justify-center gap-2 text-center text-[10px] uppercase tracking-[.16em] text-[#72857C]">
         <Eye size={12} aria-hidden="true" /> Internal preview · no live member data
       </p>

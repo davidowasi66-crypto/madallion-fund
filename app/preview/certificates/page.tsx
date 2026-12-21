@@ -5,7 +5,7 @@ import { CertificatePreviewGallery } from '@/components/certificate-preview-gall
 
 export const metadata: Metadata = {
   title: 'Certificate preview — Madallion Fund',
-  description: 'Preview the shareable deposit and withdrawal certificates.',
+  description: 'Preview the shareable deposit, withdrawal, and investment certificates.',
   robots: { index: false, follow: false },
 }
 
@@ -18,7 +18,7 @@ export default function CertificatePreviewPage() {
         </Link>
         <div className="mt-8 max-w-2xl">
           <p className="text-[10px] font-bold uppercase tracking-[.22em] text-[#C7A566]">Certificate preview</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] text-[#F3F6F2] sm:text-4xl">Shareable deposit and withdrawal certificates</h1>
+          <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] text-[#F3F6F2] sm:text-4xl">Shareable deposit, withdrawal, and investment certificates</h1>
           <p className="mt-3 text-sm leading-6 text-[#91A39B]">
             These are sample posters rendered with the production certificate layout. The live cards use ledger data and only expose masked member and payout details.
           </p>

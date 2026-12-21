@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BadgeCheck, Clock3, Copy, Link2, Loader2, RefreshCw, Search, Send, Share2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, Clock3, Copy, Link2, Loader2, RefreshCw, Search, Send, Share2, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AdminShell, SectionCard } from '@/components/admin-shell'
 import { DepositCertificateCard } from '@/components/deposit-certificate-card'
+import { InvestmentCertificatePreview } from '@/components/investment-certificate-preview'
 import { SocialShareButtons } from '@/components/social-share-buttons'
 import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
+import type { Investment } from '@/lib/investment-api'
 import {
   createAdminCertificateShare,
   loadAdminCertificate,
@@ -50,6 +52,31 @@ function withdrawalShareFrom(record: AdminCertificateRecord): WithdrawalShareDet
   }
 }
 
+function investmentFrom(record: AdminCertificateRecord): Investment {
+  const raw = record.raw
+  const planName = String(raw.plan_name ?? record.reference ?? 'Madallion plan')
+  const dailyRateBps = Number(raw.daily_rate_bps ?? 0)
+  const durationDays = Number(raw.duration_days ?? raw.term_days ?? 0)
+  return {
+    id: record.id,
+    plan: {
+      name: planName,
+      daily_rate_bps: Number.isFinite(dailyRateBps) && dailyRateBps > 0 ? dailyRateBps : undefined,
+      duration_days: Number.isFinite(durationDays) ? durationDays : 0,
+    },
+    plan_name: planName,
+    principal: record.amount ?? 0,
+    currency: record.currency ?? 'USDT',
+    status: record.status,
+    created_at: record.issuedAt,
+    ends_at: raw.maturity_at as string | number | undefined,
+    maturity_at: raw.maturity_at as string | number | undefined,
+    maturity_date: raw.maturity_date as string | number | undefined,
+    matures_at: raw.matures_at as string | number | undefined,
+    metadata: (raw.metadata ?? {}) as Record<string, unknown>,
+  }
+}
+
 export default function AdminCertificatesPage() {
   const [kind, setKind] = useState<AdminCertificateKind>('withdrawal')
   const [id, setId] = useState('')
@@ -67,6 +94,7 @@ export default function AdminCertificatesPage() {
   const [broadcastMessage, setBroadcastMessage] = useState('')
   const [broadcastError, setBroadcastError] = useState('')
   const [sharePreview, setSharePreview] = useState<WithdrawalShareDetails | null>(null)
+  const [investmentPreview, setInvestmentPreview] = useState<AdminCertificateRecord | null>(null)
 
   async function loadRecent() {
     setRecentLoading(true)
@@ -265,6 +293,18 @@ export default function AdminCertificatesPage() {
                               <Share2 size={11} aria-hidden="true" /> Preview
                             </button>
                           )}
+                          {item.kind === 'investment' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                selectRecord(item)
+                                setInvestmentPreview(item)
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-2.5 py-1 text-xs font-semibold text-[#E7D3A1]"
+                            >
+                              <Share2 size={11} aria-hidden="true" /> Preview
+                            </button>
+                          )}
                           {item.kind !== 'deposit' && (
                             <button
                               type="button"
@@ -340,7 +380,7 @@ export default function AdminCertificatesPage() {
           {message && <p role="status" className="mt-4 text-sm text-emerald-200">{message}</p>}
 
           {record && (
-            <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <div id="certificate-detail" className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs uppercase tracking-wide text-slate-500">{KIND_LABEL[record.kind]} · record #{record.id}</p>
@@ -425,6 +465,15 @@ export default function AdminCertificatesPage() {
                         <Share2 size={14} aria-hidden="true" /> Preview &amp; share receipt
                       </button>
                     )}
+                    {record.kind === 'investment' && (
+                      <button
+                        type="button"
+                        onClick={() => setInvestmentPreview(record)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-2 text-sm font-semibold text-[#E7D3A1]"
+                      >
+                        <Share2 size={14} aria-hidden="true" /> Preview certificate
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void createShare()}
@@ -495,6 +544,38 @@ export default function AdminCertificatesPage() {
           memberName={record?.holder ?? ''}
           onClose={() => setSharePreview(null)}
         />
+      )}
+      {investmentPreview && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setInvestmentPreview(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-investment-preview-title"
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[96svh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-slate-700 bg-slate-950 p-4 text-slate-100 shadow-2xl sm:rounded-3xl sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Admin preview</p>
+                <h2 id="admin-investment-preview-title" className="mt-1 text-base font-semibold text-white">Investment certificate</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvestmentPreview(null)}
+                aria-label="Close preview"
+                className="inline-flex size-9 items-center justify-center rounded-full border border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <InvestmentCertificatePreview
+              investment={investmentFrom(investmentPreview)}
+              memberName={maskHolder(investmentPreview.holder)}
+              certificate={investmentPreview.raw}
+              signedShareUrl={investmentPreview.signedShareUrl}
+            />
+          </div>
+        </div>
       )}
     </AdminShell>
   )
