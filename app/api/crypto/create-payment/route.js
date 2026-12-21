@@ -6,6 +6,7 @@ import cryptapiClientModule from '../../../../cryptapi-client.js'
 import ordersModule from '../../../../crypto-orders.js'
 import oxapayModule from '../../../../oxapay-client.js'
 import { getXanoSessionUser, isAdminRole } from '../../../../lib/xano-session'
+import { DEPOSIT_RAIL_MINIMUMS, MIN_DEPOSIT_USDT, MAX_DEPOSIT_USDT } from '../../../../lib/program-limits'
 
 const { getConfig, cryptapiPayoutAddress, cryptapiTickerFor } = ledgerCore
 const { createCryptApiClient } = cryptapiClientModule
@@ -97,15 +98,32 @@ export async function POST(request) {
     const network = String(body.network ?? 'BEP20').toUpperCase()
     const asset = String(body.asset ?? body.currency ?? 'USDT').toUpperCase()
     const orderId = String(body.orderId ?? body.order_id ?? `ord_${crypto.randomUUID()}`)
-    const amount = body.amount != null && body.amount !== '' ? Number(body.amount) : null
+    const rawAmount = body.amount
+    const amountText = typeof rawAmount === 'number' && Number.isFinite(rawAmount)
+      ? String(rawAmount)
+      : typeof rawAmount === 'string'
+        ? rawAmount.trim()
+        : ''
+    const amount = /^\d+(?:\.\d{1,2})?$/.test(amountText) ? Number(amountText) : NaN
     const maturityAt = body.maturityAt ?? body.maturity_at ?? null
     const durationDays = body.durationDays ?? body.duration_days ?? null
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS).toISOString()
 
     if (provider !== 'oxapay' && !NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
     if (!ASSETS.has(asset)) return NextResponse.json({ error: 'unsupported asset' }, { status: 400 })
-    if (amount != null && !(amount > 0)) {
-      return NextResponse.json({ error: 'amount must be positive' }, { status: 400 })
+    if (!Number.isFinite(amount) || amount < MIN_DEPOSIT_USDT || amount > MAX_DEPOSIT_USDT) {
+      return NextResponse.json({
+        error: `amount must be between ${MIN_DEPOSIT_USDT} and ${MAX_DEPOSIT_USDT} USDT`,
+      }, { status: 400 })
+    }
+    if (provider !== 'oxapay') {
+      const rail = STATIC_NETWORK[network] ?? network
+      const railMinimum = DEPOSIT_RAIL_MINIMUMS[rail] ?? 0
+      if (amount < railMinimum) {
+        return NextResponse.json({
+          error: `amount must be at least ${railMinimum} USDT for ${rail}`,
+        }, { status: 400 })
+      }
     }
 
     const cfg = getConfig()

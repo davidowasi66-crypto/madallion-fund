@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/xano-session'
+import cacheModule from '@/lib/xano-read-cache'
+
+const { READ_CACHE_TTL_MS, STALE_READ_CACHE_MS, cacheKey, invalidateReadCache, pruneReadCache } = cacheModule
+
+type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
 
 const groupEnv: Record<string, string | undefined> = {
   r2YmAApr: process.env.XANO_AUTH_URL,
@@ -17,10 +22,6 @@ function xanoBase(group: string) {
 
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])
 
-const READ_CACHE_TTL_MS = 60_000
-const STALE_READ_CACHE_MS = 30 * 60_000
-const READ_CACHE_MAX = 200
-type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
 const readCache = new Map<string, CachedRead>()
 
 function requestOrigins(request: NextRequest): Set<string> {
@@ -37,36 +38,6 @@ function requestOrigins(request: NextRequest): Set<string> {
   if (host) add(`${forwardedProto || 'https'}://${host}`)
   add(request.nextUrl.origin)
   return origins
-}
-
-function cacheKey(group: string, target: string, token?: string) {
-  return `${group}:${target}:${token ?? 'anon'}`
-}
-
-function pruneReadCache() {
-  const now = Date.now()
-  for (const [key, entry] of readCache) {
-    if (now - entry.at >= STALE_READ_CACHE_MS) readCache.delete(key)
-  }
-  while (readCache.size > READ_CACHE_MAX) {
-    const oldest = readCache.keys().next().value
-    if (oldest == null) break
-    readCache.delete(oldest)
-  }
-}
-
-function invalidateReadCache(group: string, path: string[], token?: string) {
-  const suffix = token ? `:${token}` : ':anon'
-  for (const key of readCache.keys()) {
-    if (key.endsWith(suffix)) readCache.delete(key)
-  }
-  const publicWrite = ['yYNRHo4K', 'ledger-api'].includes(group)
-    && (path[0] === 'admin' || path[0]?.startsWith('fn_admin') || path[0] === 'fee-policy' || path[0] === 'public')
-  if (publicWrite) {
-    for (const key of readCache.keys()) {
-      if (key.endsWith(':public')) readCache.delete(key)
-    }
-  }
 }
 
 function findToken(value: unknown): string | undefined {
@@ -117,7 +88,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
         return new NextResponse(cached.body, { status: cached.status, headers: cachedHeaders })
       }
     } else {
-      invalidateReadCache(group, path, sessionToken)
+      invalidateReadCache(readCache, group, path, sessionToken)
     }
 
     const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
@@ -162,7 +133,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
           headers: [...responseHeaders.entries()],
           body: buffer,
         })
-        pruneReadCache()
+        pruneReadCache(readCache)
       } else if (response.status === 429) {
         const stale = readCache.get(key)
         if (stale && Date.now() - stale.at < STALE_READ_CACHE_MS) {
