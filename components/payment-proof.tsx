@@ -1,22 +1,63 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import useSWR from 'swr'
-import { CheckCircle2, Copy, Download, Link2, Share2, X } from 'lucide-react'
-import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
+import { Share2 } from 'lucide-react'
+import { dateLabel, makeQrDataUrl, money, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
 import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
 import { SocialShareButtons } from '@/components/social-share-buttons'
+import { CertificateSharePoster } from '@/components/certificate-share-poster'
 import { useDialogBehavior } from '@/lib/use-dialog-behavior'
+import { explorerTxUrl, isCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
 
 type Row = Record<string, any>
 
 function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+const EXPLORER_ALIASES: Record<string, CryptoNetwork> = {
+  tron: 'TRC20',
+  trc20: 'TRC20',
+  ethereum: 'ERC20',
+  eth: 'ERC20',
+  erc20: 'ERC20',
+  bsc: 'BEP20',
+  bep20: 'BEP20',
+  polygon: 'POLYGON',
+  matic: 'POLYGON',
+  solana: 'SOLANA',
+  sol: 'SOLANA',
+  base: 'BASE',
+}
+
+const EXPLORER_NAMES: Record<CryptoNetwork, string> = {
+  TRC20: 'Tronscan',
+  ERC20: 'Etherscan',
+  BEP20: 'BscScan',
+  SOLANA: 'Solscan',
+  POLYGON: 'Polygonscan',
+  BASE: 'Basescan',
+}
+
+export function explorerDetails(network?: string, txHash?: string, explicitUrl?: string) {
+  const key = String(network ?? '').trim()
+  const normalized = isCryptoNetwork(key.toUpperCase()) ? key.toUpperCase() as CryptoNetwork : EXPLORER_ALIASES[key.toLowerCase()] ?? null
+  const hash = String(txHash ?? '').trim()
+  const url = explicitUrl && /^https:\/\//i.test(explicitUrl)
+    ? explicitUrl
+    : normalized && hash
+      ? explorerTxUrl(normalized, hash)
+      : undefined
+  return {
+    name: normalized ? EXPLORER_NAMES[normalized] : 'Block explorer',
+    url,
+    txHash: hash || undefined,
+  }
 }
 
 export function proofSvg({
@@ -38,6 +79,9 @@ export function proofSvg({
   asset = 'USDT',
   network,
   addressMasked,
+  txHash,
+  explorerName,
+  explorerUrl,
 }: {
   typeLabel: string
   headline: string
@@ -57,9 +101,11 @@ export function proofSvg({
   asset?: string
   network?: string
   addressMasked?: string
+  txHash?: string
+  explorerName?: string
+  explorerUrl?: string
 }) {
   const nameSize = holder.length > 28 ? 32 : holder.length > 20 ? 38 : 46
-  const urlSize = displayUrl.length > 50 ? 17 : displayUrl.length > 40 ? 20 : displayUrl.length > 30 ? 23 : 27
   const assetLabel = xml(asset.toUpperCase() === 'USDC' ? 'USDC' : 'USDT')
   const networkLabel = network ? xml(network) : 'On-chain'
   const watermark = verified ? 'VERIFIED BY MADALLION FUND' : 'UNVERIFIED RECORD'
@@ -68,6 +114,22 @@ export function proofSvg({
   const sealPath = verified
     ? `<path d="M-20 1l14 14 28-31" fill="none" stroke="${accentA}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`
     : '<path d="M0 -20v28M0 20v2" fill="none" stroke="#f5b84b" stroke-width="7" stroke-linecap="round"/>'
+  const movementIcon = /withdraw/i.test(typeLabel)
+    ? '<path d="M0 14V-14M-9-5l9-9 9 9M-13-14h26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '<path d="M0-14v28M-9 5l9 9 9-9M-13 14h26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+  const explorerLabel = explorerName?.trim() || 'Block explorer'
+  const txShort = txHash ? `${txHash.slice(0, 10)}…${txHash.slice(-6)}` : ''
+  const explorerUrlLabel = (explorerUrl ?? '').replace(/^https?:\/\//, '')
+  const explorerUrlDisplay = explorerUrlLabel.length > 60 ? `${explorerUrlLabel.slice(0, 34)}…${explorerUrlLabel.slice(-18)}` : explorerUrlLabel
+  const qrLabel = explorerUrl ? `SCAN TO OPEN ${explorerLabel.toUpperCase()}` : 'SCAN TO VERIFY'
+  const explorerHref = explorerUrl ? xml(explorerUrl) : ''
+  const plansDisplay = plansUrl.replace(/^https?:\/\//, '')
+  const plansDisplayShort = plansDisplay.length > 40 ? `${plansDisplay.slice(0, 37)}…` : plansDisplay
+  const siteHost = displayUrl.replace(/^https?:\/\//, '').split('/')[0]
+  const siteHostDisplay = siteHost.length > 24 ? `${siteHost.slice(0, 21)}…` : siteHost
+  const telegramIcon = '<path d="M21.8 4.3 2.9 11.6c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.9 5.8c.2.6.4.7 1 .3l2.6-1.9 5.3 3.9c1 .6 1.7.3 2-.9l3.6-17c.3-1.2-.5-1.8-1.9-1.2Z" fill="currentColor"/><path d="m8.2 14.2 9.7-6.1-7.5 6.8-.3 3.6" fill="#06130F" opacity=".28"/>'
+  const whatsappIcon = '<path d="M20.5 3.5A11.8 11.8 0 0 0 12 0C5.4 0 .1 5.3.1 11.9c0 2.1.5 4.1 1.6 5.9L0 24l6.4-1.7a11.9 11.9 0 0 0 5.6 1.4h.1c6.6 0 11.9-5.3 11.9-11.9 0-3.2-1.2-6.2-3.5-8.3ZM12 21.8c-1.7 0-3.4-.5-4.9-1.3l-.4-.2-3.8 1 1-3.7-.3-.4a9.8 9.8 0 0 1-1.5-5.2C2.1 6.5 6.5 2 12 2c2.6 0 5.1 1 6.9 2.9a9.7 9.7 0 0 1 2.9 6.9c0 5.5-4.5 10-9.8 10Z" fill="currentColor"/><path d="M17.6 14.2c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.6-.9-2.2-.2-.5-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.2.2 2 3.1 4.9 4.3.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.3Z" fill="currentColor"/>'
+  const xIcon = '<path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.5l4.4 5.9L18.9 2Zm-1.1 18h1.7L8.1 3.9H6.3L17.8 20Z" fill="currentColor"/>'
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs>
@@ -115,14 +177,17 @@ export function proofSvg({
     <circle cx="72" cy="72" r="5" fill="#E7D3A1" opacity=".75"/>
     <circle cx="1008" cy="1278" r="5" fill="#E7D3A1" opacity=".55"/>
 
-    <g transform="translate(126 122)">
-      <circle r="38" fill="url(#accent)" opacity=".16"/>
-      <circle r="38" fill="none" stroke="url(#accent)" stroke-opacity=".62" stroke-width="2"/>
-      <circle r="30" fill="none" stroke="#ffffff" stroke-opacity=".16"/>
-      <text x="0" y="12" text-anchor="middle" fill="${accentA}" font-family="Georgia,serif" font-size="35" font-weight="700">M</text>
+    <g transform="translate(88 84) scale(.63)">
+      <circle cx="60" cy="60" r="56" fill="#06130F" stroke="#C7A566" stroke-width="2" stroke-opacity=".65" />
+      <circle cx="60" cy="60" r="48" stroke="#C7A566" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".5" />
+      <polygon points="60,20 88,32 100,60 88,88 60,100 32,88 20,60 32,32" fill="#0B2B23" stroke="#E7D3A1" stroke-width="1.8" />
+      <path d="M44 74V46L60 59L76 46V74" stroke="#E7D3A1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M60 59V76" stroke="#C7A566" stroke-width="2.8" stroke-linecap="round" />
+      <circle cx="88" cy="30" r="11" fill="#183E31" stroke="#B9F47F" stroke-width="1.5" />
+      <path d="M83.5 30L86.5 33L93 26.5" stroke="#B9F47F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <text x="180" y="112" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="22" font-weight="700" letter-spacing="5">MADALLION FUND</text>
-    <text x="180" y="142" fill="#8fb6a6" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="3.4">STABLECOIN PAYOUT PROOF · LEDGER BACKED</text>
+    <text x="180" y="142" fill="#8fb6a6" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="3.4">STABLECOIN PAYMENT CERTIFICATE · LEDGER BACKED</text>
 
     <text x="88" y="218" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="50" font-weight="700">${xml(title)}</text>
     <text x="88" y="258" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="18" letter-spacing="2">${xml(typeLabel)} · ${assetLabel}${network ? ` · ${networkLabel}` : ''}</text>
@@ -163,38 +228,89 @@ export function proofSvg({
       <rect width="216" height="42" rx="21" fill="#ffffff" fill-opacity=".07" stroke="#ffffff" stroke-opacity=".14"/>
       <text x="108" y="27" text-anchor="middle" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700" letter-spacing="2.4">${assetLabel}</text>
     </g>
+    <g transform="translate(900 622)" color="${accentA}">
+      <circle r="36" fill="${accentB}" fill-opacity=".12"/>
+      <circle r="36" fill="none" stroke="${accentA}" stroke-opacity=".35"/>
+      ${movementIcon}
+    </g>
 
-    <rect x="88" y="758" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
-    <text x="118" y="804" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">NETWORK</text>
-    <text x="118" y="860" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="26" font-weight="700">${networkLabel}</text>
+    <rect x="88" y="758" width="432" height="130" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="118" y="796" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">NETWORK</text>
+    <text x="118" y="844" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="26" font-weight="700">${networkLabel}</text>
 
-    <rect x="560" y="758" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
-    <text x="590" y="804" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">DATE</text>
-    <text x="590" y="860" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700">${xml(date)}</text>
+    <rect x="560" y="758" width="432" height="130" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="590" y="796" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">DATE</text>
+    <text x="590" y="844" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700">${xml(date)}</text>
 
-    <rect x="88" y="928" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
-    <text x="118" y="974" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">REFERENCE</text>
-    <text x="118" y="1030" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(reference)}</text>
+    <rect x="88" y="906" width="432" height="130" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="118" y="944" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">REFERENCE</text>
+    <text x="118" y="998" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(reference)}</text>
 
-    <rect x="560" y="928" width="432" height="146" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
-    <text x="590" y="974" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">PROOF ID</text>
-    <text x="590" y="1030" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(proofId)}</text>
+    <rect x="560" y="906" width="432" height="130" rx="24" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".13"/>
+    <text x="590" y="944" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">PROOF ID</text>
+    <text x="590" y="998" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(proofId)}</text>
 
-    <text x="88" y="1112" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13">PAYOUT WALLET</text>
-    <text x="88" y="1136" fill="#A8C7B8" font-family="'Courier New',monospace" font-size="14">${addressMasked ? xml(addressMasked) : 'No account access is shared.'}</text>
-    <text x="88" y="1168" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="14">${verified ? 'No account access is shared. Verify this proof at the link below.' : 'No account access is shared. This record is awaiting verification.'}</text>
+    <text x="88" y="1062" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13">PAYOUT WALLET</text>
+    <text x="88" y="1086" fill="#A8C7B8" font-family="'Courier New',monospace" font-size="14">${addressMasked ? xml(addressMasked) : 'No account access is shared.'}</text>
 
-    <line x1="88" y1="1194" x2="992" y2="1194" stroke="#ffffff" stroke-opacity=".14"/>
-    <text x="88" y="1238" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="700" letter-spacing="3">${verified ? 'VERIFY THIS PROOF' : 'PROOF REFERENCE'}</text>
-    <text x="88" y="1282" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="${urlSize}" font-weight="700">${xml(displayUrl)}</text>
-    <text x="88" y="1312" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="13">Explore plans: ${xml(plansUrl)}</text>
-    <rect x="878" y="1194" width="124" height="124" rx="18" fill="#ffffff"/>
-    <image href="${qrDataUrl}" x="890" y="1206" width="100" height="100" />
-    <text x="940" y="1334" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2.4">MADALLION FUND · USDT / USDC</text>
+    ${explorerHref ? `<a href="${explorerHref}" target="_blank" rel="noopener noreferrer">` : ''}
+    <rect x="88" y="1094" width="904" height="158" rx="26" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".42"/>
+    <rect x="88" y="1094" width="7" height="158" rx="3" fill="url(#accent)" opacity=".9"/>
+    <g transform="translate(122 1120)">
+      <circle r="14" fill="${accentB}" fill-opacity=".16" stroke="${accentA}" stroke-opacity=".4"/>
+      <g fill="none" stroke="${accentA}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-6" y="-6" width="12" height="12" rx="2"/>
+        <path d="M-3 0l2.5 2.5 5-6"/>
+      </g>
+    </g>
+    <text x="146" y="1126" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="3">ON-CHAIN VERIFICATION</text>
+    <text x="120" y="1162" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700">${xml(explorerLabel)}</text>
+    ${verified ? `<rect x="350" y="1140" width="124" height="26" rx="13" fill="#B9F47F" fill-opacity=".14" stroke="#B9F47F" stroke-opacity=".45"/><text x="412" y="1158" text-anchor="middle" fill="#B9F47F" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2">VERIFIED</text>` : ''}
+    <text x="120" y="1186" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2.4">TRANSACTION HASH</text>
+    <text x="120" y="1206" fill="${accentA}" font-family="'Courier New',monospace" font-size="13" font-weight="700">${xml(txHash || 'Awaiting transaction hash')}</text>
+    <text x="120" y="1226" fill="#9fc4b4" font-family="'Courier New',monospace" font-size="11">${xml(explorerUrlDisplay || 'Explorer link available after broadcast')}</text>
+    <text x="120" y="1244" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">${xml(siteHostDisplay)}</text>
+    <text x="380" y="1244" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">Invest: ${xml(plansDisplayShort)}</text>
+    ${explorerHref ? `<text x="992" y="1244" text-anchor="end" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="1" text-decoration="underline">OPEN ON ${xml(explorerLabel.toUpperCase())} ↗</text>` : ''}
+
+    <text x="878" y="1118" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="1">${xml(qrLabel)}</text>
+    <rect x="878" y="1126" width="96" height="96" rx="14" fill="#ffffff"/>
+    <image href="${qrDataUrl}" x="886" y="1134" width="80" height="80" />
+    ${explorerHref ? '</a>' : ''}
+
+    <g transform="translate(88 1268)">
+      <text x="0" y="0" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="3">SHARE</text>
+      <g transform="translate(0 16)">
+        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
+        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${telegramIcon}</g>
+        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">Telegram</text>
+      </g>
+      <g transform="translate(122 16)">
+        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
+        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${whatsappIcon}</g>
+        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">WhatsApp</text>
+      </g>
+      <g transform="translate(254 16)">
+        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
+        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${xIcon}</g>
+        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">X</text>
+      </g>
+      <text x="650" y="34" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5">MADALLION FUND · ${verified ? 'VERIFIED' : 'PENDING'}</text>
+    </g>
   </svg>`
 }
 
-export function PaymentProof({ transaction, memberName = '' }: { transaction: Row; memberName?: string }) {
+export function PaymentProof({
+  transaction,
+  memberName = '',
+  triggerLabel,
+  triggerClassName,
+}: {
+  transaction: Row
+  memberName?: string
+  triggerLabel?: string
+  triggerClassName?: string
+}) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -215,7 +331,9 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     () => getWithdrawalCertificate(withdrawalId!),
   )
   const status = String(certificate?.status ?? transaction.status ?? 'recorded')
-  const verified = certificateIsVerified(certificate?.is_verified, status)
+  const verified = withdrawal
+    ? certificateIsVerified(certificate?.is_verified, status)
+    : /paid|completed|success|settled|credited|approved/i.test(status)
   const signedUrl = verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
   const confirmed = verified || /paid|completed|success|settled|credited|approved/i.test(status)
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
@@ -225,6 +343,11 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   const amount = money(Math.abs(rawAmount), asset)
   const network = certificate?.payout_network ?? transaction.payout_network ?? transaction.network
   const addressMasked = certificate?.payout_address_masked ?? transaction.payout_address_masked
+  const txHash = String(
+    certificate?.txid ?? certificate?.tx_hash ?? certificate?.transaction_hash ?? certificate?.payout_txid ??
+    transaction.tx_hash ?? transaction.txid ?? transaction.transaction_hash ?? transaction.hash ?? '',
+  ).trim()
+  const explorer = explorerDetails(network, txHash, certificate?.explorer_url)
   const date = dateLabel(
     certificate?.settled_at ?? certificate?.created_at ?? transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date,
     'Today',
@@ -241,7 +364,7 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     if (!signedUrl) return `${displayHost}/proof`
     try { return new URL(signedUrl).host } catch { return displayHost }
   })()
-  const caption = `${headline} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
+  const caption = `${withdrawal ? 'Withdrawal receipt' : 'Deposit receipt'}${explorer.url ? ` · On-chain: ${explorer.url}` : ''} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
 
   useEffect(() => {
     if (typeof window !== 'undefined') setOrigin(window.location.origin)
@@ -250,11 +373,11 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
   useEffect(() => {
     if (!open) return
     let active = true
-    makeQrDataUrl(verifyUrl)
+    makeQrDataUrl(explorer.url || verifyUrl)
       .then((value) => { if (active) setQrDataUrl(value) })
       .catch(() => undefined)
     return () => { active = false }
-  }, [open, verifyUrl])
+  }, [open, verifyUrl, explorer.url])
 
   const svg = useMemo(
     () => proofSvg({
@@ -271,42 +394,48 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       qrDataUrl,
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
-      title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
+      title: withdrawal ? 'Withdrawal Certificate' : 'Deposit Certificate',
       verified,
       asset,
       network,
       addressMasked,
+      txHash: explorer.txHash,
+      explorerName: explorer.name,
+      explorerUrl: explorer.url,
     }),
-    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified, asset, network, addressMasked, referralCode],
+    [typeLabel, headline, holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, withdrawal, verified, asset, network, addressMasked, explorer, referralCode],
   )
   const previewSrc = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, [svg])
 
-  if (!confirmed) return <span className="text-[10px] text-[#829088]">Proof after confirmation</span>
+  if (withdrawal ? !verified : !confirmed) {
+    return <span className="text-[10px] text-[#829088]">{withdrawal ? 'Proof after verification' : 'Proof after confirmation'}</span>
+  }
 
   async function createFile() {
-    const qr = qrDataUrl || await makeQrDataUrl(verifyUrl)
-    const exportSvg = proofSvg({
-      typeLabel,
-      headline,
+    const qrTarget = explorer.url || verifyUrl
+    const qr = qrTarget === verifyUrl ? qrDataUrl || await makeQrDataUrl(verifyUrl) : await makeQrDataUrl(qrTarget)
+    const exportSvg = popupPosterSvg({
+      kind: withdrawal ? 'withdrawal' : 'deposit',
       holder,
-      amount,
+      amountValue: amount.replace(` ${asset}`, ''),
+      asset,
+      network,
       status: titleCase(status),
-      date,
+      verified,
       reference,
+      date,
       proofId,
-      displayUrl: certificateDisplayUrl,
-      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
+      addressMasked,
+      txHash: explorer.txHash,
+      explorerName: explorer.name,
+      explorerUrl: explorer.url,
+      siteHost: displayHost,
       qrDataUrl: qr,
       accentA: withdrawal ? '#ffd38a' : '#d9f7a8',
       accentB: withdrawal ? '#f5b84b' : '#8fe35c',
-      title: withdrawal ? 'Withdrawal Certificate' : 'Payment Proof',
-      verified,
-      asset,
-      network,
-      addressMasked,
     })
-    const blob = await renderPng(exportSvg, 1080, 1350)
-    return new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-proof-${proofId}.png`, { type: 'image/png' })
+    const blob = await renderPng(exportSvg, 1080, 1920)
+    return new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-receipt-${proofId}.png`, { type: 'image/png' })
   }
 
   async function share() {
@@ -314,8 +443,8 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     setMessage('')
     try {
       const file = await createFile()
-      const result = await shareImage(file, withdrawal ? 'Madallion withdrawal certificate' : 'Madallion payment proof', caption)
-      setMessage(result === 'shared' ? 'Certificate shared.' : 'Certificate downloaded. Share the image anywhere.')
+      const result = await shareImage(file, withdrawal ? 'Madallion withdrawal receipt' : 'Madallion deposit receipt', caption)
+      setMessage(result === 'shared' ? 'Receipt shared.' : 'Receipt downloaded. Share the image anywhere.')
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return
       setMessage(cause instanceof Error ? cause.message : 'Unable to share this proof.')
@@ -329,9 +458,23 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
     setMessage('')
     try {
       saveFile(await createFile())
-      setMessage('Certificate image downloaded.')
+      setMessage('Receipt image downloaded.')
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Unable to download this proof.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function downloadCertificate() {
+    setBusy(true)
+    setMessage('')
+    try {
+      const blob = await renderPng(svg, 1080, 1350)
+      saveFile(new File([blob], `madallion-${withdrawal ? 'withdrawal' : 'deposit'}-certificate-${proofId}.png`, { type: 'image/png' }))
+      setMessage('Certificate image downloaded.')
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to download the certificate image.')
     } finally {
       setBusy(false)
     }
@@ -373,106 +516,47 @@ export function PaymentProof({ transaction, memberName = '' }: { transaction: Ro
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-[#b9f47f]"
+        className={triggerClassName ?? 'inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-[#b9f47f]'}
       >
-        <Share2 size={10} aria-hidden="true" /> {withdrawal ? 'Share certificate' : 'Share proof'}
+        <Share2 size={10} aria-hidden="true" /> {triggerLabel ?? (withdrawal ? 'Share certificate' : 'Share proof')}
       </button>
-
-      {open && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center" onClick={() => setOpen(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`payment-proof-${proofId}`}
-            onClick={(event) => event.stopPropagation()}
-            className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#C7A566]/35 bg-[#06130F] p-4 shadow-2xl sm:p-5"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">{withdrawal ? 'Withdrawal certificate' : 'Payment certificate'}</p>
-                <h2 id={`payment-proof-${proofId}`} className="mt-1 text-xl font-semibold text-[#F3F6F2]">{withdrawal ? 'Your payout milestone, ready to share' : 'Your deposit milestone, ready to share'}</h2>
-                <p className="mt-1 max-w-sm text-xs leading-5 text-[#A8C7B8]">
-                  Generated from your ledger record. The QR code opens the public proof page; the caption links visitors back to Madallion plans.
-                </p>
-              </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close share certificate" className="rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-[#F3F6F2]">
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mt-4 overflow-hidden rounded-2xl border border-[#C7A566]/30 bg-[#062b24] p-2">
-              <a href={verifyUrl} target="_blank" rel="noopener noreferrer" aria-label="Open public proof page" className="group relative block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C7A566]">
-                <img referrerPolicy="no-referrer" src={previewSrc} alt={`Madallion ${withdrawal ? 'withdrawal' : 'payment'} certificate for ${holder}`} className="block w-full rounded-xl" />
-                <span className="absolute bottom-2 right-2 rounded-full border border-[#C7A566]/40 bg-[#06130F]/85 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1] opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  Open public proof ↗
-                </span>
-              </a>
-            </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {[
-                ['Amount', amount],
-                ['Status', titleCase(status)],
-                ['Date', date],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-white/10 bg-white/[.045] px-3 py-2">
-                  <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{label}</p>
-                  <p className="mt-1 truncate text-xs font-semibold text-[#F3F6F2]">{value}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button type="button" disabled={busy} onClick={() => void share()} className="soft-3d-button inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:cursor-wait disabled:opacity-50">
-                <Share2 size={14} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share image'}
-              </button>
-              <button type="button" disabled={busy} onClick={() => void download()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-50">
-                <Download size={14} aria-hidden="true" /> Download
-              </button>
-              <SocialShareButtons url={safeHttpsUrl(verifyUrl) || plansUrl} text={caption} className="w-full" />
-              <button type="button" onClick={() => void copyCaption()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
-                {copied ? <CheckCircle2 size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} {copied ? 'Caption copied' : 'Copy caption'}
-              </button>
-              <a href={safeHttpsUrl(verifyUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/5">
-                <Link2 size={14} aria-hidden="true" /> {withdrawal ? 'Public certificate' : 'Public proof'}
-              </a>
-              <a href={plansUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#C7A566] underline underline-offset-4">
-                Explore plans ↗
-              </a>
-            </div>
-            <p className="mt-3 text-[10px] leading-4 text-[#8eaea0]">No account access is shared. The public proof page shows only the masked payment record.</p>
-            {withdrawal && (
-              <div className="mt-3 rounded-xl border border-white/10 bg-white/[.045] p-3">
-                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{verified ? 'Verified withdrawal certificate' : 'Withdrawal certificate'}</p>
-                {certificateLoading ? (
-                  <p className="mt-1 text-[11px] text-[#A8C7B8]">Checking for a signed certificate…</p>
-                ) : certificate ? (
-                  <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">
-                    {verified ? 'Verified by Madallion Fund.' : 'Certificate generated · verification pending.'}
-                    {certificate.expires_at ? ` Link expires ${dateLabel(certificate.expires_at, 'per terms')}.` : ''}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">Generate a signed public certificate for this payout.</p>
-                )}
-                {!signedUrl && (
-                  <button
-                    type="button"
-                    disabled={shareBusy || withdrawalId == null}
-                    onClick={() => void createShare()}
-                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-2.5 py-1.5 text-[10px] font-semibold text-[#E7D3A1] disabled:opacity-50"
-                  >
-                    <Link2 size={11} aria-hidden="true" /> {shareBusy ? 'Creating…' : 'Create signed certificate'}
-                  </button>
-                )}
-                {shareMessage && <p role="status" className="mt-2 text-[10px] text-[#b9f47f]">{shareMessage}</p>}
-                {shareError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{shareError}</p>}
-              </div>
-            )}
-            {message && <p role="status" className="mt-2 text-xs text-[#E7D3A1]">{message}</p>}
-          </div>
-        </div>,
-        document.body,
-      )}
+      <CertificateSharePoster
+        open={open}
+        onClose={() => setOpen(false)}
+        withdrawal={withdrawal}
+        holder={holder}
+        amount={amount}
+        asset={asset}
+        network={network}
+        addressMasked={addressMasked}
+        statusLabel={titleCase(status)}
+        verified={verified}
+        reference={reference}
+        date={date}
+        proofId={proofId}
+        explorer={explorer}
+        previewSrc={previewSrc}
+        verifyUrl={verifyUrl}
+        plansUrl={plansUrl}
+        origin={origin}
+        displayHost={displayHost}
+        caption={caption}
+        busy={busy}
+        message={message}
+        copied={copied}
+        onShare={() => void share()}
+        onDownload={() => void download()}
+        onDownloadCertificate={() => void downloadCertificate()}
+        onCopyCaption={() => void copyCaption()}
+        certificate={certificate}
+        certificateLoading={certificateLoading}
+        signedUrl={signedUrl}
+        shareBusy={shareBusy}
+        shareMessage={shareMessage}
+        shareError={shareError}
+        onCreateShare={() => void createShare()}
+        withdrawalId={withdrawalId}
+      />
     </>
   )
 }

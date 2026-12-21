@@ -7,15 +7,14 @@ import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
-import { calculateFee, formatFeePct, formatUsdt } from '@/lib/fee-schedule'
-import { useFeeSchedule } from '@/lib/use-fee-schedule'
+import { usePublicFees } from '@/lib/use-public-fees'
 import { formatPercent } from '@/lib/format'
 
 const money = (value: number) => `${Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })} USDT`
 const moneyExact = (value: number) => `${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
 
 export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan; featured: boolean; className?: string }) {
-  const { schedule, policy } = useFeeSchedule()
+  const { fees } = usePublicFees()
   const rate = planDailyRate(plan)
   const days = Math.max(0, Number(plan.duration_days ?? 0))
   const minimum = Math.max(0, Number(plan.min_amount ?? 0))
@@ -24,26 +23,21 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
   const principalLabel =
     plan.principal_returned == null ? 'Per plan terms' : plan.principal_returned ? 'Returned at maturity' : 'Not returned'
   const theme = planTheme(plan)
-  const earlyExitBps = policy?.early_exit_fee_bps
+  const earlyExitPct = fees.early_exit_pct
   const earlyExitText =
     plan.early_exit_allowed === false
       ? 'Not available on this plan.'
-      : earlyExitBps != null
-        ? `Liquidity: exit up to 30% of the original principal once, after day 7 and before the final 7 days. ${formatFeePct(earlyExitBps)} penalty on the exited amount. First Polygon withdrawal is free.`
-        : 'Liquidity: exit up to 30% of the original principal once, after day 7. Live fee applies. First Polygon withdrawal is free.'
+      : `Liquidity: exit up to 30% of the original principal once, after day 7 and before the final 7 days. ${formatPercent(earlyExitPct)}% penalty on the exited amount. First Polygon withdrawal is free.`
   const payoutMode = planPayoutMode(plan)
-  const settlementChannel = payoutMode === 'upfront' ? 'maturity_principal' : 'scheduled_settlement'
-  const settlementRule = schedule?.[settlementChannel]
+  const settlementTier = payoutMode === 'upfront' ? fees.maturity_principal : fees.scheduled_settlement
   const grossEarnings = minimum > 0 && rate > 0 ? minimum * (rate / 100) * days : null
   const feeBase = payoutMode === 'upfront' ? minimum : grossEarnings
-  const settlementFee = feeBase != null && schedule ? calculateFee(feeBase, settlementChannel, schedule).fee : 0
+  const settlementFee = feeBase != null ? Math.max((settlementTier.rate_pct / 100) * feeBase, settlementTier.floor_usdt) : 0
   const netEarnings = grossEarnings == null ? null : Math.max(0, Math.round((grossEarnings - settlementFee) * 100) / 100)
   const totalReturn = rate * days
   const totalReturnLabel = formatPercent(totalReturn)
   const rangeLabel = maximum > 0 ? `${money(minimum)} – ${money(maximum)}` : `${money(minimum)}+`
-  const netBasisLabel = settlementRule
-    ? `On ${money(minimum)} · after ${formatFeePct(settlementRule.feeBps)} ${payoutMode === 'upfront' ? 'deposit' : 'payout'} fee`
-    : `On ${money(minimum)} · before fees`
+  const netBasisLabel = `On ${money(minimum)} · after ${formatPercent(settlementTier.rate_pct)}% ${payoutMode === 'upfront' ? 'deposit' : 'payout'} fee`
 
   return (
     <article
@@ -89,7 +83,7 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
       </div>
       <p className="plan-muted relative mt-2 text-[10px] leading-4">
         {plan.early_exit_allowed !== false
-          ? `Exit up to 30% of principal once after day 7 and before the final 7 days. ${earlyExitBps != null ? `${formatFeePct(earlyExitBps)} penalty on the exited amount. ` : ''}`
+          ? `Exit up to 30% of principal once after day 7 and before the final 7 days. ${formatPercent(earlyExitPct)}% penalty on the exited amount. `
           : ''}
         Your first Polygon withdrawal is fee-free.
       </p>
@@ -108,7 +102,7 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
           <dd className="plan-accent mt-1 text-lg font-semibold tabular-nums">
             {netEarnings == null ? '—' : moneyExact(netEarnings)}
           </dd>
-          <p className="plan-muted mt-1 text-[10px] leading-4">{netBasisLabel}</p>
+          <dd className="plan-muted mt-1 text-[10px] leading-4">{netBasisLabel}</dd>
         </div>
       </dl>
 
@@ -130,36 +124,33 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
           </div>
           <div>
             <p className="font-semibold">Fee schedule.</p>
-            {schedule ? (
-              <dl className="mt-1 space-y-1">
-                <div className="flex justify-between gap-3">
-                  <dt>Payout fee</dt>
-                  <dd className="text-right font-medium">
-                    {payoutMode === 'upfront'
-                      ? `${formatFeePct(schedule.maturity_principal.feeBps)} at deposit`
-                      : `${formatFeePct(schedule.scheduled_settlement.feeBps)} (payouts from ${formatUsdt(schedule.scheduled_settlement.minimumAmount)})`}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt>First withdrawal</dt>
-                  <dd className="text-right font-medium">
-                    {formatFeePct(schedule.first_withdrawal.feeBps)} (from {formatUsdt(schedule.first_withdrawal.minimumAmount)})
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt>Later on-demand</dt>
-                  <dd className="text-right font-medium">
-                    {formatFeePct(schedule.on_demand_withdrawal.feeBps)} (from {formatUsdt(schedule.on_demand_withdrawal.minimumAmount)})
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt>Maturity principal</dt>
-                  <dd className="text-right font-medium">{formatFeePct(schedule.maturity_principal.feeBps)}</dd>
-                </div>
-              </dl>
-            ) : (
-              <p>Fee schedule unavailable until the ledger responds.</p>
-            )}
+            <dl className="mt-1 space-y-1">
+              <div className="flex justify-between gap-3">
+                <dt>Payout fee</dt>
+                <dd className="text-right font-medium">
+                  {payoutMode === 'upfront'
+                    ? `${formatPercent(fees.maturity_principal.rate_pct)}% at deposit`
+                    : `${formatPercent(fees.scheduled_settlement.rate_pct)}% (from ${fees.scheduled_settlement.min_usdt} USDT)`}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>First Polygon withdrawal</dt>
+                <dd className="text-right font-medium">
+                  {formatPercent(fees.first_withdrawal_polygon.rate_pct)}% (from {fees.first_withdrawal_polygon.min_usdt} USDT)
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>On-demand</dt>
+                <dd className="text-right font-medium">
+                  {formatPercent(fees.on_demand.polygon.rate_pct)}% from {fees.on_demand.polygon.min_usdt} USDT · BEP20 from {fees.on_demand.bep20.min_usdt} USDT · TRC20 from {fees.on_demand.trc20.min_usdt} USDT
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>Maturity principal</dt>
+                <dd className="text-right font-medium">{formatPercent(fees.maturity_principal.rate_pct)}%</dd>
+              </div>
+            </dl>
+            <Link href="/fees" className="plan-accent mt-2 inline-flex font-semibold underline underline-offset-2">Full schedule →</Link>
           </div>
           <div>
             <p className="font-semibold">Early exit.</p>

@@ -95,8 +95,9 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
   }
 }
 
-function money(value: number, currency: string) {
-  return `${value.toLocaleString('en-US')} ${currency}`
+function money(value: number, currency: string, showCents = false) {
+  const formatted = value.toLocaleString('en-US', showCents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)
+  return `${formatted} ${currency}`
 }
 
 function relativeTime(ts: number, now: number) {
@@ -281,7 +282,7 @@ function memberTypeTone(type: ActivityKind) {
   return 'text-[#b9f47f] bg-[#183e31]'
 }
 
-function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) {
+function MemberActivityCard({ item, now, showCents = false }: { item: ActivityItem; now: number; showCents?: boolean }) {
   return (
     <article className="soft-3d-dark w-[300px] shrink-0 rounded-xl border border-white/10 px-3.5 py-3">
       <div className="flex items-center justify-between gap-2">
@@ -296,12 +297,12 @@ function MemberActivityCard({ item, now }: { item: ActivityItem; now: number }) 
       <p className="mt-2 truncate text-sm text-[#91b0a2]">
         <span className="font-semibold text-[#edf7f1]">{item.displayName}</span> {verb(item.type)}
       </p>
-      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{money(item.amount, item.currency)}</p>
+      <p className="mt-1 text-2xl font-semibold leading-none tabular-nums text-[#b9f47f]">{money(item.amount, item.currency, showCents)}</p>
     </article>
   )
 }
 
-function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
+function ActivityCard({ item, now, showCents = false }: { item: ActivityItem; now: number; showCents?: boolean }) {
   return (
     <article className="soft-3d-dark w-[224px] shrink-0 rounded-2xl border border-white/10 p-3.5">
       <div className="flex items-center justify-between gap-2">
@@ -314,7 +315,7 @@ function ActivityCard({ item, now }: { item: ActivityItem; now: number }) {
         </time>
       </div>
       <p className="mt-2 truncate text-sm font-semibold text-[#EDF5F0]">{item.displayName}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{money(item.amount, item.currency)}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums text-[#C7A566]">{money(item.amount, item.currency, showCents)}</p>
     </article>
   )
 }
@@ -399,7 +400,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
                         {directionIcon(item.type, 12)}
                         <span className="font-semibold text-[#EDF5F0]">{item.displayName}</span>
                         <span className="text-[#91b0a2]">{verb(item.type)}</span>
-                        <span className="font-semibold text-[#C7A566]">{money(item.amount, item.currency)}</span>
+                        <span className="font-semibold text-[#C7A566]">{money(item.amount, item.currency, headerUsingLive)}</span>
                         <span className="text-[#789589]">· {relativeTime(item.createdAt, now)}</span>
                       </span>
                     ))}
@@ -450,7 +451,7 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
               {[0, 1].map((copy) => (
                 <div key={copy} className="flex shrink-0 gap-2 pr-2" aria-hidden={copy === 1 ? true : undefined}>
                   {half.map((item, index) => (
-                    <MemberActivityCard key={`${item.id}-member-${copy}-${index}`} item={item} now={now} />
+                    <MemberActivityCard key={`${item.id}-member-${copy}-${index}`} item={item} now={now} showCents={usingLive} />
                   ))}
                 </div>
               ))}
@@ -472,12 +473,12 @@ export function ActivityTicker({ variant = 'landing' }: ActivityTickerProps) {
             >
               <div className="flex shrink-0 gap-3 pr-3">
                 {half.map((item, index) => (
-                  <ActivityCard key={`${item.id}-a-${index}`} item={item} now={now}  />
+                  <ActivityCard key={`${item.id}-a-${index}`} item={item} now={now} showCents={usingLive} />
                 ))}
               </div>
               <div className="flex shrink-0 gap-3 pr-3" aria-hidden="true">
                 {half.map((item, index) => (
-                  <ActivityCard key={`${item.id}-b-${index}`} item={item} now={now}  />
+                  <ActivityCard key={`${item.id}-b-${index}`} item={item} now={now} showCents={usingLive} />
                 ))}
               </div>
             </div>

@@ -44,6 +44,10 @@ npx tsc --noEmit
 - `/admin/payment-events` — webhook and verification log, manual verify
 - `/admin/reconciliation` — stale payments and exception queue
 - `/admin/liabilities` — live reserve and rail-health panel. `GET /api/admin/treasury/rail-health` reads Crypto Chief balances for BEP20/TRC20 hot and cold wallets; the page combines them with Xano 7d/30d maturities and open sweeps. The route requires an admin session. Unmatched sweeps are pending, broadcast, or completed without a `tx_hash`.
+- `/admin/certificates` — withdrawal, deposit, and investment certificate console. Withdrawal and investment records can create signed public links and share to Telegram, WhatsApp, or X. Withdrawal records also have a `Preview & share receipt` action that opens `WithdrawalShareDialog`; deposit records use the `DepositCertificateCard` preview, which opens `PaymentProof`.
+- `/preview/certificates` — noindex sample posters for the deposit and withdrawal certificate layouts. It uses the production `proofSvg` renderer with fixed preview data and no member records. `proofSvg` renders the Madallion seal, deposit/withdrawal movement icon, on-chain explorer block (BscScan, Etherscan, Polygonscan, Tronscan, Basescan, Solscan), full transaction hash, explorer URL, website/plans links, verification QR, and Telegram/WhatsApp/X brand icons. `explorerDetails()` maps `network` + tx hash to the correct explorer URL. The QR label switches to `SCAN TO OPEN <EXPLORER>` and the on-chain block is wrapped in an explorer link when a tx URL exists.
+- `components/certificate-share-poster.tsx` renders the bold deposit/withdrawal share popup used by `PaymentProof`. It mirrors the withdrawal poster layout: stickers, medallion, large amount, detail grid, on-chain verification card with copyable tx hash, an `Open on <explorer>` action, a certificate preview that links to the explorer, share/download/copy controls, and social links. `WithdrawalShareDialog` remains the dedicated withdrawal flow. Both popups also expose `Download certificate image`, which exports the 1080×1350 certificate PNG separately from the 1080×1920 receipt poster.
+- `lib/shareable-image.ts` `popupPosterSvg()` renders the 1080×1920 shareable receipt poster used by both deposit and withdrawal popups. Share/download exports this popup poster; `proofSvg` remains the certificate preview. The poster includes stickers, medallion, amount, detail grid, on-chain card with full tx hash and explorer URL, an explorer-targeted verification QR (`SCAN TO OPEN <EXPLORER>`), and site/plans links. The QR falls back to the public proof URL when no tx URL exists.
 
 ## Fee settings
 
@@ -229,6 +233,7 @@ npx tsc --noEmit
 - A successful Crypto Chief payout posts the withdrawal automatically from `/api/admin/withdrawals/pay`. Telegram failures are logged and never fail the payout.
 - `TELEGRAM_POST_DEPOSITS=true` enables anonymized deposit milestone posts from the CryptAPI webhook and member verification route; it is off by default.
 - `/api/admin/certificates/broadcast` powers the admin buttons on `/admin/certificates` and `/admin/withdrawals`.
+- `SettledWithdrawalPrompt` opens the withdrawal certificate after a payout settles. Wallet activation opens `InvestmentShareDialog` immediately after a successful investment. Withdrawal share popups require a verified certificate; pending withdrawals do not prompt.
 
 ## Member deposit and proof UI
 
@@ -321,7 +326,7 @@ npx tsc --noEmit
 - Reference public assets from the root URL (`/images/...`, `/icons/...`), never `/public/...`. Keep `referrerPolicy="no-referrer"` on every `<img>`.
 - `app/layout.tsx` points `icons.icon`, `icons.apple`, `openGraph.images`, and `twitter.images` at those files.
 - Home hero uses the backdrop as a low-opacity texture. The `#safety` section renders the vault raster with an `onError` fallback, then the custody-flow SVG.
-- Verified certificates show `madallion-seal.svg` beside the verified badge.
+- Shareable certificates inline the `madallion-seal.svg` geometry in the header and keep the verified badge on the right.
 - OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.
 
 

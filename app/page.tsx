@@ -100,7 +100,7 @@ const faqs: Array<[string, string]> = [
   ],
   [
     'How are returns calculated?',
-    'The illustrative return is the plan daily rate multiplied by your principal and the plan term. The calculator applies the live daily rate and term for the plan you select. Actual results follow the plan terms and are not guaranteed.',
+    'The return is the plan daily rate multiplied by your principal and the plan term. The calculator applies the live daily rate and term for the plan you select. Actual results follow the plan terms and are not guaranteed.',
   ],
   [
     'When can I withdraw?',

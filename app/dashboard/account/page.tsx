@@ -158,10 +158,15 @@ export default function AccountSettingsPage() {
             </span>
             <div className="min-w-0">
               <h2 id="certificates-title" className="text-sm font-semibold text-white">Certificates</h2>
-              <p className="mt-1 text-xs leading-5 text-[#a8c7b8]">Proof-of-participation cards live with your investments, not your wallet balance.</p>
-              <Link href="/dashboard/investments" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#b9f47f] underline underline-offset-2">
-                View investment certificates
-              </Link>
+              <p className="mt-1 text-xs leading-5 text-[#a8c7b8]">Deposit and withdrawal certificates live in your wallet. Investment certificates live with your investments.</p>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+                <Link href="/dashboard/wallet" className="inline-flex items-center gap-1 text-xs font-semibold text-[#b9f47f] underline underline-offset-2">
+                  View payment certificates
+                </Link>
+                <Link href="/dashboard/investments" className="inline-flex items-center gap-1 text-xs font-semibold text-[#b9f47f] underline underline-offset-2">
+                  View investment certificates
+                </Link>
+              </div>
             </div>
           </div>
         </section>

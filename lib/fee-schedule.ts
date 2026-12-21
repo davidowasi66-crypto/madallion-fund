@@ -1,3 +1,5 @@
+import { PUBLIC_FEE_SCHEDULE } from '@/lib/fee-config'
+
 export type FeeChannel =
   | 'maturity_principal'
   | 'scheduled_settlement'
@@ -41,8 +43,9 @@ export type FeePolicyLike = {
   max_withdrawal_fee?: number
 }
 
-export const EARLY_EXIT_FEE_BPS = 500
-export const EARLY_EXIT_FEE_PCT = 5
+
+export const EARLY_EXIT_FEE_PCT = PUBLIC_FEE_SCHEDULE.early_exit_pct
+export const EARLY_EXIT_FEE_BPS = EARLY_EXIT_FEE_PCT * 100
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 

@@ -25,6 +25,8 @@ export function SiteFooter() {
             <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Platform</p>
             <nav className="mt-3 grid gap-2 text-xs font-medium" aria-label="Platform links">
               <Link href="/plans" className="hover:text-[#E7D3A1]">Plans</Link>
+              <Link href="/engine" className="hover:text-[#E7D3A1]">Yield engine</Link>
+              <Link href="/fees" className="hover:text-[#E7D3A1]">Fees</Link>
               <Link href="/#calculator" className="hover:text-[#E7D3A1]">Calculator</Link>
               <Link href="/proof" className="hover:text-[#E7D3A1]">Proof</Link>
               <Link href="/affiliate" className="hover:text-[#E7D3A1]">Referrals</Link>

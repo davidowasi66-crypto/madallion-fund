@@ -411,7 +411,7 @@ export const getAdminDashboard = async (): Promise<AdminDashboardResponse> => {
   })
 }
 
-export const getAdminPending = async (params: { p_kind?: "deposits" | "withdrawals"; page?: number; per_page?: number } = {}): Promise<AdminPendingResponse> => {
+export const getAdminPending = async (params: { p_kind?: "deposits" | "withdrawals"; p_status?: "pending" | "approved" | "rejected" | "settled"; page?: number; per_page?: number } = {}): Promise<AdminPendingResponse> => {
   return request<AdminPendingResponse>("/api:yYNRHo4K/fn_admin_pending", AdminPendingResponseSchema, {
     auth: true,
     query: params,

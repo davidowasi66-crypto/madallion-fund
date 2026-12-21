@@ -10,18 +10,20 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
+  Globe2,
   Link2,
   Share2,
   Sparkles,
   X,
 } from 'lucide-react'
-import { proofSvg } from '@/components/payment-proof'
+import { explorerDetails, proofSvg } from '@/components/payment-proof'
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import {
   createWithdrawalCertificateShare,
   getWithdrawalCertificate,
 } from '@/lib/withdrawal-certificate-api'
-import { dateLabel, makeQrDataUrl, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId } from '@/lib/shareable-image'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
@@ -37,6 +39,7 @@ export type WithdrawalShareDetails = {
   status?: string
   reference?: string
   createdAt?: string | number
+  txHash?: string
 }
 
 function titleCase(value: string): string {
@@ -71,29 +74,34 @@ export function WithdrawalShareDialog({
   withdrawal,
   memberName = '',
   onClose,
+  preview = false,
 }: {
   withdrawal: WithdrawalShareDetails | null
   memberName?: string
   onClose: () => void
+  preview?: boolean
 }) {
   if (!withdrawal) return null
-  return <WithdrawalRewardPoster withdrawal={withdrawal} memberName={memberName} onClose={onClose} />
+  return <WithdrawalRewardPoster withdrawal={withdrawal} memberName={memberName} onClose={onClose} preview={preview} />
 }
 
 function WithdrawalRewardPoster({
   withdrawal,
   memberName,
   onClose,
+  preview,
 }: {
   withdrawal: WithdrawalShareDetails
   memberName: string
   onClose: () => void
+  preview: boolean
 }) {
   const [origin, setOrigin] = useState(SITE_URL)
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
+  const [hashCopied, setHashCopied] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const [shareError, setShareError] = useState('')
@@ -101,7 +109,7 @@ function WithdrawalRewardPoster({
 
   const withdrawalId = withdrawal.id
   const { data: certificate, isLoading: certificateLoading, mutate: mutateCertificate } = useSWR(
-    withdrawalId == null ? null : ['withdrawal-certificate', withdrawalId],
+    withdrawalId == null || preview ? null : ['withdrawal-certificate', withdrawalId],
     () => getWithdrawalCertificate(withdrawalId!),
   )
 
@@ -112,8 +120,8 @@ function WithdrawalRewardPoster({
   useDialogBehavior(true, onClose)
 
   const status = String(certificate?.status ?? withdrawal.status ?? 'Processing')
-  const verified = certificateIsVerified(certificate?.is_verified, status)
-  const signedUrl = verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
+  const verified = preview ? true : certificateIsVerified(certificate?.is_verified, status)
+  const signedUrl = preview ? null : verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
   const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
   const reference = String(
     certificate?.reference ?? certificate?.payout_reference ?? withdrawal.reference ?? 'Ledger entry',
@@ -130,17 +138,21 @@ function WithdrawalRewardPoster({
   const asset = String(certificate?.payout_asset ?? certificate?.currency ?? withdrawal.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
   const network = certificate?.payout_network ?? withdrawal.network
   const addressMasked = certificate?.payout_address_masked ?? withdrawal.addressMasked
+  const txHash = String(
+    certificate?.txid ?? certificate?.tx_hash ?? certificate?.transaction_hash ?? certificate?.payout_txid ?? withdrawal.txHash ?? '',
+  ).trim()
+  const explorer = explorerDetails(network, txHash, certificate?.explorer_url)
   const amount = `${Math.abs(withdrawal.amount).toLocaleString('en-US')} ${asset}`
   const statusLabel = `${titleCase(status)}${network ? ` · ${network}` : ''}`
-  const caption = `Withdrawal certificate · ${amount}${network ? ` on ${network}` : ''} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
+  const caption = `Withdrawal receipt · ${amount}${network ? ` on ${network}` : ''}${explorer.url ? ` · On-chain: ${explorer.url}` : ''} · Verify at ${verifyUrl} · Explore Madallion plans: ${plansUrl}`
 
   useEffect(() => {
     let active = true
-    makeQrDataUrl(verifyUrl)
+    makeQrDataUrl(explorer.url || verifyUrl)
       .then((value) => { if (active) setQrDataUrl(value) })
       .catch(() => undefined)
     return () => { active = false }
-  }, [verifyUrl])
+  }, [verifyUrl, explorer.url])
 
   const svg = useMemo(
     () => proofSvg({
@@ -162,46 +174,63 @@ function WithdrawalRewardPoster({
       asset,
       network,
       addressMasked,
+      txHash: explorer.txHash,
+      explorerName: explorer.name,
+      explorerUrl: explorer.url,
     }),
-    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked, referralCode],
+    [holder, amount, status, date, reference, proofId, certificateDisplayUrl, displayHost, qrDataUrl, verified, asset, network, addressMasked, explorer, referralCode],
   )
   const previewSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
-  async function buildFile() {
-    const qr = qrDataUrl || await makeQrDataUrl(verifyUrl)
-    const exportSvg = proofSvg({
-      typeLabel: 'WITHDRAWAL PROOF',
-      headline: 'Payout confirmed',
+  async function buildReceiptFile() {
+    const qrTarget = explorer.url || verifyUrl
+    const qr = qrTarget === verifyUrl ? qrDataUrl || await makeQrDataUrl(verifyUrl) : await makeQrDataUrl(qrTarget)
+    const exportSvg = popupPosterSvg({
+      kind: 'withdrawal',
       holder,
-      amount,
-      status: statusLabel,
-      date,
+      amountValue: amount.replace(` ${asset}`, ''),
+      asset,
+      network,
+      status: titleCase(status),
+      verified,
       reference,
+      date,
       proofId,
-      displayUrl: certificateDisplayUrl,
-      plansUrl: withReferralCode(`${displayHost}/plans`, referralCode),
+      addressMasked,
+      txHash: explorer.txHash,
+      explorerName: explorer.name,
+      explorerUrl: explorer.url,
+      siteHost: displayHost,
       qrDataUrl: qr,
       accentA: '#ffd38a',
       accentB: '#f5b84b',
-      title: 'Withdrawal Certificate',
-      verified,
-      asset,
-      network,
-      addressMasked,
     })
-    const blob = await renderPng(exportSvg, 1080, 1350)
-    return new File([blob], `madallion-withdrawal-certificate-${proofId}.png`, { type: 'image/png' })
+    const blob = await renderPng(exportSvg, 1080, 1920)
+    return new File([blob], `madallion-withdrawal-receipt-${proofId}.png`, { type: 'image/png' })
   }
 
-  async function shareCertificate() {
+  async function shareReceipt() {
     setBusy(true)
     setMessage('')
     try {
-      const result = await shareImage(await buildFile(), 'Madallion withdrawal certificate', caption)
-      setMessage(result === 'shared' ? 'Withdrawal certificate shared.' : 'Certificate downloaded — share it anywhere.')
+      const result = await shareImage(await buildReceiptFile(), 'Madallion withdrawal receipt', caption)
+      setMessage(result === 'shared' ? 'Withdrawal receipt shared.' : 'Receipt downloaded — share it anywhere.')
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return
-      setMessage(cause instanceof Error ? cause.message : 'Unable to share this certificate.')
+      setMessage(cause instanceof Error ? cause.message : 'Unable to share this receipt.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function downloadReceipt() {
+    setBusy(true)
+    setMessage('')
+    try {
+      saveFile(await buildReceiptFile())
+      setMessage('Withdrawal receipt downloaded.')
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to download this receipt.')
     } finally {
       setBusy(false)
     }
@@ -211,10 +240,11 @@ function WithdrawalRewardPoster({
     setBusy(true)
     setMessage('')
     try {
-      saveFile(await buildFile())
-      setMessage('Withdrawal certificate downloaded.')
+      const blob = await renderPng(svg, 1080, 1350)
+      saveFile(new File([blob], `madallion-withdrawal-certificate-${proofId}.png`, { type: 'image/png' }))
+      setMessage('Certificate image downloaded.')
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : 'Unable to download this certificate.')
+      setMessage(cause instanceof Error ? cause.message : 'Unable to download the certificate image.')
     } finally {
       setBusy(false)
     }
@@ -227,6 +257,17 @@ function WithdrawalRewardPoster({
       window.setTimeout(() => setCopied(false), 2200)
     } catch {
       setMessage('Copy is unavailable in this browser — select the caption text manually.')
+    }
+  }
+
+  async function copyHash() {
+    if (!explorer.txHash) return
+    try {
+      await navigator.clipboard.writeText(explorer.txHash)
+      setHashCopied(true)
+      window.setTimeout(() => setHashCopied(false), 2000)
+    } catch {
+      setMessage('Copy is unavailable in this browser — select the hash manually.')
     }
   }
 
@@ -311,10 +352,10 @@ function WithdrawalRewardPoster({
             <p className="mt-2 text-sm font-bold uppercase tracking-[.2em] text-white/70">{asset}{network ? ` · ${network}` : ''}</p>
 
             <h2 id="withdrawal-reward-title" className="mt-5 text-base font-semibold text-white">
-              Share your withdrawal certificate
+              Share your withdrawal receipt
             </h2>
             <p className="mt-2 max-w-xs text-sm leading-6 text-[#A8C7B8]">
-              {verified ? 'Your payout record is ready. Share the certificate to show your verified withdrawal — account details are never included.' : 'Your payout record is ready. The certificate is awaiting ledger verification — account details are never included.'}
+              {verified ? 'Your payout record is ready. Share the receipt to show your verified withdrawal — account details are never included.' : 'Your payout record is ready. The certificate is awaiting ledger verification — account details are never included.'}
             </p>
 
             <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] ${verified ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
@@ -360,17 +401,67 @@ function WithdrawalRewardPoster({
 
           <button
             type="button"
-            onClick={() => void shareCertificate()}
+            onClick={() => void shareReceipt()}
             disabled={busy}
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#b9f47f] px-5 py-4 text-sm font-black uppercase tracking-[.14em] text-[#06130F] shadow-[0_18px_44px_rgba(185,244,127,.28)] transition active:translate-y-px disabled:cursor-wait disabled:opacity-60"
           >
-            <Share2 size={17} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share withdrawal certificate'}
+            <Share2 size={17} aria-hidden="true" /> {busy ? 'Preparing…' : 'Share withdrawal receipt'}
           </button>
           <SocialShareButtons url={verifyUrl} text={caption} className="mt-2" />
+          <div className="mt-3 rounded-2xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[.18em] text-[#E7D3A1]">
+                <CheckCircle2 size={11} aria-hidden="true" /> On-chain verification
+              </p>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-black uppercase tracking-[.14em] ${verified ? 'border-[#b9f47f]/40 bg-[#b9f47f]/10 text-[#b9f47f]' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
+                {verified ? 'Verified' : 'Pending'}
+              </span>
+            </div>
+            <div className="mt-2 flex items-end justify-between gap-2">
+              <p className="text-xl font-black text-white">{explorer.name}</p>
+              <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">{asset}{network ? ` · ${network}` : ''}</p>
+            </div>
+            <div className="mt-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[8px] font-bold uppercase tracking-[.14em] text-[#94A69D]">Transaction hash</p>
+                {explorer.txHash && (
+                  <button
+                    type="button"
+                    onClick={() => void copyHash()}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[.1em] text-[#A8C7B8] transition hover:bg-white/5 hover:text-white"
+                  >
+                    {hashCopied ? <CheckCircle2 size={9} aria-hidden="true" /> : <Copy size={9} aria-hidden="true" />}
+                    {hashCopied ? 'Copied' : 'Copy'}
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 break-all font-mono text-[10px] leading-4 text-[#E7D3A1]">
+                {explorer.txHash ?? 'Awaiting transaction hash'}
+              </p>
+            </div>
+            {explorer.url && (
+              <a
+                href={explorer.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#C7A566] px-3 py-2 text-[10px] font-black uppercase tracking-[.1em] text-[#06130F] transition hover:bg-[#E7D3A1]"
+              >
+                <ExternalLink size={12} aria-hidden="true" /> Open on {explorer.name}
+              </a>
+            )}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-[#A8C7B8]">
+              <a href={origin} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-white">
+                <Globe2 size={10} aria-hidden="true" /> {displayHost}
+              </a>
+              <a href={plansUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#C7A566] hover:text-[#E7D3A1]">
+                Invest on Madallion ↗
+              </a>
+            </div>
+          </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => void downloadCertificate()}
+              onClick={() => void downloadReceipt()}
               disabled={busy}
               className="flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/[.04] px-4 py-3 text-xs font-semibold text-white transition hover:bg-white/[.08] disabled:cursor-wait disabled:opacity-60"
             >
@@ -385,6 +476,14 @@ function WithdrawalRewardPoster({
               {copied ? 'Copied' : 'Copy caption'}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => void downloadCertificate()}
+            disabled={busy}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-[#C7A566]/30 bg-[#C7A566]/10 px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-[#E7D3A1] transition hover:bg-[#C7A566]/15 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Download size={13} aria-hidden="true" /> Download certificate image
+          </button>
 
           {message && <p role="status" className="mt-3 text-center text-xs text-[#E7D3A1]">{message}</p>}
 
@@ -397,7 +496,9 @@ function WithdrawalRewardPoster({
                 </a>
               )}
             </div>
-            {certificateLoading ? (
+            {preview ? (
+              <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">Sample preview. Production certificates use a signed public link.</p>
+            ) : certificateLoading ? (
               <p className="mt-1 text-[11px] text-[#A8C7B8]">Checking for a signed certificate…</p>
             ) : certificate ? (
               <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">
@@ -407,7 +508,7 @@ function WithdrawalRewardPoster({
             ) : (
               <p className="mt-1 text-[11px] leading-4 text-[#A8C7B8]">Generate a signed public certificate for this payout.</p>
             )}
-            {!signedUrl && withdrawalId != null && (
+            {!preview && !signedUrl && withdrawalId != null && (
               <button
                 type="button"
                 disabled={shareBusy}

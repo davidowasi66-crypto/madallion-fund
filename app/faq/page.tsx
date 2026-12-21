@@ -9,8 +9,8 @@ import {
   SELF_REFERRAL_MAX_LINKED_ACCOUNTS,
 } from '@/lib/referral-rewards'
 import { MIN_DEPOSIT_USDT, MIN_WITHDRAWAL_USDT, WITHDRAWAL_RAIL_MINIMUMS } from '@/lib/program-limits'
-import { EARLY_EXIT_FEE_PCT, formatFeePct } from '@/lib/fee-schedule'
-import { useFeeSchedule } from '@/lib/use-fee-schedule'
+import { usePublicFees } from '@/lib/use-public-fees'
+import { formatPercent } from '@/lib/format'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 
@@ -18,7 +18,7 @@ const CATEGORIES = ['All', 'Basics', 'Fees & limits', 'Growth', 'Referrals', 'Ac
 type Category = (typeof CATEGORIES)[number]
 
 const feeScheduleText =
-  'Fees and minimums follow the live ledger fee policy. The plans page, calculator, and withdrawal screens show the current rates and minimums before you confirm.'
+  'Fees and minimums follow the published fee schedule at /fees. The plans page, calculator, and withdrawal screens show the current rates and minimums before you confirm.'
 
 const earlyExitQuestion = 'What happens if I need my money early?'
 
@@ -106,11 +106,10 @@ const items: Array<{ q: string; a: string; category: Exclude<Category, 'All'> }>
 ]
 
 export default function FaqPage() {
-  const { policy } = useFeeSchedule()
-  const earlyExitBps = policy?.early_exit_fee_bps
+  const { fees } = usePublicFees()
   const earlyExitAnswer =
     `Eligible plans allow one partial early exit per position, from day 7 until 7 days before maturity, for up to 30% of the original principal. ` +
-    `The penalty is ${earlyExitBps != null ? formatFeePct(earlyExitBps) : `${EARLY_EXIT_FEE_PCT}%`} of the amount exited. ` +
+    `The penalty is ${formatPercent(fees.early_exit_pct)}% of the amount exited. ` +
     'Unpaid accrued interest on that slice is paid with the exit, and the remaining principal keeps the same rate and maturity date.'
   const [category, setCategory] = useState<Category>('All')
   const [query, setQuery] = useState('')

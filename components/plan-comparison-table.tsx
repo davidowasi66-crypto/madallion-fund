@@ -1,8 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { cadenceLabel } from '@/lib/payout-cadence'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { formatPercent } from '@/lib/format'
+import { usePublicFees } from '@/lib/use-public-fees'
 
 const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
 
@@ -36,6 +38,7 @@ const features: Array<{ label: string; render: (plan: Plan) => string; emphasis?
 ]
 
 export function PlanComparisonTable({ plans }: { plans: Plan[] }) {
+  const { fees } = usePublicFees()
   if (!plans.length) return null
   const ordered = [...plans].sort((a, b) => Number(a.min_amount ?? 0) - Number(b.min_amount ?? 0))
 
@@ -74,7 +77,9 @@ export function PlanComparisonTable({ plans }: { plans: Plan[] }) {
                     key={`${feature.label}-${plan.id ?? plan.name}`}
                     className={feature.emphasis ? 'px-3 py-3 font-semibold text-[#E7D3A1]' : 'px-3 py-3 text-[#DCEBE4]'}
                   >
-                    {feature.render(plan)}
+                    {feature.label === 'Payout' && cadenceLabel(plan) === 'Daily'
+                      ? `Settles daily once ${fees.settlement_accrual_floor_usdt} USDT accrues.`
+                      : feature.render(plan)}
                   </td>
                 ))}
               </tr>
@@ -82,9 +87,19 @@ export function PlanComparisonTable({ plans }: { plans: Plan[] }) {
           </tbody>
         </table>
       </div>
-      <p className="border-t border-white/10 px-4 py-3 text-[11px] leading-5 text-[#9EB0A8] sm:px-5">
-        Yield is profit paid on top of principal. Principal returns in full at maturity.
-      </p>
+      <div className="border-t border-white/10 px-4 py-3 text-[11px] leading-5 text-[#9EB0A8] sm:px-5">
+        <p>Yield is profit paid on top of principal. Principal returns in full at maturity.</p>
+        <p className="mt-1">
+          Where does this come from?{' '}
+          <Link href="/engine" className="font-semibold text-[#B9F47F] underline underline-offset-4">
+            See the yield engine
+          </Link>
+          {' · '}
+          <Link href="/fees" className="font-semibold text-[#B9F47F] underline underline-offset-4">
+            Full fee schedule
+          </Link>
+        </p>
+      </div>
     </section>
   )
 }

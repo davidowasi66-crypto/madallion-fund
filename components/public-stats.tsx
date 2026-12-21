@@ -35,7 +35,7 @@ function UpdatedAt({ stats }: { stats: PublicStats | undefined }) {
         {live ? 'Live platform totals' : 'Launch baseline'}
       </span>
       <p className="text-[10px] text-[#72857C]">
-        {live ? 'Ledger-reported figures' : 'Illustrative figures; live ledger totals replace them'}
+        {live ? 'Ledger-reported figures' : 'Launch baseline figures; live ledger totals replace them'}
       </p>
     </div>
   )
@@ -53,7 +53,7 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
   if (variant === 'proof') {
     return (
       <section className="mt-10 overflow-hidden rounded-[2rem] border border-[#C7A566]/20 bg-[#081421]/90 p-5 sm:p-6" aria-label="Platform totals">
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]">{live ? 'Assets under management' : 'Illustrative platform totals'}</p>
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#C7A566]">{live ? 'Assets under management' : 'Launch baseline totals'}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {items.map(({ icon: Icon, label, value, hint }) => (
             <div key={label} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
@@ -89,7 +89,7 @@ export function PublicStats({ variant = 'landing' }: { variant?: Variant }) {
             <p className="mt-3 max-w-sm text-xs leading-5 text-[#91A39B]">
               {live
                 ? 'Assets under management across live plans. TVL = active principal + accrued yield, as reported by the ledger.'
-                : 'Illustrative launch figures. Live ledger totals replace these once the platform reports activity.'}
+                : 'Launch baseline figures. Live ledger totals replace these once the platform reports activity.'}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">

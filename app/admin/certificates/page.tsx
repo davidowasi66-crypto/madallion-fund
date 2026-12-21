@@ -1,8 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BadgeCheck, Clock3, Copy, Link2, Loader2, RefreshCw, Search, Send, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, Clock3, Copy, Link2, Loader2, RefreshCw, Search, Send, Share2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { AdminShell, SectionCard } from '@/components/admin-shell'
+import { DepositCertificateCard } from '@/components/deposit-certificate-card'
+import { SocialShareButtons } from '@/components/social-share-buttons'
+import { WithdrawalShareDialog, type WithdrawalShareDetails } from '@/components/withdrawal-share-dialog'
 import {
   createAdminCertificateShare,
   loadAdminCertificate,
@@ -14,11 +17,37 @@ import {
 const KIND_LABEL: Record<AdminCertificateKind, string> = {
   withdrawal: 'Withdrawal certificate',
   investment: 'Investment certificate',
+  deposit: 'Deposit certificate',
+}
+
+function maskHolder(value: string | undefined): string {
+  const parts = String(value ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return 'Madallion member'
+  return `${parts[0].slice(0, 1)}***${parts.length > 1 ? ` ${parts[parts.length - 1].slice(0, 1)}.` : ''}`
+}
+
+function certificateCaption(record: AdminCertificateRecord): string {
+  return `${record.verified ? 'Verified' : 'Pending'} ${KIND_LABEL[record.kind].toLowerCase()} · ${maskHolder(record.holder)} · ${money(record)}`
 }
 
 function money(record: AdminCertificateRecord): string {
   if (record.amount == null) return '—'
   return `${record.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${record.currency ?? 'USDT'}`
+}
+
+function withdrawalShareFrom(record: AdminCertificateRecord): WithdrawalShareDetails {
+  const raw = record.raw
+  return {
+    id: record.id,
+    amount: record.amount ?? 0,
+    currency: record.currency,
+    network: String(raw.payout_network ?? raw.network ?? raw.channel ?? '') || undefined,
+    addressMasked: String(raw.payout_address_masked ?? raw.address_masked ?? '') || undefined,
+    status: record.status,
+    reference: record.reference,
+    createdAt: record.issuedAt,
+    txHash: String(raw.txid ?? raw.tx_hash ?? raw.transaction_hash ?? raw.payout_txid ?? '') || undefined,
+  }
 }
 
 export default function AdminCertificatesPage() {
@@ -37,6 +66,7 @@ export default function AdminCertificatesPage() {
   const [broadcasting, setBroadcasting] = useState('')
   const [broadcastMessage, setBroadcastMessage] = useState('')
   const [broadcastError, setBroadcastError] = useState('')
+  const [sharePreview, setSharePreview] = useState<WithdrawalShareDetails | null>(null)
 
   async function loadRecent() {
     setRecentLoading(true)
@@ -65,6 +95,10 @@ export default function AdminCertificatesPage() {
   }
 
   async function broadcastCertificate(next: AdminCertificateRecord) {
+    if (next.kind === 'deposit') {
+      setBroadcastError('Deposit certificates are shared as images. Load the record and use the preview card below.')
+      return
+    }
     const key = `${next.kind}:${next.id}`
     setBroadcasting(key)
     setBroadcastMessage('')
@@ -82,12 +116,7 @@ export default function AdminCertificatesPage() {
           setExpiresAt(share.expiresAt ?? '')
         }
       }
-      const holder = String(next.holder ?? '').trim()
-      const holderParts = holder.split(/\s+/).filter(Boolean)
-      const maskedHolder = holderParts.length
-        ? `${holderParts[0].slice(0, 1)}***${holderParts.length > 1 ? ` ${holderParts[holderParts.length - 1].slice(0, 1)}.` : ''}`
-        : 'Madallion member'
-      const caption = `${next.verified ? 'Verified' : 'Pending'} ${KIND_LABEL[next.kind].toLowerCase()} · ${maskedHolder} · ${money(next)}`
+      const caption = certificateCaption(next)
       const response = await fetch('/api/admin/certificates/broadcast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -133,6 +162,10 @@ export default function AdminCertificatesPage() {
 
   async function createShare() {
     if (!record) return
+    if (record.kind === 'deposit') {
+      setMessage('Deposit certificates are shared as images. Use the preview card below.')
+      return
+    }
     setSharing(true)
     setError('')
     setMessage('')
@@ -168,7 +201,12 @@ export default function AdminCertificatesPage() {
       <div className="mb-6">
         <SectionCard title="Recent certificates" action={recentLoading ? 'Loading' : `${recent.length} records`} icon={Clock3}>
           <div className="mb-3 flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <p>Latest withdrawal and investment records. Verified records can be broadcast to the Telegram channel.</p>
+            <p>
+              Latest withdrawal, deposit, and investment records. Verified records can be broadcast to Telegram or shared to social.
+              <a href="/preview/certificates" target="_blank" rel="noopener noreferrer" className="ml-1 font-semibold text-emerald-300 underline underline-offset-2">
+                Preview certificate layouts
+              </a>
+            </p>
             <button
               type="button"
               onClick={() => void loadRecent()}
@@ -199,7 +237,7 @@ export default function AdminCertificatesPage() {
                   const key = `${item.kind}:${item.id}`
                   return (
                     <tr key={key} className="border-t border-slate-800 text-slate-200">
-                      <td className="py-3 pr-4">{item.kind === 'withdrawal' ? 'Withdrawal' : 'Investment'}</td>
+                      <td className="py-3 pr-4">{KIND_LABEL[item.kind].replace(' certificate', '')}</td>
                       <td className="py-3 pr-4 font-mono text-xs">{item.certificateId || item.id}</td>
                       <td className="py-3 pr-4">{item.holder ?? '—'}</td>
                       <td className="py-3 pr-4 font-medium">{money(item)}</td>
@@ -215,15 +253,29 @@ export default function AdminCertificatesPage() {
                           <button type="button" onClick={() => selectRecord(item)} className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800">
                             Load
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void broadcastCertificate(item)}
-                            disabled={broadcasting === key}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 disabled:opacity-50"
-                          >
-                            {broadcasting === key ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Send size={11} aria-hidden="true" />}
-                            {broadcasting === key ? 'Sending…' : 'Telegram'}
-                          </button>
+                          {item.kind === 'withdrawal' && item.verified && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                selectRecord(item)
+                                setSharePreview(withdrawalShareFrom(item))
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-2.5 py-1 text-xs font-semibold text-[#E7D3A1]"
+                            >
+                              <Share2 size={11} aria-hidden="true" /> Preview
+                            </button>
+                          )}
+                          {item.kind !== 'deposit' && (
+                            <button
+                              type="button"
+                              onClick={() => void broadcastCertificate(item)}
+                              disabled={broadcasting === key}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 disabled:opacity-50"
+                            >
+                              {broadcasting === key ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Send size={11} aria-hidden="true" />}
+                              {broadcasting === key ? 'Sending…' : 'Telegram'}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -257,6 +309,7 @@ export default function AdminCertificatesPage() {
               >
                 <option value="withdrawal">Withdrawal</option>
                 <option value="investment">Investment</option>
+                <option value="deposit">Deposit</option>
               </select>
             </label>
             <label className="flex-1 text-sm text-slate-300">
@@ -340,41 +393,81 @@ export default function AdminCertificatesPage() {
                 </div>
               </dl>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void createShare()}
-                  disabled={sharing}
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm font-semibold text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {sharing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <BadgeCheck size={14} aria-hidden="true" />}
-                  {sharing ? 'Creating…' : 'Create public link'}
-                </button>
-                {shareUrl && (
-                  <button
-                    type="button"
-                    onClick={() => void copy()}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-200"
-                  >
-                    <Copy size={14} aria-hidden="true" /> Copy link
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void broadcastCertificate({ ...record, signedShareUrl: shareUrl || record.signedShareUrl })}
-                  disabled={broadcasting === `${record.kind}:${record.id}`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-2 text-sm font-semibold text-[#E7D3A1] disabled:cursor-wait disabled:opacity-50"
-                >
-                  {broadcasting === `${record.kind}:${record.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
-                  {broadcasting === `${record.kind}:${record.id}` ? 'Broadcasting…' : 'Broadcast to Telegram'}
-                </button>
-              </div>
-
-              {shareUrl && (
-                <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
-                  <p className="break-all text-xs text-emerald-200">{shareUrl}</p>
-                  {expiresAt && <p className="mt-1 text-[11px] text-slate-500">Expires {expiresAt}</p>}
+              {record.kind === 'deposit' ? (
+                <div className="mt-4">
+                  <DepositCertificateCard
+                    deposit={{
+                      id: record.id,
+                      amount: record.amount ?? 0,
+                      currency: record.currency,
+                      network: String(record.raw?.network ?? record.raw?.channel ?? record.reference ?? ''),
+                      status: record.status,
+                      reference: record.reference,
+                      createdAt: record.issuedAt,
+                      addressMasked: String(record.raw?.payout_address_masked ?? record.raw?.address_masked ?? '') || undefined,
+                      txHash: String(record.raw?.tx_hash ?? record.raw?.txid ?? record.raw?.transaction_hash ?? '') || undefined,
+                    }}
+                    memberName={maskHolder(record.holder)}
+                  />
+                  <p className="mt-2 text-[11px] leading-5 text-slate-400">
+                    Deposit certificates are shared as images. Use Preview &amp; share to download the poster or send it to Telegram, WhatsApp, or X.
+                  </p>
                 </div>
+              ) : (
+                <>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {record.kind === 'withdrawal' && record.verified && (
+                      <button
+                        type="button"
+                        onClick={() => setSharePreview(withdrawalShareFrom(record))}
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-2 text-sm font-semibold text-[#E7D3A1]"
+                      >
+                        <Share2 size={14} aria-hidden="true" /> Preview &amp; share receipt
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void createShare()}
+                      disabled={sharing}
+                      className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm font-semibold text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {sharing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <BadgeCheck size={14} aria-hidden="true" />}
+                      {sharing ? 'Creating…' : 'Create public link'}
+                    </button>
+                    {shareUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void copy()}
+                        className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-200"
+                      >
+                        <Copy size={14} aria-hidden="true" /> Copy link
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void broadcastCertificate({ ...record, signedShareUrl: shareUrl || record.signedShareUrl })}
+                      disabled={broadcasting === `${record.kind}:${record.id}`}
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#C7A566]/40 bg-[#C7A566]/10 px-3 py-2 text-sm font-semibold text-[#E7D3A1] disabled:cursor-wait disabled:opacity-50"
+                    >
+                      {broadcasting === `${record.kind}:${record.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
+                      {broadcasting === `${record.kind}:${record.id}` ? 'Broadcasting…' : 'Broadcast to Telegram'}
+                    </button>
+                  </div>
+
+                  {shareUrl && (
+                    <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
+                      <p className="break-all text-xs text-emerald-200">{shareUrl}</p>
+                      {expiresAt && <p className="mt-1 text-[11px] text-slate-500">Expires {expiresAt}</p>}
+                    </div>
+                  )}
+
+                  {shareUrl && (
+                    <div className="mt-3">
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">Share publicly</p>
+                      <SocialShareButtons url={shareUrl} text={certificateCaption(record)} />
+                    </div>
+                  )}
+                </>
               )}
 
               <details className="mt-4">
@@ -396,6 +489,13 @@ export default function AdminCertificatesPage() {
           </ul>
         </SectionCard>
       </div>
+      {sharePreview && (
+        <WithdrawalShareDialog
+          withdrawal={sharePreview}
+          memberName={record?.holder ?? ''}
+          onClose={() => setSharePreview(null)}
+        />
+      )}
     </AdminShell>
   )
 }

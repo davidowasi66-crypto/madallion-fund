@@ -9,6 +9,7 @@ import { ActivityTicker } from '@/components/activity-ticker'
 
 const links = [
   ['/plans', 'Plans'],
+  ['/engine', 'Yield engine'],
   ['/#calculator', 'Calculator'],
   ['/proof', 'Proof'],
   ['/affiliate', 'Referrals'],

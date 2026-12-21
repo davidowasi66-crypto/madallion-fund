@@ -6,7 +6,7 @@ import { safeShareUrl } from '@/lib/share-api'
 import { getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { getAdminInvestments, getAdminPending } from '@/lib/xano-admin'
 
-export type AdminCertificateKind = 'withdrawal' | 'investment'
+export type AdminCertificateKind = 'withdrawal' | 'investment' | 'deposit'
 
 export type AdminCertificateRecord = {
   kind: AdminCertificateKind
@@ -46,6 +46,24 @@ const optionalString = (value: unknown): string | undefined =>
 const optionalNumber = (value: unknown): number | undefined => {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function normalizeDepositCertificate(id: string, payload: Record<string, any> | null): AdminCertificateRecord | null {
+  if (!payload) return null
+  const status = String(payload.status ?? '')
+  return {
+    kind: 'deposit',
+    id,
+    certificateId: String(payload.reference ?? payload.id ?? id),
+    status,
+    verified: /credited|paid|completed|settled|approved|success/i.test(status),
+    amount: optionalNumber(payload.amount),
+    currency: optionalString(payload.currency) ?? 'USDT',
+    holder: optionalString(payload.user_name ?? payload.member_name ?? payload.user?.name ?? payload.user?.email),
+    reference: optionalString(payload.reference ?? payload.method ?? payload.channel),
+    issuedAt: optionalString(payload.settled_at ?? payload.approved_at ?? payload.created_at),
+    raw: payload,
+  }
 }
 
 function normalizeInvestmentCertificate(id: string, payload: Record<string, any> | null): AdminCertificateRecord | null {
@@ -96,6 +114,15 @@ export async function loadAdminCertificate(
     }
   }
 
+  if (kind === 'deposit') {
+    const [settled, pending] = await Promise.all([
+      getAdminPending({ p_kind: 'deposits', p_status: 'settled', per_page: 100 }),
+      getAdminPending({ p_kind: 'deposits', per_page: 100 }),
+    ])
+    const row = [...settled.items, ...pending.items].find((item) => String(item.id) === id)
+    return normalizeDepositCertificate(id, row ? row as unknown as Record<string, any> : null)
+  }
+
   return normalizeInvestmentCertificate(id, await getInvestmentCertificate(id))
 }
 
@@ -105,6 +132,7 @@ export async function createAdminCertificateShare(
   id: string,
   durationDays = 30,
 ): Promise<AdminCertificateShare | null> {
+  if (kind === 'deposit') return null
   try {
     const body = unwrap(
       await xanoRequest(
@@ -155,9 +183,27 @@ function normalizeRecentWithdrawal(row: Record<string, unknown>): AdminCertifica
     verified: certificateIsVerified(row.is_verified, status),
     amount: optionalNumber(row.amount),
     currency: optionalString(row.currency) ?? 'USDT',
-    holder: optionalString(user.name ?? user.email ?? row.masked_member_name ?? row.member_alias),
+    holder: optionalString(row.user_name ?? row.user_email ?? user.name ?? user.email ?? row.masked_member_name ?? row.member_alias),
     reference: optionalString(row.reference ?? row.gateway_ref ?? row.tx_hash),
     issuedAt: isoFromTimestamp(row.settled_at ?? row.created_at),
+    raw: row,
+  }
+}
+
+function normalizeRecentDeposit(row: Record<string, unknown>): AdminCertificateRecord {
+  const user = (row.user ?? {}) as Record<string, unknown>
+  const status = String(row.status ?? 'pending')
+  return {
+    kind: 'deposit',
+    id: String(row.id ?? ''),
+    certificateId: String(row.reference ?? row.id ?? ''),
+    status,
+    verified: /credited|paid|completed|settled|approved|success/i.test(status),
+    amount: optionalNumber(row.amount),
+    currency: optionalString(row.currency) ?? 'USDT',
+    holder: optionalString(row.user_name ?? row.user_email ?? user.name ?? user.email ?? row.member_name),
+    reference: optionalString(row.reference ?? row.method ?? row.channel),
+    issuedAt: isoFromTimestamp(row.settled_at ?? row.approved_at ?? row.created_at),
     raw: row,
   }
 }
@@ -181,14 +227,20 @@ function normalizeRecentInvestment(row: Record<string, unknown>): AdminCertifica
   }
 }
 
-/** Recent withdrawal and investment records, normalized for the certificate console. */
+/** Recent withdrawal, deposit, and investment records, normalized for the certificate console. */
 export async function loadRecentAdminCertificates(limit = 8): Promise<AdminCertificateRecord[]> {
-  const [withdrawals, investments] = await Promise.all([
+  const [settledWithdrawals, pendingWithdrawals, settledDeposits, pendingDeposits, investments] = await Promise.all([
+    getAdminPending({ p_kind: 'withdrawals', p_status: 'settled', per_page: limit }),
     getAdminPending({ p_kind: 'withdrawals', per_page: limit }),
+    getAdminPending({ p_kind: 'deposits', p_status: 'settled', per_page: limit }),
+    getAdminPending({ p_kind: 'deposits', per_page: limit }),
     getAdminInvestments({ per_page: limit }),
   ])
+  const withdrawals = settledWithdrawals.items.length ? settledWithdrawals : pendingWithdrawals
+  const deposits = settledDeposits.items.length ? settledDeposits : pendingDeposits
   return [
     ...withdrawals.items.map((row) => normalizeRecentWithdrawal(row as unknown as Record<string, unknown>)),
+    ...deposits.items.map((row) => normalizeRecentDeposit(row as unknown as Record<string, unknown>)),
     ...investments.items.map((row) => normalizeRecentInvestment(row as unknown as Record<string, unknown>)),
   ]
     .filter((record) => record.id)

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import useSWR from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -8,11 +9,14 @@ import { PlanPayoutChart } from '@/components/plan-payout-chart'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
 import { cadenceDescription, cadenceLabel, firstSettlementDay, planPayoutMode, settlementDayShortLabel } from '@/lib/payout-cadence'
-import { formatFeePct, formatUsdt } from '@/lib/fee-schedule'
-import { useFeeSchedule } from '@/lib/use-fee-schedule'
+import { usePublicFees } from '@/lib/use-public-fees'
 import { formatPercent } from '@/lib/format'
 
-const money = (value: number) => `${Math.round(value).toLocaleString('en-US')} USDT`
+const money = (value: number) => {
+  if (!Number.isFinite(value)) return '0.00 USDT'
+  if (value > 0 && value < 0.01) return '<0.01 USDT'
+  return `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`
+}
 
 /** Upper funding band for a plan; null means the plan has no cap. */
 const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: number): number | null => {
@@ -22,7 +26,7 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
   const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
-  const { schedule, policy } = useFeeSchedule()
+  const { fees } = usePublicFees()
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
   const [amount, setAmount] = useState(0)
   const [selected, setSelected] = useState(0)
@@ -103,13 +107,10 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
   const openedLabel = useMemo(() => new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }), [])
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
-  const earlyExitBps = policy?.early_exit_fee_bps
   const earlyExitText =
     plan?.early_exit_allowed === false
       ? 'Early exit is not available on this plan. First Polygon withdrawal is free.'
-      : earlyExitBps != null
-        ? `Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days, with a ${formatFeePct(earlyExitBps)} penalty on the amount you exit. First Polygon withdrawal is free.`
-        : 'Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days. Live fee applies. First Polygon withdrawal is free.'
+      : `Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days, with a ${formatPercent(fees.early_exit_pct)}% penalty on the amount you exit. First Polygon withdrawal is free.`
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
@@ -136,9 +137,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     if (next !== selected) choosePlan(next)
   }
 
-  const feeText = schedule
-    ? `Fees: scheduled settlement ${formatFeePct(schedule.scheduled_settlement.feeBps)} (payouts from ${formatUsdt(schedule.scheduled_settlement.minimumAmount)}); maturity principal ${formatFeePct(schedule.maturity_principal.feeBps)}. First withdrawal on other rails ${formatFeePct(schedule.first_withdrawal.feeBps)} from ${formatUsdt(schedule.first_withdrawal.minimumAmount)}; later on-demand ${formatFeePct(schedule.on_demand_withdrawal.feeBps)} from ${formatUsdt(schedule.on_demand_withdrawal.minimumAmount)}.`
-    : 'Fees: live fee schedule unavailable until the ledger responds.'
+  const feeText = `Fees: scheduled settlement ${formatPercent(fees.scheduled_settlement.rate_pct)}% (from ${fees.scheduled_settlement.min_usdt} USDT); maturity principal ${formatPercent(fees.maturity_principal.rate_pct)}%. First Polygon withdrawal ${formatPercent(fees.first_withdrawal_polygon.rate_pct)}% from ${fees.first_withdrawal_polygon.min_usdt} USDT; on-demand ${formatPercent(fees.on_demand.polygon.rate_pct)}% from ${fees.on_demand.polygon.min_usdt} USDT.`
 
   if (!plan) {
     return (
@@ -405,7 +404,8 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
             {plan && amountIsValid ? `Fund ${plan.name} with ${money(amount)}` : 'Open a funded account'}
           </a>
           <p className="plan-muted text-[10px] leading-4">
-            {feeText}
+            {feeText}{' '}
+            <Link href="/fees" className="plan-accent font-semibold underline underline-offset-2">Full schedule →</Link>
           </p>
           <p className="plan-muted text-[10px] leading-4">
             Estimate only. Interest accrues daily and is settled on the plan cadence. Positions run to maturity.

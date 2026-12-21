@@ -38,7 +38,9 @@ import { AutoRolloverToggle, InvestmentTopUpCard, LockBoostCard, MaturityProgres
 import { MemberPortfolioChart } from '@/components/member-portfolio-chart'
 import { InvestmentCertificateCard } from '@/components/investment-certificate-card'
 import { InvestmentShareDialog } from '@/components/investment-share-dialog'
+import { DepositCertificateCard } from '@/components/deposit-certificate-card'
 import { WithdrawalCertificateCard } from '@/components/withdrawal-certificate-card'
+import type { PaymentCertificateDetails } from '@/components/payment-certificate-card'
 import { MaturitySharePrompt, ReferralPayoutPrompt, SettledWithdrawalPrompt } from '@/components/share-prompts'
 import { PayoutDestinationCard } from '@/components/payout-destination-card'
 import type { PayoutDestination } from '@/lib/payout-destination'
@@ -95,6 +97,24 @@ function rowsFrom(response: any, ...keys: string[]): Row[] {
 
 function investmentsFrom(response: any): Investment[] {
   return rowsFrom(response, 'investments', 'items', 'data.investments', 'data.items', 'data.rows', 'rows', 'inv_page.items').map(normalizeInvestment)
+}
+
+
+function activatedInvestment(result: unknown, plan: Plan | null, planName: string, amount: number): Investment {
+  const payload = result as Record<string, any> | null | undefined
+  const body = payload?.investment ?? payload?.data?.investment ?? payload?.data ?? payload
+  const row = body && typeof body === 'object' ? body : {}
+  return {
+    ...row,
+    id: row.id ?? row.investment_id ?? row.investmentId,
+    plan: row.plan && typeof row.plan === 'object' ? row.plan : plan ?? undefined,
+    plan_id: Number(row.plan_id ?? plan?.id) || undefined,
+    plan_name: String(row.plan_name ?? plan?.name ?? planName),
+    principal: amount,
+    daily_rate_bps: Number(row.daily_rate_bps ?? plan?.daily_rate_bps ?? 0) || undefined,
+    currency: String(row.currency ?? plan?.currency ?? 'USDT'),
+    created_at: row.created_at ?? Date.now(),
+  }
 }
 
 function profileNameFrom(response: any): string {
@@ -281,6 +301,34 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     [walletInvestments],
   )
 
+  const latestDeposit = useMemo<PaymentCertificateDetails | null>(() => {
+    const rows = walletTransactions
+      .filter((row) => {
+        const text = [row.type, row.kind, row.description, row.narration, row.reference, row.category]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        const amount = Number(row.amount ?? row.total_amount ?? row.value ?? 0)
+        return /deposit|funding|top.?up/.test(text) && amount > 0
+      })
+      .map((row) => {
+        const id = row.deposit_id ?? row.depositId ?? row.id
+        return {
+          id: id == null ? undefined : String(id),
+          amount: Math.abs(Number(row.amount ?? row.total_amount ?? row.value ?? 0)),
+          currency: row.currency,
+          network: row.network ?? row.deposit_network ?? row.payout_network,
+          addressMasked: row.deposit_address_masked ?? row.payout_address_masked,
+          status: row.status,
+          reference: row.reference ?? row.id,
+          createdAt: row.credited_at ?? row.created_at ?? row.createdAt,
+          txHash: row.tx_hash ?? row.txid ?? row.transaction_hash ?? row.hash,
+        } satisfies PaymentCertificateDetails
+      })
+      .sort((a, b) => (toTimestamp(b.createdAt) ?? 0) - (toTimestamp(a.createdAt) ?? 0))
+    return rows[0] ?? null
+  }, [walletTransactions])
+
   const latestWithdrawal = useMemo<WithdrawalShareDetails | null>(() => {
     const rows = walletTransactions
       .filter((row) => {
@@ -299,6 +347,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           status: row.status,
           reference: row.reference ?? row.id,
           createdAt: row.settled_at ?? row.created_at ?? row.createdAt,
+          txHash: row.tx_hash ?? row.txid ?? row.transaction_hash ?? row.hash,
         } satisfies WithdrawalShareDetails]
       })
       .sort((a, b) => (toTimestamp(b.createdAt) ?? 0) - (toTimestamp(a.createdAt) ?? 0))
@@ -554,7 +603,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       await refreshWallet()
       setDepositCredited(null)
       setActionMessage(`${planName} activated. Your investment is live.`)
-      router.push('/dashboard/investments')
+      setInvestmentShare(activatedInvestment(result, selectedPlan, planName, activationPrincipal))
     } catch (cause) {
       setActivationError(memberSafeError(cause, 'Unable to activate the plan.'))
     } finally {
@@ -1016,6 +1065,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 </div>
 
                   <div className="space-y-4">
+                  <DepositCertificateCard deposit={latestDeposit} memberName={memberName} />
                   <WithdrawalCertificateCard
                     withdrawal={latestWithdrawal}
                     memberName={memberName}
