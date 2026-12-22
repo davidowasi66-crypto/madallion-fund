@@ -35,6 +35,14 @@ assert.equal(cryptapiPayoutAddress(cfg, 'TRC20'), '0.8000@TCOLDTRON|0.2000@THOTT
 assert.equal(cryptapiPayoutAddress(cfg, 'POLYGON'), '0.8000@0xCOLDPOLY|0.2000@0xHOTPOLY')
 console.log('PASS split address built from cold/hot env')
 
+assert.throws(
+  () => getConfig({ ...baseEnv, CRYPTAPI_COLD_SPLIT: '0.9', CRYPTAPI_HOT_SPLIT: '0.2' }),
+  /sum to 1/,
+)
+assert.equal(vaultAddressFor(cfg, 'ERC20'), null)
+assert.equal(hotWalletAddressFor(cfg, 'ERC20'), null)
+console.log('PASS split percentages must sum to 1 and ERC20 does not reuse a BSC vault')
+
 assert.equal(cryptapiTickerFor(cfg, 'BEP20', 'USDT'), 'bep20/usdt')
 assert.equal(cryptapiTickerFor(cfg, 'TRC20', 'USDT'), 'trc20/usdt')
 assert.equal(cryptapiTickerFor(cfg, 'ERC20', 'USDT'), 'erc20/usdt')

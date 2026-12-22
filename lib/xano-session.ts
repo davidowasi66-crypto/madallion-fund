@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server'
+import { xanoGroupBase } from '@/lib/xano-server'
 
 export const SESSION_COOKIE = 'madallion_xano_session'
 export const SESSION_COOKIE_PATH = '/api'
@@ -17,7 +18,45 @@ const SESSION_CACHE_TTL_MS = 30_000
 const sessionCache = new Map<string, CachedSession>()
 
 function authOrigin(): string {
-  return (process.env.XANO_AUTH_URL ?? process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? '').trim().replace(/\/+$/, '')
+  try {
+    return xanoGroupBase('r2YmAApr')
+  } catch {
+    return ''
+  }
+}
+
+const PUBLIC_USER_KEYS = [
+  'id',
+  'name',
+  'full_name',
+  'display_name',
+  'email',
+  'role',
+  'status',
+  'currency',
+  'base_currency',
+  'avatar_url',
+  'phone',
+  'country',
+  'timezone',
+  'referral_code',
+  'referralCode',
+  'invite_code',
+  'inviteCode',
+  'ref_code',
+  'refCode',
+  'code',
+  'email_verified',
+  'kyc_status',
+  'created_at',
+  'updated_at',
+  'lock_until',
+] as const
+
+/** Only fields the browser needs; never forward arbitrary Xano user columns. */
+export function publicSessionUser(user: XanoSessionUser): Record<string, unknown> {
+  const source = user as Record<string, unknown>
+  return Object.fromEntries(PUBLIC_USER_KEYS.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]))
 }
 
 function unwrapUser(payload: unknown): XanoSessionUser | null {
@@ -72,7 +111,7 @@ export async function getXanoSessionUser(request: NextRequest): Promise<{ token:
   if (!origin) return null
 
   try {
-    const response = await fetch(`${origin}/auth/me`, {
+    const response = await fetch(`${origin}/api:r2YmAApr/auth/me`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),

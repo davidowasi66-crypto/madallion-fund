@@ -1,8 +1,16 @@
 import React from 'react'
 import { ImageResponse } from 'next/og'
 import { SITE_URL } from '@/lib/site-url'
+import { xanoGroupBase } from '@/lib/xano-server'
+import { maskMemberName } from '@/lib/shareable-image'
 
-const LEDGER = process.env.NEXT_PUBLIC_XANO_LEDGER_URL ?? process.env.XANO_LEDGER_URL ?? ''
+function ledgerBase(): string {
+  try {
+    return xanoGroupBase('ledger-api')
+  } catch {
+    return ''
+  }
+}
 
 type CertificateSummary = {
   title: string
@@ -17,35 +25,36 @@ type CertificateSummary = {
 function summaryFor(type: string, data: Record<string, any>): CertificateSummary {
   if (type === 'withdrawal') {
     const asset = String(data.payout_asset ?? data.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
-    const amount = Number(data.display_amount ?? data.amount ?? 0)
+    const amount = Math.abs(Number(data.display_amount ?? data.amount ?? 0))
     return {
       title: 'Withdrawal certificate',
       subtitle: 'Stablecoin payout proof',
       amount: `${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${asset}`,
-      holder: String(data.masked_member_name ?? data.member_alias ?? 'Madallion member'),
+      holder: maskMemberName(data.masked_member_name ?? data.member_alias),
       status: String(data.status ?? 'pending').toUpperCase(),
       asset,
       network: data.payout_network ? String(data.payout_network) : undefined,
     }
   }
   const asset = String(data.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
-  const principal = Number(data.display_principal ?? data.principal ?? 0)
+  const principal = Math.abs(Number(data.display_principal ?? data.principal ?? 0))
   const expected = Number(data.expected_return_display ?? data.expected_return ?? 0)
   return {
     title: String(data.plan_name ?? 'Investment certificate'),
     subtitle: expected > 0 ? `Projected return ${expected.toLocaleString('en-US')} ${asset}` : 'Investment certificate',
     amount: `${principal.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${asset}`,
-    holder: String(data.masked_member_name ?? data.member_alias ?? 'Madallion investor'),
+    holder: maskMemberName(data.masked_member_name ?? data.member_alias),
     status: String(data.status ?? 'active').toUpperCase(),
     asset,
   }
 }
 
 async function loadSummary(type: string, id: string): Promise<CertificateSummary | null> {
-  if (!LEDGER || !id) return null
+  const base = ledgerBase()
+  if (!base || !id) return null
   const path = type === 'withdrawal' ? `/withdrawals/${encodeURIComponent(id)}/certificate` : `/investments/${encodeURIComponent(id)}/certificate`
   try {
-    const response = await fetch(`${LEDGER}${path}`, { cache: 'no-store' })
+    const response = await fetch(`${base}/api:ledger-api${path}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
     if (!response.ok) return null
     const body = await response.json()
     return summaryFor(type, body)
@@ -58,14 +67,8 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const type = searchParams.get('type') === 'withdrawal' ? 'withdrawal' : 'investment'
   const id = searchParams.get('id') ?? ''
-  const summary = (await loadSummary(type, id)) ?? {
-    title: 'Madallion Fund certificate',
-    subtitle: 'Live ledger-backed certificate',
-    amount: 'Madallion Fund',
-    holder: 'Verified member',
-    status: 'LEDGER RECORD',
-    asset: 'USDT',
-  }
+  const summary = await loadSummary(type, id)
+  if (!summary) return new Response('Certificate not found', { status: 404 })
 
   const h = React.createElement
   const image = new ImageResponse(

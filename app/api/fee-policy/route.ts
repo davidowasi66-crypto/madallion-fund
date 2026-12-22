@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { EARLY_EXIT_FEE_BPS, EARLY_EXIT_FEE_PCT } from '@/lib/fee-schedule'
+import { xanoGroupBase } from '@/lib/xano-server'
 
 const TTL_MS = 5 * 60_000
 const STALE_MS = 60 * 60_000
@@ -19,9 +20,9 @@ const FALLBACK: Policy = {
   withdrawal_fee_pct: 1.5,
   min_withdrawal_fee: 35,
   max_withdrawal_fee: 0,
-  first_withdrawal_fee_bps: 150,
-  first_withdrawal_min_amount: 1000,
-  first_withdrawal_min_fee: 35,
+  first_withdrawal_fee_bps: 0,
+  first_withdrawal_min_amount: 0,
+  first_withdrawal_min_fee: 0,
   first_withdrawal_max_fee: 0,
   on_demand_withdrawal_fee_bps: 150,
   on_demand_withdrawal_min_amount: 1000,
@@ -56,7 +57,11 @@ function enforceEarlyExit(policy: Policy): Policy {
 }
 
 function ledgerBase(): string {
-  return String(process.env.XANO_LEDGER_URL ?? process.env.NEXT_PUBLIC_XANO_LEDGER_URL ?? '').trim().replace(/\/+$/, '')
+  try {
+    return xanoGroupBase('ledger-api')
+  } catch {
+    return ''
+  }
 }
 
 function cacheKey(asset: string, network: string): string {
@@ -70,7 +75,7 @@ async function fetchPolicy(asset: string, network: string): Promise<Policy | nul
   if (asset) query.set('asset', asset)
   if (network) query.set('network', network)
   try {
-    const response = await fetch(`${base}/fee-policy${query.size ? `?${query.toString()}` : ''}`, {
+    const response = await fetch(`${base}/api:ledger-api/fee-policy${query.size ? `?${query.toString()}` : ''}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
     })

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { sendTelegramProof, type TelegramProofKind } from '@/lib/telegram-broadcast'
+import { xanoGroupBase } from '@/lib/xano-server'
 
 const SESSION_COOKIE = 'madallion_xano_session'
 const KINDS = new Set<TelegramProofKind>(['withdrawal', 'deposit', 'investment'])
@@ -12,26 +13,35 @@ function sessionToken(request: NextRequest): string {
 }
 
 function authBase(): string {
-  return String(process.env.XANO_AUTH_URL ?? process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? '').trim().replace(/\/+$/, '')
+  try {
+    return xanoGroupBase('r2YmAApr')
+  } catch {
+    return ''
+  }
 }
 
 async function isAdmin(token: string): Promise<boolean> {
   const base = authBase()
   if (!base) return false
-  const response = await fetch(`${base}/api:r2YmAApr/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  })
-  if (!response.ok) return false
-  const payload = await response.json().catch(() => null)
-  const role = String(
-    payload?.role ??
-    payload?.user?.role ??
-    payload?.data?.role ??
-    payload?.data?.user?.role ??
-    '',
-  ).toLowerCase()
-  return role === 'admin' || role === 'superadmin'
+  try {
+    const response = await fetch(`${base}/api:r2YmAApr/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return false
+    const payload = await response.json().catch(() => null)
+    const role = String(
+      payload?.role ??
+      payload?.user?.role ??
+      payload?.data?.role ??
+      payload?.data?.user?.role ??
+      '',
+    ).toLowerCase()
+    return role === 'admin' || role === 'superadmin'
+  } catch {
+    return false
+  }
 }
 
 function validSecret(value: string): boolean {

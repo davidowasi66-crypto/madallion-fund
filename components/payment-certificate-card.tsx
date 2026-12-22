@@ -6,7 +6,7 @@ import { ArrowDownLeft, ArrowRight, BadgeCheck, Banknote, Clock3, ExternalLink, 
 import { PaymentProof, explorerDetails, proofSvg } from '@/components/payment-proof'
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
-import { dateLabel, makeQrDataUrl, money, safeHttpsUrl, stableShareId } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, maskMemberName, money, safeHttpsUrl, stableShareId } from '@/lib/shareable-image'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
@@ -110,7 +110,7 @@ export function PaymentCertificateCard({
   const signedUrl = kind === 'withdrawal' && verified
     ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url)
     : null
-  const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
+  const holder = maskMemberName(certificate?.masked_member_name ?? certificate?.member_alias ?? memberName)
   const reference = String(certificate?.reference ?? certificate?.payout_reference ?? payment?.reference ?? 'Ledger entry').slice(0, 34)
   const date = dateLabel(certificate?.settled_at ?? certificate?.created_at ?? payment?.createdAt, 'Today')
   const proofId = certificate?.certificate_id ?? stableShareId(config.proofPrefix, [paymentId ?? reference, date, kind])

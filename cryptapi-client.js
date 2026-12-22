@@ -7,7 +7,7 @@ function createCryptApiClient(cfg, fetchImpl = fetch) {
   const baseUrl = cfg.cryptapi.baseUrl
 
   async function getJson(path) {
-    const res = await fetchImpl(`${baseUrl}${path}`)
+    const res = await fetchImpl(`${baseUrl}${path}`, { signal: AbortSignal.timeout(15_000) })
     const text = await res.text()
     let payload
     try {

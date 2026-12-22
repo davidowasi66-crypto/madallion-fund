@@ -508,7 +508,7 @@ export function CryptoCheckout({
             </div>
           </div>
 
-          {payment.provider === 'static' && <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">{payment.instructions || `This is a fixed deposit address. After sending ${payment.currency}, paste the transaction hash below to verify and credit your wallet.`}</p>}
+          {payment.provider === 'static' && <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-100">{payment.instructions || `This is a fixed deposit address. After sending ${payment.currency}, submit the transaction hash below. Static claims are reviewed by an administrator before credit.`}</p>}
 
           <div className="rounded-xl border border-white/10 bg-black/20 p-4">
             <p className="inline-flex items-center gap-2 text-sm font-medium text-slate-200"><ShieldCheck size={15} className="text-[#C7A566]" /> Already sent?</p>
@@ -519,7 +519,7 @@ export function CryptoCheckout({
               </>
             ) : (
               <>
-                <p className="mt-1 text-xs text-[#9EB0A8]">Paste the transaction hash to verify the payment and credit your wallet.</p>
+                <p className="mt-1 text-xs text-[#9EB0A8]">{payment.provider === 'static' ? 'Submit the transaction hash for admin review. We verify it on-chain before crediting your wallet.' : 'Paste the transaction hash to verify the payment and credit your wallet.'}</p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <input value={txHash} onChange={(event) => setTxHash(event.target.value)} placeholder="Transaction hash" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#06130f] px-3 py-2 font-mono text-sm text-white" />
                   <button onClick={verifyPayment} disabled={verifying || !txHash.trim()} className="rounded-lg bg-[#C7A566] px-4 py-2 font-semibold text-[#171208] disabled:opacity-50">{verifying ? 'Verifying…' : 'Verify payment'}</button>

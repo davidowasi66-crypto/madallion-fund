@@ -1,14 +1,19 @@
 const GROUP_ENV: Record<string, string | undefined> = {
-  r2YmAApr: process.env.XANO_AUTH_URL ?? process.env.NEXT_PUBLIC_XANO_AUTH_URL,
-  'ledger-api': process.env.XANO_LEDGER_URL ?? process.env.NEXT_PUBLIC_XANO_LEDGER_URL,
-  yYNRHo4K: process.env.XANO_ADMIN_URL ?? process.env.NEXT_PUBLIC_XANO_ADMIN_URL ?? process.env.xanoAdminUrl,
-  dKuEO75q: process.env.XANO_PAYMENT_URL ?? process.env.NEXT_PUBLIC_XANO_PAYMENT_URL,
+  r2YmAApr: process.env.XANO_AUTH_URL,
+  'ledger-api': process.env.XANO_LEDGER_URL,
+  yYNRHo4K: process.env.XANO_ADMIN_URL ?? process.env.xanoAdminUrl,
+  dKuEO75q: process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS,
 }
 
-function groupOrigin(group: string): string {
+/** Normalizes a configured Xano group URL to its origin. */
+export function xanoGroupBase(group: string): string {
   const configured = GROUP_ENV[group]?.trim()
   if (!configured) throw new Error(`Ledger group ${group} is not configured`)
   return configured.replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
+}
+
+function groupOrigin(group: string): string {
+  return xanoGroupBase(group)
 }
 
 const TOKEN_KEYS = new Set(['authtoken', 'auth_token', 'authentication_token', 'authenticationtoken', 'token', 'access_token'])

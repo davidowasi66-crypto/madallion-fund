@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/xano-session'
 
 const groupEnv: Record<string, string | undefined> = {
-  r2YmAApr: process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? process.env.XANO_AUTH_URL,
-  IkEAMc9L: process.env.NEXT_PUBLIC_XANO_EVENT_LOG_URL ?? process.env.XANO_EVENT_LOG_URL ?? process.env.XANO_EVENTLOG_URL,
-  'ledger-api': process.env.NEXT_PUBLIC_XANO_LEDGER_URL ?? process.env.XANO_LEDGER_URL,
-  yYNRHo4K: process.env.NEXT_PUBLIC_XANO_ADMIN_URL ?? process.env.XANO_ADMIN_URL ?? process.env.xanoAdminUrl,
-  dKuEO75q: process.env.NEXT_PUBLIC_XANO_PAYMENT_URL ?? process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS,
+  r2YmAApr: process.env.XANO_AUTH_URL,
+  IkEAMc9L: process.env.XANO_EVENT_LOG_URL ?? process.env.XANO_EVENTLOG_URL,
+  'ledger-api': process.env.XANO_LEDGER_URL,
+  yYNRHo4K: process.env.XANO_ADMIN_URL ?? process.env.xanoAdminUrl,
+  dKuEO75q: process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS,
 }
 
 function xanoBase(group: string) {
@@ -22,6 +22,22 @@ const STALE_READ_CACHE_MS = 30 * 60_000
 const READ_CACHE_MAX = 200
 type CachedRead = { at: number; status: number; headers: Array<[string, string]>; body: ArrayBuffer }
 const readCache = new Map<string, CachedRead>()
+
+function requestOrigins(request: NextRequest): Set<string> {
+  const origins = new Set<string>()
+  const add = (value?: string | null) => {
+    const trimmed = value?.trim().replace(/\/+$/, '')
+    if (trimmed) origins.add(trimmed)
+  }
+  add(process.env.APP_URL)
+  add(process.env.NEXT_PUBLIC_APP_URL)
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  const host = forwardedHost || request.headers.get('host')
+  if (host) add(`${forwardedProto || 'https'}://${host}`)
+  add(request.nextUrl.origin)
+  return origins
+}
 
 function cacheKey(group: string, target: string, token?: string) {
   return `${group}:${target}:${token ?? 'anon'}`
@@ -74,7 +90,8 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ gro
     const { group, path = [] } = await params
     const origin = request.headers.get('origin')
     const fetchSite = request.headers.get('sec-fetch-site')
-    if ((origin && origin !== request.nextUrl.origin) || fetchSite === 'cross-site') {
+    const expectedOrigins = requestOrigins(request)
+    if ((origin && !expectedOrigins.has(origin)) || fetchSite === 'cross-site') {
       return NextResponse.json({ message: 'Cross-origin request blocked' }, { status: 403 })
     }
 

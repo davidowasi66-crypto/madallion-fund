@@ -58,6 +58,10 @@ function RegisterForm() {
       setError('Accept the terms and risk disclosure to create your account.')
       return
     }
+    if (trimmedPassword.length < 8 || !/[A-Za-z]/.test(trimmedPassword) || !/\d/.test(trimmedPassword)) {
+      setError('Use at least 8 characters, with a mix of letters and numbers.')
+      return
+    }
     setLoading(true)
     try {
       const humanCheck = await verifyHumanCheck({

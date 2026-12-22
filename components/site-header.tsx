@@ -79,13 +79,21 @@ export function SiteHeader() {
               </Link>
             ))}
           </nav>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <Link href={authenticated ? '/dashboard' : '/login'} onClick={() => setOpen(false)} className="rounded-xl border border-white/15 px-3 py-3 text-center text-sm font-semibold text-[#E7D3A1]">
-              {authenticated ? 'Dashboard' : 'Log in'}
-            </Link>
-            <Link href="/register" onClick={() => setOpen(false)} className="soft-3d-gold rounded-xl px-3 py-3 text-center text-sm font-semibold text-[#171208]">
-              Create account
-            </Link>
+          <div className={`mt-4 grid gap-2 ${authenticated ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {authenticated ? (
+              <Link href="/dashboard" onClick={() => setOpen(false)} className="rounded-xl border border-white/15 px-3 py-3 text-center text-sm font-semibold text-[#E7D3A1]">
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" onClick={() => setOpen(false)} className="rounded-xl border border-white/15 px-3 py-3 text-center text-sm font-semibold text-[#E7D3A1]">
+                  Log in
+                </Link>
+                <Link href="/register" onClick={() => setOpen(false)} className="soft-3d-gold rounded-xl px-3 py-3 text-center text-sm font-semibold text-[#171208]">
+                  Create account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

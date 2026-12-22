@@ -20,7 +20,7 @@ const MULTI_COINS = Object.freeze([
   { coin: 'DASH', label: 'Dash', networks: [{ id: 'DASH', label: 'Dash' }] },
 ])
 
-const PAID_STATUSES = new Set(['paid', 'confirmed', 'finished', 'completed', 'sending'])
+const PAID_STATUSES = new Set(['paid', 'confirmed', 'finished', 'completed'])
 
 function clean(value) {
   return String(value ?? '').trim().replace(/^Bearer\s+/i, '')
@@ -111,6 +111,7 @@ function createOxaPayClient(env = process.env) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', merchant_api_key: cfg.apiKey },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
     })
     const payload = await res.json().catch(() => null)
     if (!res.ok || !payload || Number(payload.status) >= 400) {

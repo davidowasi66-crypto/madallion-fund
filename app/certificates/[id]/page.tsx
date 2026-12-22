@@ -7,7 +7,7 @@ import useSWR from 'swr'
 import { ArrowRight, BadgeCheck, Copy, FileCheck2, Printer, ShieldAlert } from 'lucide-react'
 import { investmentCertificateIsVerified } from '@/lib/certificate-verification'
 import { getPublicInvestmentCertificate } from '@/lib/public-certificates-api'
-import { dateLabel } from '@/lib/shareable-image'
+import { dateLabel, maskMemberName } from '@/lib/shareable-image'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 
@@ -69,7 +69,7 @@ export default function PublicInvestmentCertificatePage() {
                   <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">{certificate.certificate_id}</p>
                   <h2 className="mt-2 text-2xl font-semibold text-white">{certificate.plan_name ?? 'Madallion plan'}</h2>
                   <p className="mt-1 text-sm text-[#A8C7B8]">
-                    {String(certificate.masked_member_name ?? certificate.member_alias ?? 'Madallion investor')}
+                    {maskMemberName(certificate.masked_member_name ?? certificate.member_alias)}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

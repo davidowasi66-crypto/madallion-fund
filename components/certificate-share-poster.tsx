@@ -169,7 +169,7 @@ export function CertificateSharePoster({
                   {withdrawal ? 'Withdrawal' : 'Deposit'}
                 </span>
                 <span className="-ml-2 rotate-3 rounded-md bg-[#b9f47f] px-4 py-1.5 text-lg font-black uppercase tracking-tight text-[#06130F] shadow-xl">
-                  {withdrawal ? 'paid' : 'credited'}
+                  {statusLabel}
                 </span>
               </div>
 

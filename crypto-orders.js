@@ -69,7 +69,7 @@ function loginConfig(env) {
   const email = firstEnv(env, 'XANO_SERVICE_EMAIL', 'XANO_ADMIN_EMAIL', 'XANO_CRON_EMAIL')
   const password = firstEnv(env, 'XANO_SERVICE_PASSWORD', 'XANO_ADMIN_PASSWORD', 'XANO_CRON_PASSWORD')
   if (!email || !password) return null
-  const base = origin(env.XANO_AUTH_URL || env.NEXT_PUBLIC_XANO_AUTH_URL) || origin(env.XANO_BASE_URL)
+  const base = origin(env.XANO_AUTH_URL) || origin(env.XANO_BASE_URL)
   if (!base) return null
   return { email, password, url: `${base}/api:r2YmAApr/auth/login` }
 }
@@ -96,6 +96,7 @@ function createOrderStore(env = process.env) {
       method,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: body == null ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
     })
     if (res.status === 204) return { ok: true, status: res.status, body: null }
     const text = await res.text()
@@ -114,6 +115,7 @@ function createOrderStore(env = process.env) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: login.email, username: login.email, password: login.password }),
+      signal: AbortSignal.timeout(15_000),
     })
     const text = await res.text()
     let payload = null

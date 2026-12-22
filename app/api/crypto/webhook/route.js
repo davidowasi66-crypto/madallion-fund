@@ -81,7 +81,9 @@ export async function POST(request) {
           order.nonce && nonce === order.nonce
             ? {
                 user_id: order.user_id,
+                order_id: order.order_id ?? orderId,
                 network: order.network,
+                currency: order.currency ?? order.asset ?? 'USDT',
                 maturity_at: order.maturity_at,
                 duration_days: order.duration_days,
               }

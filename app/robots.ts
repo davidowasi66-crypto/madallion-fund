@@ -10,6 +10,7 @@ const PRIVATE_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/certificates',
+  '/preview/certificates',
 ]
 
 const AGGRESSIVE_BOTS = ['GPTBot', 'CCBot', 'Bytespider', 'ClaudeBot']
@@ -19,7 +20,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        allow: ['/', '/api/og/'],
         disallow: PRIVATE_PATHS,
       },
       ...AGGRESSIVE_BOTS.map((userAgent) => ({ userAgent, disallow: '/' })),

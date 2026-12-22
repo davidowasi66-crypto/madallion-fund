@@ -62,7 +62,7 @@ export function SettledWithdrawalPrompt({
       transactions
         .filter((row) => isWithdrawal(row) && isSettled(row))
         .map((row) => {
-          const id = row.withdrawal_id ?? row.withdrawalId ?? row.id
+          const id = row.withdrawal_id ?? row.withdrawalId
           return { row, id: id == null ? '' : String(id) }
         })
         .filter(({ id }) => id)

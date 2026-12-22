@@ -12,7 +12,7 @@ import { SocialShareButtons } from '@/components/social-share-buttons'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
-import { dateLabel, makeQrDataUrl, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, maskMemberName, money, renderPng, safeHttpsUrl, saveFile, shareImage, toDate, xml } from '@/lib/shareable-image'
 
 function stableCertificateId(investmentId: unknown, createdAt: unknown, plan: string): string {
   const serial = String(investmentId ?? '').replace(/\D/g, '').slice(-6).padStart(6, '0')
@@ -304,7 +304,15 @@ export function buildInvestmentCertificateView({
   const canGenerate = principalValue > 0
   const currency = String(certificate?.currency ?? investment.currency ?? 'USDT').toUpperCase() === 'USDC' ? 'USDC' : 'USDT'
   const plan = String(certificate?.plan_name ?? investment.plan?.name ?? investment.plan_name ?? 'Madallion plan')
-  const holder = String(certificate?.user_name ?? certificate?.member_name ?? certificate?.investor_name ?? memberName ?? '').trim() || 'Madallion investor'
+  const holder = maskMemberName(
+    certificate?.masked_member_name ??
+    certificate?.member_alias ??
+    certificate?.masked_name ??
+    certificate?.user_name ??
+    certificate?.member_name ??
+    certificate?.investor_name ??
+    memberName,
+  )
   const certificateId = certificate?.certificate_id != null
     ? String(certificate.certificate_id)
     : stableCertificateId(investment.id, certificate?.issued_at ?? investment.created_at ?? investment.started_at, plan)

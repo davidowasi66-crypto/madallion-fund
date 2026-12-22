@@ -83,7 +83,7 @@ function parseActivity(row: RawActivity, index: number): ActivityItem | null {
 
   const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name ?? row.name
   const createdAt = timestampFrom(row.created_at ?? row.createdAt ?? row.timestamp ?? row.date) || Date.now()
-  const amount = Number(row.amount ?? row.value ?? row.total_amount ?? 0)
+  const amount = Number(String(row.amount ?? row.value ?? row.total_amount ?? 0).replace(/,/g, ''))
 
   return {
     id: String(row.id ?? row.event_id ?? `live-${index}-${createdAt}`),

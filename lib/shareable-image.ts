@@ -1,7 +1,7 @@
 export const xml = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]!)
 
-export const money = (value: number, asset = 'USDT') => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US')} ${asset}`
+export const money = (value: number, asset = 'USDT') => `${(Number.isFinite(value) ? value : 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${asset}`
 
 export function toDate(value: unknown): Date | null {
   if (value == null || value === '') return null
@@ -24,6 +24,18 @@ export function stableShareId(prefix: string, parts: unknown[]): string {
     hash = Math.imul(hash ^ seed.charCodeAt(index), 16777619)
   }
   return `${prefix}-${year}-${serial}-${(hash >>> 0).toString(36).toUpperCase().padStart(5, '0').slice(-5)}`
+}
+
+/** Masks a member name for public certificates. Already-masked values pass through. */
+export function maskMemberName(value: unknown): string {
+  const raw = String(value ?? '').trim()
+  if (!raw) return 'Madallion member'
+  if (raw.includes('*')) return raw
+  const parts = raw.split(/\s+/).filter(Boolean)
+  if (parts.length > 1) return `${parts[0]!.slice(0, 1).toUpperCase()}***${parts[parts.length - 1]!.slice(0, 1).toLowerCase()}.`
+  const compact = raw.replace(/[^A-Za-z0-9]/g, '')
+  if (compact.length < 2) return 'Me***r'
+  return `${compact[0]!.toUpperCase()}${compact[1]!.toLowerCase()}***${compact.slice(-1).toLowerCase()}`
 }
 
 export function safeHttpsUrl(value: unknown): string {
@@ -49,10 +61,19 @@ export async function makeQrDataUrl(value: string, width = 180): Promise<string>
 export async function renderPng(svg: string, width: number, height: number): Promise<Blob> {
   const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
   try {
+    if (document.fonts?.ready) await document.fonts.ready
     const image = new Image()
     image.crossOrigin = 'anonymous'
-    image.src = source
-    await image.decode()
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('Unable to render the certificate image.'))
+      image.src = source
+    })
+    try {
+      await image.decode()
+    } catch {
+      // Safari can reject decode() for SVG images that have already loaded.
+    }
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -121,7 +142,7 @@ export function popupPosterSvg(input: PopupPosterInput): string {
   const statusGrowth = statusStickerWidth - (deposit ? 250 : 220)
   const kindStickerX = (deposit ? 300 : 280) - statusGrowth / 2
   const kindStickerWidth = deposit ? 240 : 320
-  const statusStickerX = deposit ? 515 : 580
+  const statusStickerX = Math.min(deposit ? 515 : 580, 1040 - statusStickerWidth)
   const amountValue = shorten(input.amountValue || '0', 14)
   const amountSize = amountValue.length > 10 ? 104 : amountValue.length > 8 ? 120 : 140
   const asset = xml(input.asset || 'USDT')
@@ -132,10 +153,10 @@ export function popupPosterSvg(input: PopupPosterInput): string {
   const date = shorten(input.date || 'Today', 24)
   const proofId = shorten(input.proofId || 'Pending', 30)
   const txHash = input.txHash ? xml(input.txHash) : 'Awaiting transaction hash'
+  const txHashSize = input.txHash && String(input.txHash).length > 56 ? 12 : 17
   const explorerNameRaw = input.explorerName || 'Block explorer'
   const explorerName = xml(explorerNameRaw)
   const explorerUrl = input.explorerUrl ? xml(shorten(input.explorerUrl, 62)) : 'Explorer link available after broadcast'
-  const explorerHref = input.explorerUrl ? xml(input.explorerUrl) : ''
   const qrLabel = input.explorerUrl ? `SCAN TO OPEN ${explorerNameRaw.toUpperCase()}` : 'SCAN TO VERIFY'
   const siteHost = shorten(input.siteHost || 'madallion.fund', 30)
   const plansDisplay = shorten(`${siteHost}/plans`, 40)
@@ -146,7 +167,7 @@ export function popupPosterSvg(input: PopupPosterInput): string {
   const qr = input.qrDataUrl
     ? `<image href="${input.qrDataUrl}" x="828" y="1448" width="134" height="134"/>`
     : `<rect x="828" y="1448" width="134" height="134" rx="12" fill="#ffffff"/><text x="895" y="1523" text-anchor="middle" fill="#06130F" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700">QR</text>`
-  const addressLine = input.addressMasked ? `Payout wallet: ${xml(input.addressMasked)} · ` : ''
+  const addressLine = input.addressMasked ? `${deposit ? 'Deposit wallet' : 'Payout wallet'}: ${xml(input.addressMasked)} · ` : ''
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
   <defs>
@@ -251,17 +272,15 @@ export function popupPosterSvg(input: PopupPosterInput): string {
 
   <text x="116" y="1436" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="46" font-weight="700">${explorerName}</text>
   <text x="116" y="1480" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="3">TRANSACTION HASH</text>
-  <text x="116" y="1514" fill="${input.accentA}" font-family="'Courier New',monospace" font-size="17" font-weight="700">${txHash}</text>
+  <text x="116" y="1514" fill="${input.accentA}" font-family="'Courier New',monospace" font-size="${txHashSize}" font-weight="700">${txHash}</text>
   <text x="116" y="1550" fill="#9fc4b4" font-family="'Courier New',monospace" font-size="15">${explorerUrl}</text>
 
-  ${explorerHref ? `<a href="${explorerHref}" target="_blank" rel="noopener noreferrer">` : ''}
   <rect x="116" y="1572" width="620" height="54" rx="16" fill="${input.accentB}"/>
-  <text x="426" y="1606" text-anchor="middle" fill="#06130F" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="900" letter-spacing="2">OPEN ON ${explorerName.toUpperCase()}</text>
+  <text x="426" y="1606" text-anchor="middle" fill="#06130F" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="900" letter-spacing="2">VERIFY ON ${explorerName.toUpperCase()}</text>
 
   <text x="895" y="1430" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="1">${xml(qrLabel)}</text>
   <rect x="820" y="1442" width="150" height="150" rx="20" fill="#ffffff"/>
   ${qr}
-  ${explorerHref ? '</a>' : ''}
 
   <text x="116" y="1640" fill="${input.accentA}" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700">${xml(siteHost)}</text>
   <text x="116" y="1664" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="700">Invest: ${xml(plansDisplay)}</text>

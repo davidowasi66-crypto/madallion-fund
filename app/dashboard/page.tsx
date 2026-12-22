@@ -316,7 +316,7 @@ export default function DashboardPage() {
   const onboardingSteps = [
     {
       title: 'Deposit USDT',
-      detail: 'Fund your wallet with at least 10 USDT. Polygon is the lowest-friction rail.',
+      detail: 'Fund your wallet with at least 5 USDT on Polygon (10 USDT on BEP20).',
       href: '/dashboard/wallet?mode=deposit',
       done: depositDone,
     },
@@ -365,7 +365,7 @@ export default function DashboardPage() {
     downloadCsv(`madallion-statement-${safeName}-${new Date().toISOString().slice(0, 10)}.csv`, rows)
   }
 
-  const displayName = String(profile?.name ?? profile?.full_name ?? profile?.email ?? 'Member')
+  const displayName = String(profile?.name ?? profile?.full_name ?? 'Member')
   const greeting = useMemo(() => {
     const hour = new Date().getHours()
     if (hour < 12) return 'Good morning'
@@ -760,9 +760,14 @@ export default function DashboardPage() {
 }
 
 function transactionTotal(transactions: Row[], kind: 'deposit' | 'withdraw') {
+  const depositTypes = new Set(['deposit', 'deposit_credit', 'deposit credit', 'credit'])
+  const withdrawTypes = new Set(['withdraw', 'withdrawal', 'cashout', 'cash_out', 'cash out', 'payout'])
   return transactions.reduce((sum, transaction) => {
-    const text = String(transaction.type ?? transaction.kind ?? transaction.description ?? '').toLowerCase()
-    return text.includes(kind) ? sum + Math.abs(toNumeric(transaction.amount ?? transaction.value ?? transaction.total_amount)) : sum
+    const type = String(transaction.type ?? transaction.kind ?? '').trim().toLowerCase()
+    const matches = kind === 'deposit'
+      ? depositTypes.has(type) || type.startsWith('deposit')
+      : withdrawTypes.has(type) || type.startsWith('withdraw')
+    return matches ? sum + Math.abs(toNumeric(transaction.amount ?? transaction.value ?? transaction.total_amount)) : sum
   }, 0)
 }
 

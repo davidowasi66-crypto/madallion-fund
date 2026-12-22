@@ -305,7 +305,7 @@ export default function AdminCertificatesPage() {
                               <Share2 size={11} aria-hidden="true" /> Preview
                             </button>
                           )}
-                          {item.kind !== 'deposit' && (
+                          {item.kind !== 'deposit' && item.verified && (
                             <button
                               type="button"
                               onClick={() => void broadcastCertificate(item)}
@@ -492,6 +492,7 @@ export default function AdminCertificatesPage() {
                         <Copy size={14} aria-hidden="true" /> Copy link
                       </button>
                     )}
+                    {record.verified && (
                     <button
                       type="button"
                       onClick={() => void broadcastCertificate({ ...record, signedShareUrl: shareUrl || record.signedShareUrl })}
@@ -501,6 +502,7 @@ export default function AdminCertificatesPage() {
                       {broadcasting === `${record.kind}:${record.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
                       {broadcasting === `${record.kind}:${record.id}` ? 'Broadcasting…' : 'Broadcast to Telegram'}
                     </button>
+                    )}
                   </div>
 
                   {shareUrl && (

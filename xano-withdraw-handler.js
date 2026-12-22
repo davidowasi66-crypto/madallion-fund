@@ -12,25 +12,37 @@ const DEFAULT_PATHS = {
   queue: '/api:ledger-api/withdrawals/queued',
 }
 
+function pathsFromEnv() {
+  const userTemplate = process.env.XANO_WITHDRAW_USER_PATH || DEFAULT_PATHS.user('{id}')
+  return {
+    user: (id) => userTemplate.replace('{id}', encodeURIComponent(String(id))),
+    withdrawal: process.env.XANO_WITHDRAW_CREATE_PATH || DEFAULT_PATHS.withdrawal,
+    treasuryFee: process.env.XANO_WITHDRAW_FEE_PATH || DEFAULT_PATHS.treasuryFee,
+    queue: process.env.XANO_WITHDRAW_QUEUE_PATH || DEFAULT_PATHS.queue,
+  }
+}
+
 function createXanoClient(cfg) {
-  const base = requireConfig(cfg.xano.baseUrl, 'XANO_BASE_URL').replace(/\/+$/, '')
+  const base = requireConfig(cfg.xano.baseUrl, 'XANO_BASE_URL').replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
   const token = requireConfig(cfg.xano.serviceToken, 'XANO_SERVICE_TOKEN')
+  const paths = pathsFromEnv()
 
   async function call(method, path, body) {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: body == null ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
     })
     if (!res.ok) throw new Error(`Xano ${method} ${path} failed: ${res.status}`)
     return res.status === 204 ? null : res.json()
   }
 
   return {
-    getUser: (id) => call('GET', DEFAULT_PATHS.user(id)),
-    debitAndPostWithdrawal: (payload) => call('POST', DEFAULT_PATHS.withdrawal, payload),
-    recordTreasuryFee: (payload) => call('POST', DEFAULT_PATHS.treasuryFee, payload),
-    markQueued: (payload) => call('POST', DEFAULT_PATHS.queue, payload),
+    getUser: (id) => call('GET', paths.user(id)),
+    debitAndPostWithdrawal: (payload) => call('POST', paths.withdrawal, payload),
+    recordTreasuryFee: (payload) => call('POST', paths.treasuryFee, payload),
+    markQueued: (payload) => call('POST', paths.queue, payload),
   }
 }
 
@@ -70,6 +82,7 @@ async function handleWithdrawRequest(input, deps = {}) {
     return { ok: false, reason: 'rail_not_configured', asset, network }
   }
   const requested = round6(input.requestedAmount)
+  if (!(requested > 0)) return { ok: false, reason: 'invalid_amount', requested }
   const user = await xano.getUser(input.userId)
   const available = round6(Number(user.principal_balance ?? 0) + Number(user.accrued_balance ?? 0))
   if (available < requested) {
@@ -88,6 +101,14 @@ async function handleWithdrawRequest(input, deps = {}) {
     return { ok: false, reason: 'insufficient_balance', requested, available }
   }
   const rows = buildWithdrawalRows(net, fee)
+  const vaultBalance = round6(
+    await cryptoChief.getBalance({
+      address: vaultAddress,
+      chain: cryptoChiefNetwork,
+      contract,
+      coin: asset,
+    }),
+  )
 
   await xano.debitAndPostWithdrawal({
     user_id: input.userId,
@@ -111,14 +132,6 @@ async function handleWithdrawRequest(input, deps = {}) {
     })
   }
 
-  const vaultBalance = round6(
-    await cryptoChief.getBalance({
-      address: vaultAddress,
-      chain: cryptoChiefNetwork,
-      contract,
-      coin: asset,
-    }),
-  )
   if (vaultBalance < net) {
     await xano.markQueued({
       request_id: input.requestId,
@@ -132,14 +145,37 @@ async function handleWithdrawRequest(input, deps = {}) {
     return { ok: true, status: 'queued_for_topup', isEarly, fee, net, vaultBalance, rows, slices }
   }
 
-  const payout = await cryptoChief.executePayout({
-    network: cryptoChiefNetwork,
-    coin: asset,
-    amount: net.toString(),
-    toAddress: input.destination,
-    orderId: input.requestId,
-  })
-  return { ok: true, status: 'paid', isEarly, fee, net, vaultBalance, payout, rows, slices }
+  try {
+    const payout = await cryptoChief.executePayout({
+      network: cryptoChiefNetwork,
+      coin: asset,
+      amount: net.toString(),
+      toAddress: input.destination,
+      orderId: input.requestId,
+    })
+    return { ok: true, status: 'paid', isEarly, fee, net, vaultBalance, payout, rows, slices }
+  } catch (error) {
+    await xano.markQueued({
+      request_id: input.requestId,
+      user_id: input.userId,
+      net_payout_amount: net,
+      fee_amount: fee,
+      vault_address: vaultAddress,
+      reason: 'payout_failed',
+    }).catch(() => {})
+    await alertAdmin({ requestId: input.requestId, userId: input.userId, asset, network, net, fee, vaultBalance })
+    return {
+      ok: false,
+      status: 'payout_failed',
+      isEarly,
+      fee,
+      net,
+      vaultBalance,
+      rows,
+      slices,
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
 }
 
 module.exports = { handleWithdrawRequest, createXanoClient, createCryptoChiefClient, DEFAULT_PATHS }

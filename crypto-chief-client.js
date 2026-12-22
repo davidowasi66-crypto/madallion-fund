@@ -95,6 +95,7 @@ function createCryptoChiefClient(cfg, fetchImpl = fetch) {
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
     const res = await fetchImpl(`${baseUrl}${path}${query ? `?${query}` : ''}`, {
+      signal: AbortSignal.timeout(20_000),
       method,
       headers,
       body: bodyString || undefined,

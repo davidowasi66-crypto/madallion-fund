@@ -23,6 +23,7 @@ export const PRIVATE_PATH_PREFIXES = [
   '/forgot-password',
   '/reset-password',
   '/certificates',
+  '/preview/certificates',
 ] as const
 
 export const RATE_LIMIT_BYPASS_PREFIXES = [
@@ -145,7 +146,12 @@ export async function verifyHumanPayload(
   }
 
   const secret = String(process.env.TURNSTILE_SECRET_KEY ?? '').trim()
-  if (!secret) return { ok: true }
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      return { ok: false, error: 'Human verification is not configured. Contact support.' }
+    }
+    return { ok: true }
+  }
 
   const token = String(input.token ?? '').trim()
   if (!token) return { ok: false, error: 'Complete the human verification check, then try again.' }
@@ -157,6 +163,7 @@ export async function verifyHumanPayload(
       method: 'POST',
       body,
       cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
     })
     const result = await response.json().catch(() => null)
     if (!response.ok || result?.success !== true) {

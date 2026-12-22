@@ -98,13 +98,13 @@ async function sendAdminAlert(payload, env = process.env, fetchImpl = fetch) {
 }
 
 async function storeAdminAlert(payload, env = process.env, fetchImpl = fetch) {
-  const base = String(env.XANO_ADMIN_URL || '').trim().replace(/\/+$/, '')
+  const base = String(env.XANO_ADMIN_URL || env.xanoAdminUrl || '').trim().replace(/\/+$/, '')
   const token = String(env.XANO_ADMIN_TOKEN || env.XANO_SERVICE_TOKEN || '').trim().replace(/^Bearer\s+/i, '')
   if (!base) return { ok: false, reason: 'xano_admin_url_missing' }
   if (!token) return { ok: false, reason: 'xano_admin_token_missing' }
   const body = {
     event_type: payload.type || 'withdrawal.queued_for_topup',
-    provider: 'crypto_chief',
+    provider: payload.provider || (String(payload.type || '').startsWith('deposit.') ? 'cryptapi' : 'crypto_chief'),
     reference: payload.requestId ?? null,
     network: payload.network ?? null,
     asset: payload.asset ?? 'USDT',
@@ -114,7 +114,7 @@ async function storeAdminAlert(payload, env = process.env, fetchImpl = fetch) {
     payload,
   }
   return postJson(
-    `${base}/admin/alerts`,
+    `${base.replace(/\/api:[^/]+$/, '')}/api:yYNRHo4K/admin/alerts`,
     body,
     { Authorization: `Bearer ${token}` },
     fetchImpl,

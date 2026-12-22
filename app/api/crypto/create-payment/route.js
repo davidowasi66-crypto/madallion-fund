@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import ledgerCore from '../../../../ledger-core.js'
+import { xanoGroupBase } from '../../../../lib/xano-server'
 import cryptapiClientModule from '../../../../cryptapi-client.js'
 import ordersModule from '../../../../crypto-orders.js'
 import oxapayModule from '../../../../oxapay-client.js'
@@ -36,7 +37,11 @@ const STATIC_NETWORK = {
 }
 
 function xanoOrigin() {
-  return String(process.env.XANO_BASE_URL || '').trim().replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
+  try {
+    return xanoGroupBase('yYNRHo4K')
+  } catch {
+    return ''
+  }
 }
 
 function xanoServiceToken() {
@@ -54,6 +59,7 @@ async function activeStaticEndpoint(network, asset = 'USDT') {
     const res = await fetch(`${origin}/api:yYNRHo4K/admin/payment-endpoints`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
     })
     if (!res.ok) return null
     const body = await res.json().catch(() => null)

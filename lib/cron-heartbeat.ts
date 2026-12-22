@@ -41,6 +41,7 @@ export async function recordCronHeartbeat(input: Omit<CronHeartbeat, 'started_at
         method: 'POST',
         headers: { Authorization: `Bearer ${KV_TOKEN}` },
         cache: 'no-store',
+        signal: AbortSignal.timeout(5_000),
       })
     } catch {}
   }
@@ -110,6 +111,7 @@ export async function readCronHeartbeat(job: string): Promise<CronHeartbeat | nu
       const response = await fetch(`${KV_URL}/get/${encodeURIComponent(keyFor(job))}`, {
         headers: { Authorization: `Bearer ${KV_TOKEN}` },
         cache: 'no-store',
+        signal: AbortSignal.timeout(5_000),
       })
       if (response.ok) {
         const body = await response.json().catch(() => null)

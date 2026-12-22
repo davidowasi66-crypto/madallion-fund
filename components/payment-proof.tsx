@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { Share2 } from 'lucide-react'
-import { dateLabel, makeQrDataUrl, money, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, money, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId, xml, maskMemberName } from '@/lib/shareable-image'
 import { createWithdrawalCertificateShare, getWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
@@ -250,10 +250,9 @@ export function proofSvg({
     <text x="590" y="944" fill="#9fc4b4" font-family="Arial,Helvetica,sans-serif" font-size="14" letter-spacing="3">PROOF ID</text>
     <text x="590" y="998" fill="#ffffff" font-family="'Courier New',monospace" font-size="20" font-weight="700">${xml(proofId)}</text>
 
-    <text x="88" y="1062" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13">PAYOUT WALLET</text>
+    <text x="88" y="1062" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="13">${/deposit/i.test(typeLabel) ? 'DEPOSIT WALLET' : 'PAYOUT WALLET'}</text>
     <text x="88" y="1086" fill="#A8C7B8" font-family="'Courier New',monospace" font-size="14">${addressMasked ? xml(addressMasked) : 'No account access is shared.'}</text>
 
-    ${explorerHref ? `<a href="${explorerHref}" target="_blank" rel="noopener noreferrer">` : ''}
     <rect x="88" y="1094" width="904" height="158" rx="26" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".42"/>
     <rect x="88" y="1094" width="7" height="158" rx="3" fill="url(#accent)" opacity=".9"/>
     <g transform="translate(122 1120)">
@@ -265,38 +264,20 @@ export function proofSvg({
     </g>
     <text x="146" y="1126" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" letter-spacing="3">ON-CHAIN VERIFICATION</text>
     <text x="120" y="1162" fill="#ffffff" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700">${xml(explorerLabel)}</text>
-    ${verified ? `<rect x="350" y="1140" width="124" height="26" rx="13" fill="#B9F47F" fill-opacity=".14" stroke="#B9F47F" stroke-opacity=".45"/><text x="412" y="1158" text-anchor="middle" fill="#B9F47F" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2">VERIFIED</text>` : ''}
+    ${verified ? `<rect x="560" y="1140" width="124" height="26" rx="13" fill="#B9F47F" fill-opacity=".14" stroke="#B9F47F" stroke-opacity=".45"/><text x="622" y="1158" text-anchor="middle" fill="#B9F47F" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2">VERIFIED</text>` : ''}
     <text x="120" y="1186" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2.4">TRANSACTION HASH</text>
     <text x="120" y="1206" fill="${accentA}" font-family="'Courier New',monospace" font-size="13" font-weight="700">${xml(txHash || 'Awaiting transaction hash')}</text>
     <text x="120" y="1226" fill="#9fc4b4" font-family="'Courier New',monospace" font-size="11">${xml(explorerUrlDisplay || 'Explorer link available after broadcast')}</text>
     <text x="120" y="1244" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">${xml(siteHostDisplay)}</text>
     <text x="380" y="1244" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">Invest: ${xml(plansDisplayShort)}</text>
-    ${explorerHref ? `<text x="992" y="1244" text-anchor="end" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="1" text-decoration="underline">OPEN ON ${xml(explorerLabel.toUpperCase())} ↗</text>` : ''}
+    ${explorerHref ? `<text x="976" y="1244" text-anchor="end" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700" letter-spacing="1" text-decoration="underline">OPEN ON ${xml(explorerLabel.toUpperCase())} ↗</text>` : ''}
 
-    <text x="878" y="1118" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="1">${xml(qrLabel)}</text>
+    <text x="926" y="1118" text-anchor="middle" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="1">${xml(qrLabel)}</text>
     <rect x="878" y="1126" width="96" height="96" rx="14" fill="#ffffff"/>
     <image href="${qrDataUrl}" x="886" y="1134" width="80" height="80" />
-    ${explorerHref ? '</a>' : ''}
 
-    <g transform="translate(88 1268)">
-      <text x="0" y="0" fill="#789589" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="3">SHARE</text>
-      <g transform="translate(0 16)">
-        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
-        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${telegramIcon}</g>
-        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">Telegram</text>
-      </g>
-      <g transform="translate(122 16)">
-        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
-        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${whatsappIcon}</g>
-        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">WhatsApp</text>
-      </g>
-      <g transform="translate(254 16)">
-        <circle cx="14" cy="14" r="14" fill="${accentB}" fill-opacity=".12" stroke="${accentA}" stroke-opacity=".35"/>
-        <g transform="translate(4 4) scale(.83)" fill="${accentA}" color="${accentA}">${xIcon}</g>
-        <text x="36" y="18" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">X</text>
-      </g>
-      <text x="650" y="34" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5">MADALLION FUND · ${verified ? 'VERIFIED' : 'PENDING'}</text>
-    </g>
+    <text x="88" y="1288" fill="${accentA}" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700">Verify at ${xml(siteHostDisplay)}/proof</text>
+    <text x="992" y="1288" text-anchor="end" fill="#A8C7B8" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5">MADALLION FUND · ${verified ? 'VERIFIED' : 'PENDING'}</text>
   </svg>`
 }
 
@@ -325,17 +306,19 @@ export function PaymentProof({
   const kind = String(transaction.type ?? transaction.kind ?? transaction.description ?? '').toLowerCase()
   const rawTransactionAmount = Number(transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
   const withdrawal = /withdraw|cash.?out|payout|disbur/.test(kind) || rawTransactionAmount < 0
-  const withdrawalId = withdrawal ? transaction.withdrawal_id ?? transaction.withdrawalId ?? transaction.id : null
+  const withdrawalId = withdrawal ? transaction.withdrawal_id ?? transaction.withdrawalId ?? null : null
   const { data: certificate, isLoading: certificateLoading, mutate: mutateCertificate } = useSWR(
     open && withdrawalId != null ? ['withdrawal-certificate', withdrawalId] : null,
     () => getWithdrawalCertificate(withdrawalId!),
   )
   const status = String(certificate?.status ?? transaction.status ?? 'recorded')
-  const verified = withdrawal
-    ? certificateIsVerified(certificate?.is_verified, status)
-    : /paid|completed|success|settled|credited|approved/i.test(status)
+  const statusVerified = /paid|completed|success|settled|credited|approved/i.test(status)
+  const certificateVerified = withdrawal ? certificateIsVerified(certificate?.is_verified, status) : false
+  const depositVerified = transaction.is_verified === true || transaction.is_verified === 1 || transaction.is_verified === 'true' || transaction.verified === true
+  const hasDepositFlag = transaction.is_verified != null || transaction.verified != null
+  const confirmed = withdrawal ? certificateVerified : hasDepositFlag ? depositVerified : statusVerified
+  const verified = withdrawal ? certificateVerified : confirmed
   const signedUrl = verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
-  const confirmed = verified || /paid|completed|success|settled|credited|approved/i.test(status)
   const typeLabel = withdrawal ? 'WITHDRAWAL PROOF' : 'DEPOSIT PROOF'
   const headline = withdrawal ? 'Payout confirmed' : 'Deposit confirmed'
   const rawAmount = Number(certificate?.amount ?? transaction.amount ?? transaction.total_amount ?? transaction.value ?? 0)
@@ -347,7 +330,7 @@ export function PaymentProof({
     certificate?.txid ?? certificate?.tx_hash ?? certificate?.transaction_hash ?? certificate?.payout_txid ??
     transaction.tx_hash ?? transaction.txid ?? transaction.transaction_hash ?? transaction.hash ?? '',
   ).trim()
-  const explorer = explorerDetails(network, txHash, certificate?.explorer_url)
+  const explorer = explorerDetails(network, txHash, certificate?.explorer_url ?? transaction.explorer_url)
   const date = dateLabel(
     certificate?.settled_at ?? certificate?.created_at ?? transaction.created_at ?? transaction.createdAt ?? transaction.posted_at ?? transaction.date,
     'Today',
@@ -355,7 +338,7 @@ export function PaymentProof({
   const reference = String(
     certificate?.reference ?? certificate?.payout_reference ?? transaction.reference ?? transaction.txn_ref ?? transaction.id ?? 'Ledger entry',
   ).slice(0, 34)
-  const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
+  const holder = maskMemberName(certificate?.masked_member_name ?? certificate?.member_alias ?? memberName)
   const proofId = certificate?.certificate_id ?? stableShareId(withdrawal ? 'MDF-P' : 'MDF-D', [transaction.id ?? reference, date, kind])
   const verifyUrl = withReferralCode(signedUrl || `${origin}/proof?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`, referralCode)
   const plansUrl = withReferralCode(`${origin}/plans?utm_source=payment_proof&utm_medium=share&utm_campaign=${withdrawal ? 'withdrawal' : 'deposit'}`, referralCode)

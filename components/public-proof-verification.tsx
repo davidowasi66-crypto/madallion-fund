@@ -7,6 +7,7 @@ import { BadgeCheck, ExternalLink, FileCheck2, Search, ShieldAlert } from 'lucid
 import { certificateIsVerified } from '@/lib/certificate-verification'
 import { getPublicWithdrawalCertificate } from '@/lib/withdrawal-certificate-api'
 import { explorerTxUrl, isCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
+import { maskMemberName } from '@/lib/shareable-image'
 
 function titleCase(value: string): string {
   return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -143,7 +144,7 @@ export function PublicProofVerification() {
               </div>
               <div>
                 <dt className="uppercase tracking-wide text-[#789589]">Holder</dt>
-                <dd className="mt-1 text-[#eaf2ed]">{certificate.masked_member_name ?? certificate.member_alias ?? 'Madallion member'}</dd>
+                <dd className="mt-1 text-[#eaf2ed]">{maskMemberName(certificate.masked_member_name ?? certificate.member_alias)}</dd>
               </div>
               <div>
                 <dt className="uppercase tracking-wide text-[#789589]">Network</dt>

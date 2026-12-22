@@ -103,6 +103,15 @@ function pendingBadge(href: string, counts?: { total_pending_approvals: number; 
   return 0
 }
 
+const ENVIRONMENT =
+  process.env.NEXT_PUBLIC_VERCEL_ENV === 'production'
+    ? 'Production'
+    : process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview'
+      ? 'Preview'
+      : process.env.NODE_ENV === 'production'
+        ? 'Production'
+        : 'Development'
+
 export function AdminShell({ children, title, eyebrow }: { children: React.ReactNode; title: string; eyebrow: string }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -165,9 +174,10 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
   }
 
   return <div className="min-h-screen bg-[#0a111c] text-slate-100">
+    {open && <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
     <aside className={`fixed inset-y-0 left-0 z-50 w-60 overflow-y-auto border-r border-slate-800 bg-[#0d1522] p-4 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
       <div className="flex items-center justify-between"><Link href="/" className="flex items-center gap-2 font-semibold text-white"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-300">M</span> Madallion</Link><button className="rounded-lg border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X size={16} /></button></div>
-      <div className="mt-7 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2"><p className="text-[9px] uppercase tracking-[.18em] text-slate-500">Environment</p><p className="mt-1 text-sm font-medium text-slate-200">Production</p></div>
+      <div className="mt-7 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2"><p className="text-[9px] uppercase tracking-[.18em] text-slate-500">Environment</p><p className="mt-1 text-sm font-medium text-slate-200">{ENVIRONMENT}</p></div>
       <nav className="mt-7 space-y-6" aria-label="Admin navigation">
         {groups.map((group) => (
           <div key={group.label}>
@@ -181,6 +191,7 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={() => setOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${active ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-800/60'}`}
                   >
                     <Icon size={16} strokeWidth={2} className={active ? 'text-emerald-300' : 'text-slate-400'} />
@@ -200,7 +211,17 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
           </div>
         ))}
       </nav>
-      <div className="mt-8 rounded-xl border border-emerald-400/15 bg-emerald-400/5 p-3"><p className="text-xs font-semibold text-emerald-300">Access role</p><p className="mt-1 text-sm text-white">{role}</p></div>
+      <div className="mt-8 rounded-xl border border-emerald-400/15 bg-emerald-400/5 p-3">
+        <p className="text-xs font-semibold text-emerald-300">Access role</p>
+        <p className="mt-1 text-sm text-white">{role}</p>
+        <button
+          type="button"
+          onClick={() => { clearXanoSession(); router.replace('/login') }}
+          className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+        >
+          Log out
+        </button>
+      </div>
     </aside>
     <div className="lg:pl-60"><header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0a111c]/90 px-5 py-3 backdrop-blur-xl sm:px-7"><div className="flex items-center gap-4"><button className="rounded-xl border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button><div><p className="text-[10px] uppercase tracking-[.18em] text-slate-500">{eyebrow}</p><h1 className="mt-1 text-xl font-semibold text-white">{title}</h1></div></div></header><main className="p-5 sm:p-7">{children}</main></div>
   </div>

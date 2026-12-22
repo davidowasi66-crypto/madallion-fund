@@ -244,6 +244,8 @@ async function main() {
   check('queued row recorded', thin.state.queued != null && thin.state.queued.net_payout_amount === thinResult.net)
   check('admin alert fired', thin.state.alerts.length === 1)
   check('vault unchanged', thin.state.vaultBalance === 100)
+  check('member balance is debited before queueing', thin.state.user.principal_balance === 500)
+  check('ledger rows written before queueing', thin.state.rows.length > 0)
 
   // 5. Deposit webhook: lock runs to plan maturity, early exit still allowed.
   const credited = []
@@ -398,7 +400,7 @@ async function main() {
   }
   const credit = await creditConfirmedDeposit(
     { userId: 9, amount: 99, txid: 'tx1', network: 'TRC20', orderId: 'ord1', maturityAt: planMaturity },
-    { adminRequest: fakeAdminRequest },
+    { adminRequest: fakeAdminRequest, adminGet: async () => [] },
   )
   console.log(`\n=== XANO LEDGER CREDIT ===`)
   check(
@@ -416,6 +418,30 @@ async function main() {
       xanoCalls[1].payload.p_decision === 'approve',
   )
   check('returns approved credit', credit.status === 'approved' && credit.deposit_id === 77)
+
+  const idempotentCalls = []
+  const idempotentAdmin = async (path, payload) => {
+    idempotentCalls.push({ path, payload })
+    if (path === '/fn_approval_decision') return { data: { success: true, decision: 'approved' } }
+    throw new Error(`unexpected ${path}`)
+  }
+  const reused = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-existing', network: 'TRC20' },
+    {
+      adminRequest: idempotentAdmin,
+      adminGet: async () => [{ id: 88, partner_reference: 'tx-existing', status: 'pending' }],
+    },
+  )
+  check('reuses a pending deposit with the same txid', reused.deposit_id === 88)
+  check('approves the existing deposit instead of recording a duplicate', idempotentCalls.length === 1 && idempotentCalls[0].path === '/fn_approval_decision' && idempotentCalls[0].payload.p_item_id === 88)
+  const replayedDeposit = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-existing', network: 'TRC20' },
+    {
+      adminRequest: async (path) => { throw new Error(`unexpected ${path}`) },
+      adminGet: async () => [{ id: 88, partner_reference: 'tx-existing', status: 'approved' }],
+    },
+  )
+  check('an approved deposit is not credited twice', replayedDeposit.already_processed === true && replayedDeposit.deposit_id === 88)
 
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`)
   process.exit(failures === 0 ? 0 : 1)

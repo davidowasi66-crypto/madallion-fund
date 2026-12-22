@@ -1,9 +1,9 @@
-const XANO_BASE_URL = process.env.NEXT_PUBLIC_XANO_BASE_URL ?? process.env.XANO_BASE_URL ?? ""
-const XANO_AUTH_URL = process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? process.env.XANO_AUTH_URL ?? ""
-const XANO_EVENT_LOG_URL = process.env.NEXT_PUBLIC_XANO_EVENT_LOG_URL ?? process.env.XANO_EVENT_LOG_URL ?? process.env.XANO_EVENTLOG_URL ?? ""
-const XANO_LEDGER_URL = process.env.NEXT_PUBLIC_XANO_LEDGER_URL ?? process.env.XANO_LEDGER_URL ?? ""
-const XANO_ADMIN_URL = process.env.NEXT_PUBLIC_XANO_ADMIN_URL ?? process.env.XANO_ADMIN_URL ?? process.env.xanoAdminUrl ?? ""
-const XANO_PAYMENT_URL = process.env.NEXT_PUBLIC_XANO_PAYMENT_URL ?? process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS ?? ""
+const XANO_BASE_URL = process.env.XANO_BASE_URL ?? ""
+const XANO_AUTH_URL = process.env.XANO_AUTH_URL ?? ""
+const XANO_EVENT_LOG_URL = process.env.XANO_EVENT_LOG_URL ?? process.env.XANO_EVENTLOG_URL ?? ""
+const XANO_LEDGER_URL = process.env.XANO_LEDGER_URL ?? ""
+const XANO_ADMIN_URL = process.env.XANO_ADMIN_URL ?? process.env.xanoAdminUrl ?? ""
+const XANO_PAYMENT_URL = process.env.XANO_PAYMENT_URL ?? process.env.XANO_PAYMENTS ?? ""
 
 const API_GROUPS: Record<string, string> = {
   r2YmAApr: XANO_AUTH_URL,

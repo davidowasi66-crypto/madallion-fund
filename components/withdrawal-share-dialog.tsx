@@ -23,7 +23,7 @@ import {
   createWithdrawalCertificateShare,
   getWithdrawalCertificate,
 } from '@/lib/withdrawal-certificate-api'
-import { dateLabel, makeQrDataUrl, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId } from '@/lib/shareable-image'
+import { dateLabel, makeQrDataUrl, maskMemberName, popupPosterSvg, renderPng, safeHttpsUrl, saveFile, shareImage, stableShareId } from '@/lib/shareable-image'
 import { useMemberReferralCode } from '@/lib/member-referral-code'
 import { withReferralCode } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
@@ -122,7 +122,7 @@ function WithdrawalRewardPoster({
   const status = String(certificate?.status ?? withdrawal.status ?? 'Processing')
   const verified = preview ? true : certificateIsVerified(certificate?.is_verified, status)
   const signedUrl = preview ? null : verified ? safeHttpsUrl(certificate?.signed_share_url ?? certificate?.share_url) : null
-  const holder = certificate?.masked_member_name ?? certificate?.member_alias ?? (memberName.trim() || 'Madallion member')
+  const holder = maskMemberName(certificate?.masked_member_name ?? certificate?.member_alias ?? memberName)
   const reference = String(
     certificate?.reference ?? certificate?.payout_reference ?? withdrawal.reference ?? 'Ledger entry',
   ).slice(0, 34)
@@ -331,7 +331,7 @@ function WithdrawalRewardPoster({
                   Withdrawal
                 </span>
                 <span className="-ml-2 rotate-3 rounded-md bg-[#b9f47f] px-4 py-1.5 text-lg font-black uppercase tracking-tight text-[#06130F] shadow-xl">
-                  paid
+                  {titleCase(status)}
                 </span>
               </div>
 

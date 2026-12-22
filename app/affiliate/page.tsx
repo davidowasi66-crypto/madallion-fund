@@ -28,6 +28,7 @@ import { ReferralDownlinePanel } from '@/components/referral-downline-panel'
 import { ReferralShareActions } from '@/components/referral-share-actions'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
 import { SITE_URL } from '@/lib/site-url'
+import { maskMemberName } from '@/lib/shareable-image'
 
 const money = (value: unknown) =>
   `${(Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString('en-US', {
@@ -319,8 +320,9 @@ export default function AffiliatePage() {
                 {data.rows.map((row, index) => {
                   const rank = Number(row.rank ?? index + 1)
                   const alias = row.display_name ?? row.displayName ?? row.alias ?? row.public_name
-                  const displayName =
-                    typeof alias === 'string' && alias.trim() ? alias.trim() : `Member ${rank}`
+                  const displayName = maskMemberName(
+                    typeof alias === 'string' && alias.trim() ? alias.trim() : `Member ${rank}`,
+                  )
                   const referrals = Number(row.referrals ?? row.referral_count ?? row.total_referrals ?? 0)
                   const earned = row.referral_earned ?? row.commission_earned ?? row.total_earned ?? 0
                   return (

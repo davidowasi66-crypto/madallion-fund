@@ -25,7 +25,7 @@ const planBandMaximum = (target: Partial<Plan> | null | undefined, minimum: numb
 }
 
 export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[]; sourceNote?: string }) {
-  const { data: catalogue } = useSWR(PLANS_KEY, getPlans, antiThrottleSwrConfig)
+  const { data: catalogue } = useSWR(plansProp?.length ? null : PLANS_KEY, getPlans, antiThrottleSwrConfig)
   const { fees } = usePublicFees()
   const plans = plansProp?.length ? plansProp : catalogue?.plans ?? []
   const [amount, setAmount] = useState(0)
@@ -104,13 +104,20 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
       : payoutMode === 'monthly'
         ? settlementDayShortLabel(plan)
         : maturity
-  const openedLabel = useMemo(() => new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }), [])
+  const [openedLabel, setOpenedLabel] = useState('')
+  useEffect(() => {
+    setOpenedLabel(new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }))
+  }, [])
+  const firstPolygonFeeText =
+    fees.first_withdrawal_polygon.rate_pct === 0
+      ? 'First Polygon withdrawal is free.'
+      : `First Polygon withdrawal fee is ${formatPercent(fees.first_withdrawal_polygon.rate_pct)}% from ${fees.first_withdrawal_polygon.min_usdt} USDT.`
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
   const earlyExitText =
     plan?.early_exit_allowed === false
-      ? 'Early exit is not available on this plan. First Polygon withdrawal is free.'
-      : `Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days, with a ${formatPercent(fees.early_exit_pct)}% penalty on the amount you exit. First Polygon withdrawal is free.`
+      ? `Early exit is not available on this plan. ${firstPolygonFeeText}`
+      : `Liquidity: exit up to 30% of the original principal once after day 7 and before the final 7 days, with a ${formatPercent(fees.early_exit_pct)}% penalty on the amount you exit. ${firstPolygonFeeText}`
 
   function choosePlan(index: number) {
     const nextPlan = plans[index]
@@ -299,7 +306,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
                 <span>Reinvest at maturity</span>
               </label>
               <p className="plan-muted mt-1 text-[11px] leading-4">
-                Principal returns automatically at maturity. Turn this on only if you want to repeat the term.
+                {principalReturned ? 'Principal returns automatically at maturity.' : 'Principal is not returned at maturity under this plan; income is paid per plan terms.'} Turn this on only if you want to repeat the term.
                 Interest stays simple and is earned on the principal for the full period.
               </p>
               {reinvest && (
@@ -409,7 +416,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
           </p>
           <p className="plan-muted text-[10px] leading-4">
             Estimate only. Interest accrues daily and is settled on the plan cadence. Positions run to maturity.
-            Principal returns automatically at maturity. Actual crediting follows your ledger terms.{' '}
+            {principalReturned ? 'Principal returns automatically at maturity.' : 'Principal is not returned at maturity under this plan; income is paid per plan terms.'} Actual crediting follows your ledger terms.{' '}
             {sourceNote ?? 'Figures follow the current plan catalogue.'}
           </p>
         </div>

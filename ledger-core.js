@@ -18,6 +18,11 @@ function getConfig(env = process.env) {
   const feeRate = EARLY_WITHDRAWAL_FEE_RATE
   const lockDays = envNumber(env, 'LOCK_PERIOD_DAYS', 30)
   if (lockDays < 0) throw new Error('LOCK_PERIOD_DAYS must be >= 0')
+  const coldSplit = envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8)
+  const hotSplit = envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2)
+  if (coldSplit < 0 || hotSplit < 0 || Math.abs(coldSplit + hotSplit - 1) > 1e-6) {
+    throw new Error('CRYPTAPI_COLD_SPLIT and CRYPTAPI_HOT_SPLIT must be non-negative and sum to 1.0')
+  }
   return {
     feeRate,
     lockDays,
@@ -48,7 +53,7 @@ function getConfig(env = process.env) {
       vaultAddressByNetwork: {
         BSC: env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CC_VAULT_ADDRESS_TRON,
-        ERC20: env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
+        ERC20: env.CC_VAULT_ADDRESS_ERC20,
         POLYGON: env.CC_VAULT_ADDRESS_POLYGON,
       },
     },
@@ -62,17 +67,17 @@ function getConfig(env = process.env) {
       coldWalletByNetwork: {
         BSC: env.CRYPTAPI_COLD_WALLET_BSC,
         TRON: env.CRYPTAPI_COLD_WALLET_TRON,
-        ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM || env.CRYPTAPI_COLD_WALLET_BSC,
+        ERC20: env.CRYPTAPI_COLD_WALLET_ERC20 || env.CRYPTAPI_COLD_WALLET_ETHEREUM,
         POLYGON: env.CRYPTAPI_COLD_WALLET_POLYGON,
       },
       hotWalletByNetwork: {
         BSC: env.CRYPTAPI_HOT_WALLET_BSC || env.CC_VAULT_ADDRESS_BSC,
         TRON: env.CRYPTAPI_HOT_WALLET_TRON || env.CC_VAULT_ADDRESS_TRON,
-        ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20 || env.CC_VAULT_ADDRESS_BSC,
+        ERC20: env.CRYPTAPI_HOT_WALLET_ERC20 || env.CC_VAULT_ADDRESS_ERC20,
         POLYGON: env.CRYPTAPI_HOT_WALLET_POLYGON || env.CC_VAULT_ADDRESS_POLYGON,
       },
-      coldSplit: envNumber(env, 'CRYPTAPI_COLD_SPLIT', 0.8),
-      hotSplit: envNumber(env, 'CRYPTAPI_HOT_SPLIT', 0.2),
+      coldSplit,
+      hotSplit,
       tickerByNetwork: {
         BSC: env.CRYPTAPI_TICKER_BSC || 'bep20/usdt',
         TRON: env.CRYPTAPI_TICKER_TRON || 'trc20/usdt',
@@ -153,9 +158,12 @@ function cryptapiPayoutAddress(cfg, network) {
   const cold = coldWalletAddressFor(cfg, network)
   const hot = hotWalletAddressFor(cfg, network)
   if (cold && hot && cold !== hot) {
-    const coldSplit = Number(cfg.cryptapi.coldSplit ?? 0.8).toFixed(4)
-    const hotSplit = Number(cfg.cryptapi.hotSplit ?? 0.2).toFixed(4)
-    return `${coldSplit}@${cold}|${hotSplit}@${hot}`
+    const coldValue = Number(cfg.cryptapi.coldSplit ?? 0.8)
+    const hotValue = Number(cfg.cryptapi.hotSplit ?? 0.2)
+    if (!Number.isFinite(coldValue) || !Number.isFinite(hotValue) || Math.abs(coldValue + hotValue - 1) > 1e-6) {
+      throw new Error('CRYPTAPI_COLD_SPLIT and CRYPTAPI_HOT_SPLIT must sum to 1.0')
+    }
+    return `${coldValue.toFixed(4)}@${cold}|${hotValue.toFixed(4)}@${hot}`
   }
   return cold || hot || vaultAddressFor(cfg, network)
 }

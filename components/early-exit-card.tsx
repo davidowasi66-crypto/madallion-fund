@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, ArrowDownToLine, CheckCircle2, ChevronDown } from 'lucide-react'
 import type { Investment, Plan } from '@/lib/investment-api'
 import { requestEarlyExit, type EarlyExitResult } from '@/lib/investment-controls-api'
@@ -35,6 +35,7 @@ export function EarlyExitCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<EarlyExitResult | null>(null)
+  const idempotencyKey = useRef<string | null>(null)
 
   const principal = Math.max(0, Number(investment.principal) || 0)
   const principalMinor = Math.round(principal * 100)
@@ -45,7 +46,7 @@ export function EarlyExitCard({
   )
   const maxExitMinor = Math.floor(originalPrincipalMinor * MAX_ORIGINAL_SHARE)
   const accruedMinor = Math.max(0, Math.round((Number(investment.accrued_total) || 0) * 100))
-  const settledMinor = Math.max(0, metadataNumber(metadata.settled_interest_total) ?? accruedMinor)
+  const settledMinor = Math.max(0, metadataNumber(metadata.settled_interest_total) ?? 0)
   const unpaidAccruedMinor = Math.max(0, accruedMinor - settledMinor)
   const partialExitTaken = metadata.partial_exit_taken === true
 
@@ -111,11 +112,11 @@ export function EarlyExitCard({
     setError('')
     setResult(null)
     try {
-      const idempotencyKey =
+      idempotencyKey.current ??=
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `early-exit-${investment.id}-${Date.now()}`
-      const response = await requestEarlyExit(investment.id!, exitMinor, 'member_request', idempotencyKey)
+      const response = await requestEarlyExit(investment.id!, exitMinor, 'member_request', idempotencyKey.current)
       if (!response) {
         setError('Early exit is not available yet. Please try again later.')
         return
@@ -126,6 +127,7 @@ export function EarlyExitCard({
       }
       setResult(response)
       setAmount('')
+      idempotencyKey.current = null
       onExited?.(response)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The ledger could not complete this early exit.')

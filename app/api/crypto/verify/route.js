@@ -2,12 +2,17 @@ import { NextResponse } from 'next/server'
 import ordersModule from '../../../../crypto-orders.js'
 import adminAlertModule from '../../../../admin-alert.js'
 import { getXanoSessionUser, isAdminRole } from '../../../../lib/xano-session'
+import { xanoGroupBase } from '../../../../lib/xano-server'
 
 const { createOrderStore } = ordersModule
 const { storeAdminAlert } = adminAlertModule
 
 function xanoOrigin() {
-  return String(process.env.XANO_BASE_URL || '').trim().replace(/\/+$/, '').replace(/\/api:[^/]+$/, '')
+  try {
+    return xanoGroupBase('dKuEO75q')
+  } catch {
+    return ''
+  }
 }
 
 function metadataOf(order) {

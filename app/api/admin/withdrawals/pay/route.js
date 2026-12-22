@@ -2,21 +2,20 @@ import { NextResponse } from 'next/server'
 import ledgerCore from '../../../../../ledger-core.js'
 import cryptoChiefClientModule from '../../../../../crypto-chief-client.js'
 import adminAlertModule from '../../../../../admin-alert.js'
+import { getXanoSessionUser, isAdminRole } from '../../../../../lib/xano-session'
+import { publicBaseUrl } from '../../../../../lib/telegram-broadcast'
+import { xanoGroupBase } from '../../../../../lib/xano-server'
 
 const { getConfig, vaultAddressFor, cryptoChiefNetworkFor, tokenContractFor } = ledgerCore
 const { createCryptoChiefClient } = cryptoChiefClientModule
 const { buildTopupAlert, storeAdminAlert } = adminAlertModule
 
-const SESSION_COOKIE = 'madallion_xano_session'
-
 function adminBase() {
-  return String(process.env.XANO_ADMIN_URL || '').trim().replace(/\/+$/, '')
-}
-
-function sessionToken(request) {
-  const cookie = request.cookies?.get?.(SESSION_COOKIE)?.value
-  if (cookie) return cookie
-  return (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
+  try {
+    return `${xanoGroupBase('yYNRHo4K')}/api:yYNRHo4K`
+  } catch {
+    return ''
+  }
 }
 
 async function xano(path, token, body) {
@@ -27,6 +26,7 @@ async function xano(path, token, body) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   })
   const text = await res.text()
   let payload = null
@@ -47,8 +47,10 @@ function maskAddress(address) {
 }
 
 export async function POST(request) {
-  const token = sessionToken(request)
-  if (!token) return NextResponse.json({ error: 'Admin session required' }, { status: 401 })
+  const session = await getXanoSessionUser(request)
+  if (!session) return NextResponse.json({ error: 'Admin session required' }, { status: 401 })
+  if (!isAdminRole(session.user.role)) return NextResponse.json({ error: 'Admin role required' }, { status: 403 })
+  const token = session.token
 
   let input = {}
   try { input = await request.json() } catch { input = {} }
@@ -186,7 +188,7 @@ export async function POST(request) {
       let delivered = false
       try {
         const secret = String(process.env.TELEGRAM_BROADCAST_SECRET || '').trim()
-        const response = await fetch(`${new URL(request.url).origin}/api/telegram/broadcast`, {
+        const response = await fetch(`${publicBaseUrl()}/api/telegram/broadcast`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -198,6 +200,7 @@ export async function POST(request) {
           },
           body: JSON.stringify(payload),
           cache: 'no-store',
+          signal: AbortSignal.timeout(10_000),
         })
         delivered = response.ok
         if (!response.ok) {

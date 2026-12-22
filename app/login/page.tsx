@@ -49,10 +49,7 @@ function LoginForm() {
         return
       }
       const session = await xanoLogin(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
-      saveXanoSession(session)
       setState({ ok: true, session })
-      const next = searchParams.get('next')
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard')
     } catch (error) {
       human.reset()
       setState({ ok: false, error: authSafeError(error, 'Unable to sign in. Check your email and password.') })

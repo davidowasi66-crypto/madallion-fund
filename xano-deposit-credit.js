@@ -25,11 +25,11 @@ function originOf(...keys) {
 }
 
 function adminOrigin() {
-  return originOf('XANO_ADMIN_URL', 'NEXT_PUBLIC_XANO_ADMIN_URL', 'xanoAdminUrl')
+  return originOf('XANO_ADMIN_URL', 'xanoAdminUrl')
 }
 
 function authOrigin() {
-  return originOf('XANO_AUTH_URL', 'NEXT_PUBLIC_XANO_AUTH_URL')
+  return originOf('XANO_AUTH_URL')
 }
 
 function isXanoAdminConfigured() {
@@ -86,6 +86,35 @@ async function getAdminToken(fetchImpl = fetch) {
   return token
 }
 
+async function defaultAdminGet(path) {
+  const origin = adminOrigin()
+  if (!origin) throw new Error('XANO_ADMIN_URL is not configured')
+  const token = await getAdminToken()
+  const res = await fetch(`${origin}/api:yYNRHo4K${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  let body = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    body = text
+  }
+  if (!res.ok) throw new Error(`Xano ${path} failed: ${res.status}`)
+  return body
+}
+
+function rowsFrom(value) {
+  if (Array.isArray(value)) return value
+  const body = unwrap(value)
+  for (const candidate of [body.items, body.deposits, body.data, body.rows]) {
+    if (Array.isArray(candidate)) return candidate
+  }
+  return []
+}
+
 async function defaultAdminRequest(path, payload) {
   const origin = adminOrigin()
   if (!origin) throw new Error('XANO_ADMIN_URL is not configured')
@@ -94,6 +123,7 @@ async function defaultAdminRequest(path, payload) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
   })
   const text = await res.text()
   let body = null
@@ -135,6 +165,7 @@ function explorerUrl(network, txid) {
  */
 async function creditConfirmedDeposit(input, deps = {}) {
   const adminRequest = deps.adminRequest ?? defaultAdminRequest
+  const adminGet = deps.adminGet ?? defaultAdminGet
 
   const userId = Number(input.userId)
   if (!Number.isFinite(userId) || userId <= 0) throw new Error(`invalid user id: ${input.userId}`)
@@ -152,19 +183,50 @@ async function creditConfirmedDeposit(input, deps = {}) {
   const proofUrl = input.proofUrl ?? explorerUrl(input.network, input.txid)
   const channel = deps.channel ?? (firstEnv('CRYPTAPI_DEPOSIT_CHANNEL') || 'other')
 
-  const recorded = unwrap(
-    await adminRequest('/fn_admin_record_deposit', {
-      p_user_id: userId,
-      p_amount: amount,
-      p_channel: channel,
-      p_partner_name: deps.partnerName ?? 'CryptAPI',
-      ...(input.txid ? { p_partner_reference: input.txid } : {}),
-      ...(proofUrl ? { p_proof_url: proofUrl } : {}),
-      p_note: note,
-    }),
-  )
+  let depositId = deps.depositId
+  let existingStatus = ''
+  if (!depositId && input.txid) {
+    try {
+      const pending = await adminGet('/fn_admin_pending?p_kind=deposits&per_page=100')
+      const existing = rowsFrom(pending).find((row) => {
+        const reference = row.partner_reference ?? row.tx_hash ?? row.gateway_ref ?? row.txid
+        return reference != null && String(reference) === String(input.txid)
+      })
+      if (existing?.id != null) {
+        depositId = existing.id
+        existingStatus = String(existing.status ?? '').toLowerCase()
+      }
+    } catch {
+      // Fall through to recording if the lookup is unavailable.
+    }
+  }
+  if (depositId && /approved|credited|settled|completed|paid/.test(existingStatus)) {
+    return {
+      deposit_id: depositId,
+      reference: input.txid,
+      status: existingStatus,
+      already_processed: true,
+    }
+  }
+  if (depositId && /rejected|failed|cancelled|canceled|expired/.test(existingStatus)) {
+    throw new Error(`deposit ${depositId} is ${existingStatus}`)
+  }
 
-  const depositId = recorded.deposit_id ?? recorded.id
+  let recorded = {}
+  if (!depositId) {
+    recorded = unwrap(
+      await adminRequest('/fn_admin_record_deposit', {
+        p_user_id: userId,
+        p_amount: amount,
+        p_channel: channel,
+        p_partner_name: deps.partnerName ?? 'CryptAPI',
+        ...(input.txid ? { p_partner_reference: input.txid } : {}),
+        ...(proofUrl ? { p_proof_url: proofUrl } : {}),
+        p_note: note,
+      }),
+    )
+    depositId = recorded.deposit_id ?? recorded.id
+  }
   if (!depositId) throw new Error('Xano did not return a deposit id')
 
   if (deps.autoApprove === false) {

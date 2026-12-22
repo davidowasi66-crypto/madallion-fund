@@ -55,6 +55,12 @@ async function sendNotices(now: number) {
   const windowDays = Math.max(1, Number(process.env.MATURITY_NOTICE_WINDOW_DAYS ?? 14) || 14)
   const milestones = parseMilestones(process.env.MATURITY_NOTICE_MILESTONES)
   const dateLabel = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'Africa/Lagos' })
+  const lagosDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' })
+  const lagosDay = (value: number) => {
+    const parts = lagosDate.formatToParts(new Date(value))
+    const part = (type: string) => Number(parts.find((item) => item.type === type)?.value)
+    return Math.floor(Date.UTC(part('year'), part('month') - 1, part('day')) / 86_400_000)
+  }
   const results: Array<Record<string, unknown>> = []
   let checked = 0
   let due = 0
@@ -80,7 +86,7 @@ async function sendNotices(now: number) {
       continue
     }
 
-    const days = Math.ceil((maturity - now) / 86_400_000)
+    const days = lagosDay(maturity) - lagosDay(now)
     if (days < 0 || days > windowDays || (milestones.length && !milestones.includes(days))) {
       skipped += 1
       continue
@@ -96,6 +102,8 @@ async function sendNotices(now: number) {
 
     due += 1
     const planName = String(investment.plan?.name ?? investment.plan_name ?? 'your investment')
+    const autoReinvest = investment.auto_reinvest === true || investment.auto_reinvest === 1 || investment.auto_reinvest === 'true' ||
+      investment.plan?.auto_reinvest === true || investment.metadata?.auto_reinvest === true
     const noticeKey = `maturity-notice:${investmentId}:${maturity}:${days}`
     const claim = await claimNotice(noticeKey, 60 * 60 * 24 * 45)
     if (claim === 'duplicate') {
@@ -113,7 +121,7 @@ async function sendNotices(now: number) {
           body: JSON.stringify({
             user_id: userId,
             title: `Maturity in ${days} ${days === 1 ? 'day' : 'days'}`,
-            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT will return to your wallet automatically. No action is needed.`,
+            message: `${planName} matures on ${dateLabel.format(new Date(maturity))}. ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT ${autoReinvest ? `is set to reinvest into ${planName} at maturity.` : 'will return to your wallet automatically.'} No action is needed.`,
             type: 'maturity',
             icon: 'calendar',
             action_url: '/dashboard/investments',
@@ -123,7 +131,8 @@ async function sendNotices(now: number) {
               maturity_at: maturity,
               estimated_payout: amount,
               milestone_days: days,
-              auto_return: true,
+              auto_return: !autoReinvest,
+              auto_reinvest: autoReinvest,
               source: 'schedule',
               notice_key: noticeKey,
             },

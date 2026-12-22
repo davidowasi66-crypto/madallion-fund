@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getXanoSessionUser } from '@/lib/xano-session'
+import { getXanoSessionUser, publicSessionUser } from '@/lib/xano-session'
 import { xanoServerRequest } from '@/lib/xano-server'
 
 export const dynamic = 'force-dynamic'
@@ -28,10 +28,8 @@ export async function GET(request: NextRequest) {
   if (transactions.status === 'rejected') errors.transactions = transactions.reason instanceof Error ? transactions.reason.message : 'Transactions unavailable'
   if (investments.status === 'rejected') errors.investments = investments.reason instanceof Error ? investments.reason.message : 'Investments unavailable'
 
-  const { password: _password, password_reset: _passwordReset, ...profile } = session.user as Record<string, unknown>
-
   const body = {
-    profile,
+    profile: publicSessionUser(session.user),
     accounts: accounts.status === 'fulfilled' ? accounts.value : null,
     transactions: transactions.status === 'fulfilled' ? transactions.value : null,
     investments: investments.status === 'fulfilled' ? investments.value : null,

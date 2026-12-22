@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { normalizePlan, unwrapList, type Plan } from '@/lib/investment-api'
-import { getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
+import { xanoServerRequest } from '@/lib/xano-server'
 
 function publicPlansUrl(): string {
-  return (process.env.XANO_PUBLIC_PLANS_URL ?? process.env.NEXT_PUBLIC_XANO_PUBLIC_PLANS_URL ?? '').trim()
+  return (process.env.XANO_PUBLIC_PLANS_URL ?? '').trim()
 }
 
 function normalizeCatalogue(payload: unknown): Plan[] {
@@ -35,11 +35,10 @@ async function publicCatalogue(url: string): Promise<Plan[]> {
   return plans
 }
 
-async function serviceCatalogue(): Promise<Plan[]> {
+async function ledgerCatalogue(): Promise<Plan[]> {
   if (servicePlans && Date.now() - servicePlans.at < SERVICE_PLANS_TTL_MS) return servicePlans.plans
   try {
-    const token = await getXanoServiceToken().catch(() => '')
-    const plans = normalizeCatalogue(await xanoServerRequest('ledger-api', '/public/plans', token))
+    const plans = normalizeCatalogue(await xanoServerRequest('ledger-api', '/public/plans', ''))
     if (plans.length) servicePlans = { at: Date.now(), plans }
     return plans
   } catch {
@@ -61,7 +60,7 @@ export async function GET() {
     } catch {}
   }
 
-  const plans = await serviceCatalogue()
+  const plans = await ledgerCatalogue()
   if (plans.length) {
     return NextResponse.json(
       { plans, source: 'live', updated_at: new Date().toISOString() },

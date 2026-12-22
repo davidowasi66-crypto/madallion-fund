@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { escapeTelegramHtml, publicBaseUrl, sendTelegramMessage } from '@/lib/telegram-broadcast'
+import { xanoGroupBase } from '@/lib/xano-server'
 
 const SESSION_COOKIE = 'madallion_xano_session'
 
@@ -10,26 +11,35 @@ function sessionToken(request: NextRequest): string {
 }
 
 function authBase(): string {
-  return String(process.env.XANO_AUTH_URL ?? process.env.NEXT_PUBLIC_XANO_AUTH_URL ?? '').trim().replace(/\/+$/, '')
+  try {
+    return xanoGroupBase('r2YmAApr')
+  } catch {
+    return ''
+  }
 }
 
 async function isAdmin(token: string): Promise<boolean> {
   const base = authBase()
   if (!base) return false
-  const response = await fetch(`${base}/api:r2YmAApr/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  })
-  if (!response.ok) return false
-  const payload = await response.json().catch(() => null)
-  const role = String(
-    payload?.role ??
-    payload?.user?.role ??
-    payload?.data?.role ??
-    payload?.data?.user?.role ??
-    '',
-  ).toLowerCase()
-  return role === 'admin' || role === 'superadmin'
+  try {
+    const response = await fetch(`${base}/api:r2YmAApr/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return false
+    const payload = await response.json().catch(() => null)
+    const role = String(
+      payload?.role ??
+      payload?.user?.role ??
+      payload?.data?.role ??
+      payload?.data?.user?.role ??
+      '',
+    ).toLowerCase()
+    return role === 'admin' || role === 'superadmin'
+  } catch {
+    return false
+  }
 }
 
 function shareIntent(url: string, caption: string): string {
@@ -42,6 +52,9 @@ export async function POST(request: NextRequest) {
   if (!(await isAdmin(token))) return NextResponse.json({ error: 'Admin role required' }, { status: 403 })
 
   const input = await request.json().catch(() => null) as Record<string, unknown> | null
+  if (input?.verified !== true) {
+    return NextResponse.json({ error: 'Only verified certificates can be broadcast' }, { status: 403 })
+  }
   const rawUrl = typeof input?.url === 'string' ? input.url.trim() : ''
   const caption = typeof input?.caption === 'string' ? input.caption.trim().slice(0, 1000) : ''
   if (!rawUrl) return NextResponse.json({ error: 'A certificate URL is required' }, { status: 400 })
