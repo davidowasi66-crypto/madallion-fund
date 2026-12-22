@@ -13,14 +13,15 @@
  * to use the .env lock value, or plain `node test-ledger-flow.js` for the default.
  */
 
+const assert = require('node:assert/strict')
 const crypto = require('node:crypto')
 const { getConfig, round6, DAY_MS, EARLY_WITHDRAWAL_FEE_BPS } = require('./ledger-core')
 const { handleWithdrawRequest } = require('./xano-withdraw-handler')
 const { handleDepositWebhook } = require('./xano-webhook-handler')
 const { signRequest } = require('./crypto-chief-client')
 const { createCryptApiClient } = require('./cryptapi-client')
-const { handleCryptApiWebhook } = require('./cryptapi-webhook-handler')
-const { creditConfirmedDeposit } = require('./xano-deposit-credit')
+const { handleCryptApiWebhook, nonceRecord } = require('./cryptapi-webhook-handler')
+const { creditConfirmedDeposit, tokenExpired } = require('./xano-deposit-credit')
 
 const cfg = getConfig()
 // A representative plan term. The lock ends at the plan's maturity.
@@ -368,6 +369,23 @@ async function main() {
   })
   check('replay is not double-credited', replay.reason === 'already_processed' && creditedDeposits.length === 1)
 
+  let processingMarked = false
+  await assert.rejects(
+    handleCryptApiWebhook({
+      rawBody: callbackBody,
+      signatureB64: callbackSig,
+      payload: callbackPayload,
+      deps: {
+        ...cryptapiWebhookDeps,
+        wasProcessed: () => false,
+        creditDeposit: async () => ({ status: 'processing' }),
+        markProcessed: () => { processingMarked = true },
+      },
+    }),
+    /still processing/,
+  )
+  check('a processing credit is not marked processed', processingMarked === false)
+
   const badSig = await handleCryptApiWebhook({
     rawBody: `${callbackBody}&x=1`,
     signatureB64: callbackSig,
@@ -399,8 +417,16 @@ async function main() {
     throw new Error(`unexpected ${path}`)
   }
   const credit = await creditConfirmedDeposit(
-    { userId: 9, amount: 99, txid: 'tx1', network: 'TRC20', orderId: 'ord1', maturityAt: planMaturity },
+    { userId: 9, amount: 99, txid: 'tx1', network: 'TRC20', orderId: 'ord1', asset: 'USDC', maturityAt: planMaturity },
     { adminRequest: fakeAdminRequest, adminGet: async () => [] },
+  )
+  const nonce = nonceRecord(
+    { nonce: 'n1', user_id: 9, order_id: 'ord-1', network: 'TRC20', asset: 'usdc', maturity_at: planMaturity },
+    'fallback-order',
+  )
+  check(
+    'nonce record keeps the order link and asset',
+    nonce.order_id === 'ord-1' && nonce.currency === 'USDC',
   )
   console.log(`\n=== XANO LEDGER CREDIT ===`)
   check(
@@ -408,6 +434,7 @@ async function main() {
     xanoCalls[0].path === '/fn_admin_record_deposit' &&
       xanoCalls[0].payload.p_user_id === 9 &&
       xanoCalls[0].payload.p_amount === 99 &&
+      xanoCalls[0].payload.p_currency === 'USD' &&
       xanoCalls[0].payload.p_partner_reference === 'tx1',
   )
   check(
@@ -442,6 +469,121 @@ async function main() {
     },
   )
   check('an approved deposit is not credited twice', replayedDeposit.already_processed === true && replayedDeposit.deposit_id === 88)
+
+  const recoveryCalls = []
+  let approvalAttempts = 0
+  const flakyAdmin = async (path, payload) => {
+    recoveryCalls.push({ path, payload })
+    if (path === '/fn_admin_record_deposit') {
+      return { data: { success: true, deposit_id: 101, reference: 'dep-101', status: 'pending' } }
+    }
+    if (path === '/fn_approval_decision') {
+      approvalAttempts += 1
+      if (approvalAttempts === 1) {
+        const error = new Error('approval timeout')
+        error.status = 502
+        throw error
+      }
+      return { data: { success: true, decision: 'approved' } }
+    }
+    throw new Error(`unexpected ${path}`)
+  }
+  let recordedDepositId = null
+  await assert.rejects(
+    creditConfirmedDeposit(
+      { userId: 9, amount: 99, txid: 'tx-flaky', network: 'TRC20', asset: 'USDC' },
+      { adminRequest: flakyAdmin, adminGet: async () => [], onRecorded: async (id) => { recordedDepositId = id } },
+    ),
+    /approval timeout/,
+  )
+  check('a failed approval leaves a persisted deposit id', recordedDepositId === 101)
+  const recovered = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-flaky', network: 'TRC20', asset: 'USDC' },
+    { adminRequest: flakyAdmin, adminGet: async () => [], depositId: recordedDepositId },
+  )
+  check('retry approves the recorded deposit without recording again', recovered.deposit_id === 101 && recoveryCalls.filter((call) => call.path === '/fn_admin_record_deposit').length === 1)
+
+  await assert.rejects(
+    creditConfirmedDeposit(
+      { userId: 9, amount: 99, txid: 'tx-lookup-down', network: 'TRC20' },
+      { adminRequest: async () => { throw new Error('unexpected record') }, adminGet: async () => { throw new Error('xano unavailable') } },
+    ),
+    /refusing to record a duplicate/,
+  )
+  check('lookup failure fails closed instead of recording a duplicate', true)
+
+  const duplicateCalls = []
+  const duplicateAdmin = async (path, payload) => {
+    duplicateCalls.push({ path, payload })
+    if (path === '/fn_admin_record_deposit') {
+      const error = new Error('Duplicate partner reference')
+      error.status = 409
+      throw error
+    }
+    if (path === '/fn_approval_decision') return { data: { success: true, decision: 'approved' } }
+    throw new Error(`unexpected ${path}`)
+  }
+  const duplicate = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-duplicate', network: 'TRC20' },
+    { adminRequest: duplicateAdmin, adminGet: async () => [{ id: 102, partner_reference: 'tx-duplicate', status: 'pending' }] },
+  )
+  check('a duplicate-reference response reuses the pending deposit', duplicate.deposit_id === 102 && duplicateCalls.filter((call) => call.path === '/fn_approval_decision').length === 1)
+
+  const uniqueCalls = []
+  const uniqueAdmin = async (path) => {
+    uniqueCalls.push(path)
+    if (path === '/fn_admin_record_deposit') {
+      const error = new Error('duplicate key value violates unique constraint "deposits_partner_reference_key"')
+      error.status = 500
+      throw error
+    }
+    if (path === '/fn_approval_decision') return { data: { success: true, decision: 'approved' } }
+    throw new Error(`unexpected ${path}`)
+  }
+  const unique = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-unique', network: 'TRC20' },
+    { adminRequest: uniqueAdmin, adminGet: async () => [{ id: 103, partner_reference: 'tx-unique', status: 'pending' }] },
+  )
+  check('a unique-constraint response reuses the pending deposit', unique.deposit_id === 103 && uniqueCalls.filter((path) => path === '/fn_approval_decision').length === 1)
+
+  let approvedLookupCalls = 0
+  const approvedDuplicate = await creditConfirmedDeposit(
+    { userId: 9, amount: 99, txid: 'tx-approved-duplicate', network: 'TRC20' },
+    {
+      adminRequest: async (path) => {
+        if (path === '/fn_admin_record_deposit') {
+          const error = new Error('duplicate key value violates unique constraint')
+          error.status = 500
+          throw error
+        }
+        throw new Error(`unexpected ${path}`)
+      },
+      adminGet: async () => {
+        approvedLookupCalls += 1
+        return approvedLookupCalls === 1 ? [] : [{ id: 105, partner_reference: 'tx-approved-duplicate', status: 'approved' }]
+      },
+    },
+  )
+  check('an approved duplicate is found after the pending lookup misses', approvedDuplicate.deposit_id === 105 && approvedDuplicate.already_processed === true)
+
+  let processingDepositId = null
+  const processingAdmin = async (path) => {
+    if (path === '/fn_admin_record_deposit') return { data: { success: true, deposit_id: 104, reference: 'dep-104', status: 'pending' } }
+    if (path === '/fn_approval_decision') return { data: { success: true, status: 'processing' } }
+    throw new Error(`unexpected ${path}`)
+  }
+  await assert.rejects(
+    creditConfirmedDeposit(
+      { userId: 9, amount: 99, txid: 'tx-processing', network: 'TRC20' },
+      { adminRequest: processingAdmin, adminGet: async () => [], onRecorded: async (id) => { processingDepositId = id } },
+    ),
+    (error) => error.status === 202 && error.retryable === true && /still processing/.test(error.message),
+  )
+  check('a processing approval is not reported as credited', processingDepositId === 104)
+
+  const expiredToken = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).toString('base64url')}.x`
+  check('expired admin JWTs are detected', tokenExpired(expiredToken) === true)
+  check('opaque admin tokens are not treated as expired', tokenExpired('opaque-token') === false)
 
   console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`)
   process.exit(failures === 0 ? 0 : 1)

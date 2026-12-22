@@ -2,7 +2,7 @@ import { xanoAdminFunctionRequest, xanoPaymentRequest, xanoRequest } from '@/lib
 import { isPendingRoute } from '@/lib/pending-route'
 import { fromMinorUnits, normalizeLedgerAccount, normalizeLedgerTransaction } from '@/lib/xano-client'
 import { getPublicPlans } from '@/lib/api'
-import { isTrialPlan, normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
+import { normalizePayoutMode, type PayoutMode } from '@/lib/payout-cadence'
 import type { CryptoNetwork, PayoutDestinationInput, Stablecoin } from '@/lib/stablecoins'
 
 export type PlanSoftLimit = {
@@ -30,7 +30,6 @@ export type Plan = {
   max_referrals?: number
   min_referral_amount?: number
   one_time?: boolean
-  is_trial?: boolean
   duration_days: number
   min_amount?: number
   max_amount?: number
@@ -67,6 +66,7 @@ export type Investment = {
   plan_name?: string
   principal: number
   accrued_total?: number
+  settled_interest_total?: number
   net_accrued_total?: number
   earned_today?: number
   earned_today_as_of?: number | string
@@ -172,11 +172,6 @@ export const normalizePlan = (row: any): Plan | null => {
     if (value === false || value === 'false' || value === 0 || value === '0') return false
     return undefined
   }
-  const isTrial = isTrialPlan({
-    id: typeof row.id === 'number' ? row.id : undefined,
-    name,
-    is_trial: boolField(row.is_trial ?? metadata.is_trial),
-  })
   return {
     id: typeof row.id === 'number' ? row.id : undefined,
     name,
@@ -191,8 +186,7 @@ export const normalizePlan = (row: any): Plan | null => {
     referral_fee_pct: numberField(row.referral_fee_pct ?? metadata.referral_fee_pct),
     max_referrals: numberField(row.max_referrals ?? metadata.max_referrals),
     min_referral_amount: numberField(row.min_referral_amount ?? metadata.min_referral_amount),
-    one_time: isTrial ? true : boolField(row.one_time ?? metadata.one_time),
-    is_trial: isTrial ? true : boolField(row.is_trial ?? metadata.is_trial),
+    one_time: boolField(row.one_time ?? metadata.one_time),
     roi_percent: row.roi_percent == null ? undefined : Number(row.roi_percent),
     duration_days: duration,
     min_amount: cap(row.min_amount ?? row.minimum_amount, metadata.min_amount ?? metadata.minimum_amount, metadata.min_deposit_cents),
@@ -222,7 +216,7 @@ export const normalizePlan = (row: any): Plan | null => {
     settlement_interval_days: numberField(row.settlement_interval_days ?? metadata.settlement_interval_days),
     first_settlement_day: numberField(row.first_settlement_day ?? metadata.first_settlement_day),
     settlement_day_of_month: numberField(row.settlement_day_of_month ?? metadata.settlement_day_of_month),
-    early_exit_allowed: isTrial ? false : (boolField(row.early_exit_allowed ?? metadata.early_exit_allowed) ?? true),
+    early_exit_allowed: boolField(row.early_exit_allowed ?? metadata.early_exit_allowed) ?? true,
     lock_period_days: numberField(row.lock_period_days ?? row.lock_days ?? metadata.lock_period_days),
     capacity: row.capacity == null && row.capacity_amount == null ? undefined : Number(row.capacity ?? row.capacity_amount),
     capacity_used: row.capacity_used == null && row.total_aum == null ? undefined : Number(row.capacity_used ?? row.total_aum),
@@ -279,13 +273,29 @@ export const deletePlan = (id: number) =>
   xanoAdminFunctionRequest(`/fn_admin_plan/${id}`, { method: 'DELETE' })
 
 /** Member investments — include every lifecycle state so the UI can filter it. */
-export const normalizeInvestment = (row: any): Investment => ({
-  ...row,
-  principal: fromMinorUnits(row.principal ?? 0),
-  accrued_total: row.accrued_total == null ? undefined : fromMinorUnits(row.accrued_total),
-  net_accrued_total: row.net_accrued_total == null ? undefined : fromMinorUnits(row.net_accrued_total),
-  earned_today: row.earned_today == null ? undefined : fromMinorUnits(row.earned_today),
-})
+export const normalizeInvestment = (row: any): Investment => {
+  const accrued_total = row.accrued_total == null ? undefined : fromMinorUnits(row.accrued_total)
+  const settled_interest_total =
+    row.settled_interest_total != null
+      ? fromMinorUnits(row.settled_interest_total)
+      : row.metadata?.settled_interest_total != null
+        ? fromMinorUnits(row.metadata.settled_interest_total)
+        : undefined
+  const net_accrued_total =
+    row.net_accrued_total != null
+      ? fromMinorUnits(row.net_accrued_total)
+      : accrued_total != null
+        ? Math.max(0, accrued_total - (settled_interest_total ?? 0))
+        : undefined
+  return {
+    ...row,
+    principal: fromMinorUnits(row.principal ?? 0),
+    accrued_total,
+    settled_interest_total,
+    net_accrued_total,
+    earned_today: row.earned_today == null ? undefined : fromMinorUnits(row.earned_today),
+  }
+}
 
 export const getMyInvestments = async (): Promise<Investment[]> => {
   const paths = [
@@ -325,9 +335,15 @@ export const createInvestment = async (payload: {
   rollover_terms?: 'one_term' | 'continuous' | string
   cancel_before_days?: number
   metadata?: Record<string, unknown>
+  idempotency_key?: string
 }) => {
+  const idempotency_key =
+    payload.idempotency_key ??
+    (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
   try {
-    return await xanoRequest('/api:ledger-api/investments', { method: 'POST', body: JSON.stringify(payload) }, { auth: true })
+    return await xanoRequest('/api:ledger-api/investments', { method: 'POST', body: JSON.stringify({ ...payload, idempotency_key }) }, { auth: true })
   } catch (cause) {
     if (isPendingRoute(cause)) return null
     throw cause
@@ -346,6 +362,7 @@ export type WithdrawalRequest = {
   account_id?: number
   withdrawal_type?: 'first' | 'on_demand'
   is_first_withdrawal?: boolean
+  idempotency_key?: string
 }
 export const requestWithdrawal = (payload: WithdrawalRequest) => xanoPaymentRequest('/withdrawal/request', { method: 'POST', body: JSON.stringify(payload) }, true)
 export type { PayoutDestinationInput }

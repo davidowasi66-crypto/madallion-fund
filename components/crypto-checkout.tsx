@@ -356,7 +356,7 @@ export function CryptoCheckout({
   const smallDeposit = Boolean(preferredNetwork(numeric(amount), network))
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#081c17]/80 p-5 text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,.24)]">
+    <div className="wallet-panel-enter rounded-2xl border border-white/10 bg-[#081c17]/80 p-5 text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,.24)]">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Deposit</p>
@@ -455,7 +455,7 @@ export function CryptoCheckout({
       {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{error}</p>}
 
       {payment && (
-        <div className="mt-5 space-y-4">
+        <div className="wallet-panel-enter mt-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#9EB0A8]">Step 2 · Send and verify</p>
             <button type="button" onClick={resetPayment} className="text-xs font-medium text-[#C7A566] hover:text-[#E7D3A1]">Change amount</button>
@@ -466,7 +466,7 @@ export function CryptoCheckout({
                 <p>Send only {payment.pay_currency ?? payment.currency} on {networkShort}.</p>
                 <p className="text-rose-200/90">Any other asset or network may be lost permanently.</p>
               </div>
-              <div className="flex items-center justify-center rounded-lg bg-white p-2">
+              <div className="wallet-qr-scan flex items-center justify-center rounded-lg bg-white p-2">
                 {qr ? <img referrerPolicy="no-referrer" src={qr} alt="Deposit address QR code" width={224} height={224} /> : null}
               </div>
             </div>
@@ -492,7 +492,7 @@ export function CryptoCheckout({
               <p className="mt-3 text-xs uppercase tracking-wide text-[#72857C]">Exact amount</p>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <p className="text-xl font-semibold text-white">{amountLabel}</p>
-                <button type="button" onClick={() => void copyToClipboard(copyAmountValue, setCopiedAmount)} disabled={!copyAmountValue} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">
+                <button type="button" onClick={() => void copyToClipboard(copyAmountValue, setCopiedAmount)} disabled={!copyAmountValue} className={`inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50 ${copiedAmount ? 'wallet-copy-pop' : ''}`}>
                   {copiedAmount ? <Check size={13} /> : <Copy size={13} />}{copiedAmount ? 'Copied' : 'Copy amount'}
                 </button>
               </div>
@@ -500,7 +500,7 @@ export function CryptoCheckout({
               <p className="text-xs uppercase tracking-wide text-[#72857C]">Deposit address</p>
               <div className="mt-1 flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-[#06130f] px-3 py-2 font-mono text-sm">{payment.address_in}</code>
-                <button type="button" onClick={() => void copyToClipboard(payment.address_in, setCopied)} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-sm">
+                <button type="button" onClick={() => void copyToClipboard(payment.address_in, setCopied)} className={`inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-sm ${copied ? 'wallet-copy-pop' : ''}`}>
                   {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
@@ -526,7 +526,7 @@ export function CryptoCheckout({
                 </div>
               </>
             )}
-            {verifyMessage && <p className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-slate-200">{verifyMessage}</p>}
+            {verifyMessage && <p className="wallet-success-in mt-3 rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-slate-200">{verifyMessage}</p>}
             {status === 'paid' && paidAction ? <div className="mt-3">{paidAction}</div> : null}
           </div>
         </div>

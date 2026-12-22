@@ -6,7 +6,7 @@ import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { registerForPlanHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel, firstPayoutLabel, payoutSummary, planPayoutMode } from '@/lib/payout-cadence'
 import { usePublicFees } from '@/lib/use-public-fees'
 import { formatPercent } from '@/lib/format'
 
@@ -29,6 +29,8 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
       ? 'Not available on this plan.'
       : `Liquidity: exit up to 30% of the original principal once, after day 7 and before the final 7 days. ${formatPercent(earlyExitPct)}% penalty on the exited amount. First Polygon withdrawal is free.`
   const payoutMode = planPayoutMode(plan)
+  const payoutSummaryText = payoutSummary(plan)
+  const firstPayout = firstPayoutLabel(plan)
   const settlementTier = payoutMode === 'upfront' ? fees.maturity_principal : fees.scheduled_settlement
   const grossEarnings = minimum > 0 && rate > 0 ? minimum * (rate / 100) * days : null
   const feeBase = payoutMode === 'upfront' ? minimum : grossEarnings
@@ -96,6 +98,7 @@ export function LandingPlanCard({ plan, featured, className = '' }: { plan: Plan
         <div className="plan-inset rounded-xl border px-3 py-2.5">
           <dt className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Payout cadence</dt>
           <dd className="mt-1 text-xs font-semibold">{cadenceLabel(plan)}</dd>
+          <dd className="mt-0.5 text-[10px] leading-4 plan-muted">{payoutSummaryText} · first {firstPayout.toLowerCase()}</dd>
         </div>
         <div className="plan-inset col-span-2 rounded-xl border px-3 py-2.5">
           <dt className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Net illustrative return</dt>

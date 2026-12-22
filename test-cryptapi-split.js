@@ -4,7 +4,8 @@ const assert = require('node:assert')
 const crypto = require('node:crypto')
 const { getConfig, coldWalletAddressFor, hotWalletAddressFor, cryptapiPayoutAddress, cryptapiTickerFor, cryptoChiefNetworkFor, tokenContractFor, vaultAddressFor } = require('./ledger-core')
 const { createCryptApiClient } = require('./cryptapi-client')
-const { MULTI_COINS, verifyWebhookSignature } = require('./oxapay-client')
+const { createOrderStore } = require('./crypto-orders')
+const { MULTI_COINS, isPaidStatus, verifyWebhookSignature } = require('./oxapay-client')
 
 async function main() {
 const baseEnv = {
@@ -81,7 +82,10 @@ const oxaSignature = crypto.createHmac('sha512', oxaSecret).update(oxaRaw).diges
 assert.equal(verifyWebhookSignature(oxaRaw, oxaSignature, oxaSecret), true)
 assert.equal(verifyWebhookSignature(`${oxaRaw} `, oxaSignature, oxaSecret), false)
 assert.ok(MULTI_COINS.length >= 15)
-console.log('PASS OxaPay HMAC-SHA512 and 15+ coin catalogue')
+assert.equal(isPaidStatus('sending'), false)
+assert.equal(isPaidStatus('confirmed'), false)
+assert.equal(isPaidStatus('paid'), true)
+console.log('PASS OxaPay HMAC-SHA512, final-status gating, and 15+ coin catalogue')
 
 const noCold = getConfig({ ...baseEnv, CRYPTAPI_COLD_WALLET_BSC: '', CRYPTAPI_COLD_WALLET_TRON: '' })
 assert.equal(cryptapiPayoutAddress(noCold, 'BEP20'), '0xHOTBSC')
@@ -136,6 +140,12 @@ await client.createDepositAddress({
 })
 assert.ok(captured.includes('/bep20/usdc/create/'), captured)
 console.log('PASS BEP20 USDC uses bep20/usdc')
+
+assert.throws(
+  () => createOrderStore({ NODE_ENV: 'production' }),
+  /refusing to use the in-memory store in production/,
+)
+console.log('PASS production refuses the in-memory order store')
 
 console.log('CRYPTAPI SPLIT CHECKS PASSED')
 }

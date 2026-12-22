@@ -5,7 +5,7 @@ export type ReferralRewardTier = { plan: string; amount: number }
 export const REFERRAL_CLAWBACK_DAYS = 7
 export const SELF_REFERRAL_MAX_LINKED_ACCOUNTS = 3
 export const SELF_REFERRAL_ALLOWED_PER_CLUSTER = 1
-export const TRIAL_DEVICE_FINGERPRINT_LIMIT = 1
+export const ONE_TIME_DEVICE_FINGERPRINT_LIMIT = 1
 export const REFERRAL_DAILY_CREDITED_LIMIT = 3
 export const REFERRAL_CLUSTER_SIGNALS = ['ip', 'device_fingerprint', 'funding_wallet'] as const
 
@@ -70,7 +70,7 @@ export function referralRewardRangeLabel(range: { min: number; max: number }): s
 export const REFERRAL_POLICY_RULES = [
   'Paid on activation, once per referred user per tier. Only the first activation in a tier pays, so cycling deposit → withdraw → redeposit does not earn again.',
   'The reward amount is set by the plan the invitee activates and is shown in the live plan catalogue.',
-  `One-time plans are limited to ${TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint, not one per wallet.`,
+  `One-time plans are limited to ${ONE_TIME_DEVICE_FINGERPRINT_LIMIT} per device fingerprint, not one per wallet.`,
   'Principal on a one-time plan stays locked for the term shown on its live plan card.',
   `Clawback applies if the referred position exits within ${REFERRAL_CLAWBACK_DAYS} days.`,
   `Linked accounts are clustered on IP, device fingerprint, and funding wallet. Self-referral is allowed once per wallet cluster and is flagged for review above ${SELF_REFERRAL_MAX_LINKED_ACCOUNTS}.`,
@@ -192,8 +192,8 @@ export function selfReferralReviewRequired(linkedAccounts: number): boolean {
 }
 
 /** One-time plans are limited to one per device fingerprint, not one per wallet. */
-export function trialAllowedForDevice(priorTrialsOnDevice: number): boolean {
-  return Math.max(0, Number(priorTrialsOnDevice) || 0) < TRIAL_DEVICE_FINGERPRINT_LIMIT
+export function oneTimeAllowedForDevice(priorOneTimeOnDevice: number): boolean {
+  return Math.max(0, Number(priorOneTimeOnDevice) || 0) < ONE_TIME_DEVICE_FINGERPRINT_LIMIT
 }
 
 /** More than three newly credited referrals in a day goes to manual review. */
@@ -202,7 +202,7 @@ export function affiliateBlastReviewRequired(dailyCreditedReferrals: number): bo
 }
 
 export type ReferralAbuseCheck = {
-  priorTrialsOnDevice?: number
+  priorOneTimeOnDevice?: number
   dailyCreditedReferrals?: number
   linkedAccounts?: number
   firstActivationInTier?: boolean
@@ -212,8 +212,8 @@ export type ReferralAbuseCheck = {
 /** Returns the review reasons for a referral; an empty list means it passes the published controls. */
 export function referralAbuseReasons(input: ReferralAbuseCheck): string[] {
   const reasons: string[] = []
-  if (!trialAllowedForDevice(input.priorTrialsOnDevice ?? 0)) {
-    reasons.push(`A one-time plan was already used on this device fingerprint (limit ${TRIAL_DEVICE_FINGERPRINT_LIMIT}).`)
+  if (!oneTimeAllowedForDevice(input.priorOneTimeOnDevice ?? 0)) {
+    reasons.push(`A one-time plan was already used on this device fingerprint (limit ${ONE_TIME_DEVICE_FINGERPRINT_LIMIT}).`)
   }
   if (input.firstActivationInTier === false) {
     reasons.push('This referred user already earned a commission in this tier.')

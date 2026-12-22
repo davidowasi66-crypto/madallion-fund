@@ -77,19 +77,34 @@ function loginConfig(env) {
 /**
  * Order persistence for crypto checkouts.
  *
- * The app's database is Xano. When XANO_BASE_URL and a usable token are set,
- * orders are written through the configured Xano routes. Otherwise an in-memory
- * store is used so local development works without the backend. The in-memory
- * store is per-process and is not durable.
+ * The app's database is Xano. When a Xano origin and a usable token are set,
+ * orders are written through the configured Xano routes. Outside production an
+ * in-memory store keeps local development working; production refuses it unless
+ * ALLOW_IN_MEMORY_ORDER_STORE=true is set explicitly.
  */
+let memoryWarningEmitted = false
+
 function createOrderStore(env = process.env) {
-  const baseUrl = origin(env.XANO_BASE_URL)
+  const baseUrl = origin(env.XANO_BASE_URL) || origin(env.XANO_LEDGER_URL) || origin(env.XANO_ADMIN_URL)
   const candidates = tokenCandidates(env)
   const login = loginConfig(env)
   const createPath = env.XANO_CRYPTO_ORDER_CREATE_PATH || '/api:ledger-api/crypto-orders'
   const getPath = env.XANO_CRYPTO_ORDER_GET_PATH || '/api:ledger-api/crypto-orders'
   const updatePath = env.XANO_CRYPTO_ORDER_UPDATE_PATH || '/api:ledger-api/crypto-orders/{order_id}/status'
   const useXano = Boolean(baseUrl && (candidates.length || login))
+
+  if (!useXano) {
+    const reason = !baseUrl
+      ? 'XANO_BASE_URL/XANO_LEDGER_URL/XANO_ADMIN_URL is not set'
+      : 'no Xano service/admin token or login credentials are configured'
+    if (String(env.NODE_ENV ?? '').toLowerCase() === 'production' && env.ALLOW_IN_MEMORY_ORDER_STORE !== 'true') {
+      throw new Error(`Crypto order persistence is not configured (${reason}); refusing to use the in-memory store in production.`)
+    }
+    if (!memoryWarningEmitted) {
+      memoryWarningEmitted = true
+      console.warn(`[crypto-orders] ${reason}; using the in-memory order store. Orders are not durable and will be lost on restart.`)
+    }
+  }
 
   async function request(method, path, body, token) {
     const res = await fetch(`${baseUrl}${path}`, {

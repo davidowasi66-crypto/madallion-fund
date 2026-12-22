@@ -2,15 +2,16 @@
 
 import Link from 'next/link'
 import useSWR, { useSWRConfig } from 'swr'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CalendarPlus, Check, Lock, PlusCircle, RotateCw } from 'lucide-react'
 import { getXanoSession } from '@/lib/xano-auth'
 import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan, type PendingPlan } from '@/lib/plan-links'
 import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
 import { boostInvestmentLock, getAutoRollover, migrateInvestmentTier, setAutoRollover, topUpInvestment } from '@/lib/investment-controls-api'
+import { settleInterestCycle } from '@/lib/investment-settlement-api'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, cadenceLabel, growthModeRateBps, isTrialPlan, lockBoostRateBps, nextSettlementAt, planPayoutMode, settlementIntervalDays } from '@/lib/payout-cadence'
-import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, nextRateTier, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
+import { AUTO_ROLLOVER_DEFAULT_TERMS, LOCK_BOOST_EXTENSION_OPTIONS, cadenceLabel, currentSettlementCycle, growthModeRateBps, lockBoostRateBps, nextSettlementAt, payoutSummary, planPayoutMode, settlementIntervalDays, type SettlementCycle } from '@/lib/payout-cadence'
+import { investmentCurrentValue, investmentProjectedValue, nextPlanForValue, nextPlanForAmount, nextRateTier, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { isReferralSwrKey, referralPayoutFrom } from '@/lib/referral-sync'
@@ -132,12 +133,22 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     return remaining > 0 && remaining <= 14 * 86_400_000
   }).length
   const rateLimited = /(?:^|\D)429(?:\D|$)/.test(error instanceof Error ? error.message : '')
-  const canActivate = pendingPlan != null && walletBalance >= pendingPlan.principal
+  const pendingConfig = pendingPlan
+    ? catalogue?.plans.find((plan) => Number(plan.id) === pendingPlan.plan_id)
+    : undefined
+  const pendingMinimum = planMinimum(pendingConfig)
+  const pendingMaximum = planMaximum(pendingConfig)
+  const pendingTarget = pendingPlan ? Math.max(pendingPlan.principal, pendingMinimum) : 0
+  const pendingSuggestedPlan =
+    pendingPlan && pendingMaximum > 0 && pendingTarget > pendingMaximum && catalogue?.plans?.length
+      ? nextPlanForAmount(catalogue.plans, pendingTarget, pendingConfig ?? pendingPlan)
+      : null
+  const canActivate = Boolean(pendingConfig) && !pendingSuggestedPlan && pendingTarget > 0 && walletBalance >= pendingTarget
   const pendingDepositProgress =
-    pendingPlan && pendingPlan.principal > 0
-      ? Math.min(100, Math.max(0, Math.round((walletBalance / pendingPlan.principal) * 100)))
+    pendingTarget > 0
+      ? Math.min(100, Math.max(0, Math.round((walletBalance / pendingTarget) * 100)))
       : 0
-  const pendingRemaining = pendingPlan ? Math.max(0, pendingPlan.principal - walletBalance) : 0
+  const pendingRemaining = Math.max(0, pendingTarget - walletBalance)
 
   // Seed the choice when the pending plan changes; the member's clicks own the state afterward.
   useEffect(() => {
@@ -177,11 +188,28 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
 
   async function activatePlan() {
     if (!pendingPlan || activating) return
+    if (!pendingConfig) {
+      setActivationError('Plan details are still loading. Try again in a moment.')
+      return
+    }
+    if (pendingSuggestedPlan) {
+      setActivationError(`This amount is above ${pendingPlan.plan_name}. Move to ${pendingSuggestedPlan.name} to activate.`)
+      return
+    }
+    const target = Math.max(pendingPlan.principal, planMinimum(pendingConfig))
+    if (target <= 0) {
+      setActivationError('Enter a principal amount to activate this plan.')
+      return
+    }
+    if (walletBalance < target) {
+      setActivationError(`Your available balance is ${money(walletBalance)}. Add ${money(target - walletBalance)} to activate ${pendingPlan.plan_name}.`)
+      return
+    }
     setActivating(true)
     setActivationError('')
     setActivationMessage('')
     try {
-      const principalMinor = Math.round(pendingPlan.principal * 100)
+      const principalMinor = Math.round(target * 100)
       const result = await createInvestment({
         plan_id: pendingPlan.plan_id,
         principal: principalMinor,
@@ -198,7 +226,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
         name: pendingPlan.plan_name,
         duration_days: 0,
       }
-      setShareInvestment(shareInvestmentFrom(result, plan, pendingPlan.principal))
+      setShareInvestment(shareInvestmentFrom(result, plan, target))
       setPendingPlan(null)
       await mutate()
       setActivationMessage(`${pendingPlan.plan_name} is active. Maturity progress is now tracking.`)
@@ -207,6 +235,19 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
     } finally {
       setActivating(false)
     }
+  }
+
+  function moveToSuggestedPlan(next: Plan) {
+    const maximum = planMaximum(next)
+    const target = maximum > 0 ? Math.min(pendingTarget, maximum) : pendingTarget
+    if (target <= 0) return
+    rememberPendingPlan(next, target, {
+      rollover_enabled: rolloverOnActivation,
+      ...(rolloverOnActivation ? { rollover_mode: pendingPlan?.rollover_mode ?? 'both' } : {}),
+    })
+    setPendingPlan(getPendingPlan())
+    setActivationError('')
+    setActivationMessage(`${money(target)} fits ${next.name}. Review and activate when ready.`)
   }
 
   return (
@@ -278,7 +319,7 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
             </div>
             <div className="shrink-0 text-right">
               <p className="text-2xl font-semibold leading-none text-[#0b4537]">{pendingDepositProgress}%</p>
-              <p className="mt-1 text-[9px] font-bold uppercase tracking-[.14em] text-[#2f7a4a]">funded</p>
+              <p className="mt-1 text-[9px] font-bold uppercase tracking-[.14em] text-[#2f7a4a]">{canActivate ? 'ready' : 'funding'}</p>
             </div>
           </div>
           <div className="mt-4">
@@ -297,14 +338,31 @@ export function MemberMaturityPreview({ walletBalance = 0 }: { walletBalance?: n
             </div>
             <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#60716b]">
               <span>{money(walletBalance)} available</span>
-              <span>{money(pendingPlan.principal)} target</span>
+              <span>{money(pendingTarget)} target</span>
             </div>
           </div>
           <p className="mt-4 text-sm leading-6 text-[#315b3d]">
-            {canActivate
-              ? `Your wallet has the ${money(pendingPlan.principal)} needed. Activate the plan to start the maturity clock.`
-              : `You have ${money(walletBalance)} available. Add ${money(pendingRemaining)} to activate. Maturity tracking starts after activation.`}
+            {pendingSuggestedPlan
+              ? `${money(pendingTarget)} is above ${pendingPlan.plan_name}'s ${money(pendingMaximum)} cap. Move to ${pendingSuggestedPlan.name}, which accepts this amount.`
+              : canActivate
+                ? `Your wallet has the ${money(pendingTarget)} needed. Activate the plan to start the maturity clock.`
+                : `You have ${money(walletBalance)} available. ${money(pendingTarget)} is needed to activate${pendingMinimum > 0 ? ` (minimum ${money(pendingMinimum)})` : ''}. Add ${money(pendingRemaining)}. Maturity tracking starts after activation.`}
           </p>
+          {pendingSuggestedPlan && (
+            <div className="mt-3 rounded-xl border border-[#C7A566]/40 bg-[#C7A566]/10 p-3" role="status">
+              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#2f7a4a]">Next tier suggestion</p>
+              <p className="mt-1 text-xs leading-5 text-[#315b3d]">
+                {pendingSuggestedPlan.name} accepts {money(pendingTarget)}. Switch now to keep the full amount in one position.
+              </p>
+              <button
+                type="button"
+                onClick={() => moveToSuggestedPlan(pendingSuggestedPlan)}
+                className="mt-2 inline-flex min-h-9 items-center rounded-lg bg-[#0b4537] px-3 text-[11px] font-semibold text-white"
+              >
+                Move to {pendingSuggestedPlan.name}
+              </button>
+            </div>
+          )}
           <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Maturity preference">
             <button
               type="button"
@@ -660,7 +718,7 @@ export function MaturityProgressBar({
           </p>
         </div>
         <div className="plan-inset rounded-xl border px-3 py-2.5">
-          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Accrued · ledger</p>
+          <p className="plan-muted text-[9px] font-bold uppercase tracking-[.12em]">Accrued · unpaid</p>
           <p className="plan-accent mt-1 text-xs font-semibold">{accrued == null ? 'Pending' : money(Number(accrued))}</p>
         </div>
       </div>
@@ -689,11 +747,52 @@ function investmentIsActive(investment: Investment): boolean {
   return maturity === 0 || maturity > Date.now()
 }
 
-export function SettlementCalendar({ investment }: { investment: Investment }) {
-  if (!investmentIsActive(investment)) return null
-  const plan = investmentPlan(investment)
-  const mode = planPayoutMode(plan)
-  if (mode !== 'monthly' && mode !== 'at_maturity') return null
+function cycleFill(investment: Investment, plan: Plan, cycle: SettlementCycle | null) {
+  if (!cycle) return { percent: 0, complete: false, accrued: 0, expected: 0 }
+  const principal = Math.max(0, Number(investment.principal ?? 0))
+  const dailyPercent = investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
+  const expected = Math.max(0, principal * (dailyPercent / 100) * cycle.days)
+  const accrued = Math.max(
+    0,
+    Number(
+      investment.net_accrued_total ??
+        Number(investment.accrued_total ?? 0) - Number(investment.settled_interest_total ?? 0),
+    ),
+  )
+  const totalMs = Math.max(1, cycle.endAt - cycle.startAt)
+  const timeRatio = Math.max(0, Math.min(1, (Date.now() - cycle.startAt) / totalMs))
+  const amountRatio = expected > 0 ? accrued / expected : 0
+  const ratio = cycle.mode === 'daily' ? timeRatio : amountRatio > 0 ? Math.min(1, amountRatio) : timeRatio
+  return {
+    percent: Math.max(0, Math.min(100, Math.round(ratio * 100))),
+    complete: ratio >= 0.995,
+    accrued,
+    expected,
+  }
+}
+
+export function AccrualCycleMeter({
+  investment,
+  plan,
+  onSettled,
+}: {
+  investment: Investment
+  plan: Plan
+  onSettled?: () => void | Promise<void>
+}) {
+  const [, setTick] = useState(0)
+  const [filled, setFilled] = useState(false)
+  const [settling, setSettling] = useState(false)
+  const [settleNotice, setSettleNotice] = useState('')
+  const [settleError, setSettleError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const settleAttempt = useRef<string | null>(null)
+  const settleInFlight = useRef(false)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((value) => value + 1), 5 * 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const now = Date.now()
   const startAt = toMs(investment.started_at ?? investment.start_date ?? investment.created_at, now)
@@ -701,7 +800,201 @@ export function SettlementCalendar({ investment }: { investment: Investment }) {
     investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
     0,
   )
-  const next = nextSettlementAt(plan, {
+  const lastSettlementAt = toMs(investment.metadata?.last_settlement_at, 0) || null
+  const cycle = currentSettlementCycle(plan, {
+    startAt,
+    maturityAt: maturityAt || null,
+    now,
+    lastSettlementAt,
+  })
+
+  useEffect(() => {
+    if (!cycle) return
+    const frame = window.requestAnimationFrame(() => setFilled(true))
+    return () => window.cancelAnimationFrame(frame)
+  }, [cycle?.startAt, cycle?.endAt])
+
+  const fill = cycleFill(investment, plan, cycle)
+  const settleKey = cycle && investment.id != null ? `${investment.id}:${cycle.startAt}:${cycle.endAt}:${retry}` : ''
+
+  useEffect(() => {
+    if (!fill.complete || !settleKey || settleInFlight.current) return
+    if (settleAttempt.current === settleKey) return
+    settleAttempt.current = settleKey
+    settleInFlight.current = true
+    setSettling(true)
+    setSettleError('')
+    settleInterestCycle(investment.id as number)
+      .then((result) => {
+        if ((result?.settled_amount ?? 0) > 0) {
+          setSettleNotice(`${moneyExact(result?.settled_amount ?? 0)} settled into Available.`)
+          void onSettled?.()
+        } else if (result?.status === 'not_due') {
+          setSettleNotice(result.message ?? 'This cycle is not ready yet.')
+          void onSettled?.()
+        } else {
+          setSettleNotice(result?.message ?? 'Settlement checked.')
+          void onSettled?.()
+        }
+      })
+      .catch((cause) => {
+        setSettleError(memberSafeError(cause, 'Unable to settle this cycle.'))
+        settleAttempt.current = null
+      })
+      .finally(() => {
+        settleInFlight.current = false
+        setSettling(false)
+      })
+  }, [fill.complete, settleKey, investment.id, onSettled])
+
+  if (!cycle) return null
+
+  const { percent, complete, accrued, expected } = fill
+  const daysLeft = Math.max(0, Math.ceil((cycle.endAt - now) / 86_400_000))
+  const hoursLeft = Math.max(0, Math.ceil((cycle.endAt - now) / 3_600_000))
+  const timeLeft = complete
+    ? 'Cycle complete'
+    : hoursLeft <= 48
+      ? `${hoursLeft}h left`
+      : `${daysLeft}d left`
+  const cycleLabel =
+    cycle.mode === 'daily'
+      ? "Today's cycle"
+      : cycle.mode === 'weekly'
+        ? "This week's cycle"
+        : cycle.mode === 'biweekly'
+          ? "This fortnight's cycle"
+          : cycle.mode === 'monthly'
+            ? "This month's cycle"
+            : cycle.mode === 'semiannual'
+              ? 'This 90-day cycle'
+              : 'Full-term cycle'
+  const milestone = complete
+    ? 'Ready to settle'
+    : percent >= 75
+      ? 'Almost there'
+      : percent >= 50
+        ? 'Halfway'
+        : percent >= 25
+          ? 'Building'
+          : 'Warming up'
+  const accruedLabel =
+    cycle.mode === 'daily'
+      ? "Today's interest"
+      : cycle.mode === 'weekly'
+        ? 'Accrued this week'
+        : cycle.mode === 'biweekly'
+          ? 'Accrued this fortnight'
+          : cycle.mode === 'monthly'
+            ? 'Accrued this month'
+            : cycle.mode === 'semiannual'
+              ? 'Accrued this 90-day cycle'
+              : 'Accrued this term'
+  const targetLabel = cycle.mode === 'at_maturity' ? 'Term target' : 'Cycle target'
+  const detail = complete
+    ? cycle.mode === 'at_maturity'
+      ? 'Maturity reached. Principal and this term’s interest settle into Available.'
+      : 'Cycle complete. The ledger credits this cycle’s interest into Available at the next run, then you can withdraw it subject to the minimum.'
+    : cycle.mode === 'daily'
+      ? "Fills through today. At 100%, today’s interest credits to Available and becomes withdrawable."
+      : cycle.mode === 'at_maturity'
+        ? 'Fills as interest accrues. At 100%, principal and interest unlock together.'
+        : 'Fills as unpaid interest accrues. At 100%, this cycle’s interest credits to Available and becomes withdrawable.'
+
+  return (
+    <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#94A69D]">{cycleLabel}</p>
+          <p className="mt-0.5 text-xs font-semibold text-[#EAF2ED]">
+            {complete ? 'Cycle complete' : `${percent}% filled`} <span className="text-[#94A69D]">· {milestone}</span>
+          </p>
+        </div>
+        <span
+          className={`w-fit rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
+            complete
+              ? 'border-[#B9F47F]/50 bg-[#B9F47F]/15 text-[#B9F47F]'
+              : 'border-[#C7A566]/30 bg-[#C7A566]/10 text-[#E7D3A1]'
+          }`}
+        >
+          {settling ? 'Settling…' : timeLeft}
+        </span>
+      </div>
+
+      <div
+        className="relative mt-2.5 h-4 overflow-hidden rounded-full bg-white/10 shadow-[inset_0_1px_2px_rgba(0,0,0,.35)]"
+        role="progressbar"
+        aria-label={`${cycleLabel} accrual progress`}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={`${percent}% of the ${cycleLabel.toLowerCase()} filled. ${moneyExact(accrued)} accrued of ${moneyExact(expected)} cycle target.`}
+      >
+        <div
+          className={`accrual-meter-fill h-full rounded-full ${complete ? 'accrual-meter-ready' : ''}`}
+          style={{ width: filled ? `${percent}%` : '0%' }}
+        />
+        {[25, 50, 75].map((mark) => (
+          <span
+            key={mark}
+            className="absolute top-0 h-full w-px bg-black/25"
+            style={{ left: `${mark}%` }}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#94A69D]">
+        <span>{moneyExact(accrued)} {accruedLabel.toLowerCase()}</span>
+        <span>{moneyExact(expected)} {targetLabel.toLowerCase()}</span>
+      </div>
+      <p className="mt-1.5 text-[10px] leading-4 text-[#94A69D]">{detail}</p>
+      {settling && (
+        <p className="mt-1.5 text-[10px] font-semibold text-[#B9F47F]">Settling this cycle into Available…</p>
+      )}
+      {!settling && settleNotice && (
+        <p className="mt-1.5 text-[10px] font-semibold text-[#B9F47F]">{settleNotice}</p>
+      )}
+      {settleError && (
+        <div className="mt-1.5 flex items-center gap-2">
+          <p className="text-[10px] text-[#ffb19d]">{settleError}</p>
+          <button
+            type="button"
+            className="rounded-full border border-[#C7A566]/40 px-2 py-0.5 text-[10px] font-semibold text-[#E7D3A1]"
+            onClick={() => {
+              settleAttempt.current = null
+              setSettleError('')
+              setRetry((value) => value + 1)
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function SettlementCalendar({ investment, onSettled }: { investment: Investment; onSettled?: () => void | Promise<void> }) {
+  if (!investmentIsActive(investment)) return null
+  const plan = investmentPlan(investment)
+  const mode = planPayoutMode(plan)
+  if (mode === 'upfront' || investment.metadata?.growth === true || investment.metadata?.growth_mode === true) return null
+
+  const now = Date.now()
+  const startAt = toMs(investment.started_at ?? investment.start_date ?? investment.created_at, now)
+  const maturityAt = toMs(
+    investment.ends_at ?? investment.maturity_at ?? investment.matures_at ?? investment.maturity_date ?? investment.end_date,
+    0,
+  )
+  const lastSettlementAt = toMs(investment.metadata?.last_settlement_at, 0) || null
+  const cycle = currentSettlementCycle(plan, {
+    startAt,
+    maturityAt: maturityAt || null,
+    now,
+    lastSettlementAt,
+  })
+  const next = cycle?.endAt ?? nextSettlementAt(plan, {
     startAt,
     maturityAt: maturityAt || null,
     now,
@@ -709,15 +1002,21 @@ export function SettlementCalendar({ investment }: { investment: Investment }) {
   })
   const days = next == null ? null : Math.max(0, Math.ceil((next - now) / 86_400_000))
   const dailyPercent = investment.daily_rate_bps != null ? Number(investment.daily_rate_bps) / 100 : planDailyRate(plan)
-  const interval = mode === 'monthly' ? settlementIntervalDays(plan) : Math.max(1, Number(plan.duration_days ?? 0))
-  const estimatedInterest = Math.max(0, Number(investment.principal ?? 0) * (dailyPercent / 100) * interval)
+  const interval =
+    mode === 'at_maturity'
+      ? Math.max(1, Number(plan.duration_days ?? 0))
+      : Math.max(1, settlementIntervalDays(plan))
+  const cycleDays = cycle?.days ?? interval
+  const estimatedInterest = Math.max(0, Number(investment.principal ?? 0) * (dailyPercent / 100) * cycleDays)
   const countdown = next == null
     ? 'Awaiting settlement date'
-    : days === 0
-      ? 'Settles today'
-      : days === 1
-        ? 'Settles tomorrow'
-        : `${days} days to settlement`
+    : next <= now
+      ? 'Settling now'
+      : days === 0
+        ? 'Settles today'
+        : days === 1
+          ? 'Settles tomorrow'
+          : `${days} days to settlement`
 
   return (
     <section className="rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-[#EAF2ED]" aria-live="polite">
@@ -725,16 +1024,16 @@ export function SettlementCalendar({ investment }: { investment: Investment }) {
         <div>
           <p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#C7A566]">Accrued yield &amp; settlement</p>
           <h3 className="mt-1 text-sm font-semibold">{countdown}</h3>
+          <p className="mt-1 text-[10px] text-[#94A69D]">{payoutSummary(plan)}</p>
         </div>
         <span className="w-fit rounded-full border border-[#C7A566]/30 bg-[#C7A566]/10 px-2.5 py-1 text-[10px] font-semibold text-[#E7D3A1]">
-          {mode === 'monthly' ? 'Monthly settlement' : 'At maturity'}
+          {cadenceLabel(plan)} payout
         </span>
       </div>
+      <AccrualCycleMeter investment={investment} plan={plan} onSettled={onSettled} />
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
         <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
-          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">
-            {mode === 'monthly' ? 'Next payout date' : 'Estimated payout date'}
-          </p>
+          <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#94A69D]">Next payout date</p>
           <p className="mt-1 text-xs font-semibold">{next == null ? '—' : date(next)}</p>
         </div>
         <div className="rounded-xl border border-white/10 bg-white/[.04] px-3 py-2">
@@ -746,6 +1045,10 @@ export function SettlementCalendar({ investment }: { investment: Investment }) {
           <p className="mt-1 text-xs font-semibold">{cadenceLabel(plan)}</p>
         </div>
       </div>
+      <p className="mt-3 text-[10px] leading-4 text-[#94A69D]">
+        Interest accrues daily and is paid into Available on the plan cadence. Once there, it can be withdrawn subject to the programme minimum.
+        Principal stays locked until the plan finishes.
+      </p>
     </section>
   )
 }
@@ -1418,8 +1721,7 @@ export function LockBoostCard({
     status !== 'cancelled' &&
     status !== 'closed' &&
     status !== 'refunded' &&
-    status !== 'matured' &&
-    !isTrialPlan(plan)
+    status !== 'matured'
   const [days, setDays] = useState<number>(LOCK_BOOST_EXTENSION_OPTIONS[LOCK_BOOST_EXTENSION_OPTIONS.length - 1])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -1679,13 +1981,16 @@ export function TierMigrationNotice({
 }
 
 export function PortfolioSummary({ investments }: { investments: Investment[] }) {
-  const principal = investments.reduce((sum, item) => sum + Number(item.principal ?? 0), 0)
-  const accrued = investments.reduce((sum, item) => sum + Number(item.net_accrued_total ?? item.accrued_total ?? 0), 0)
-  const dates = investments.map((item) => item.maturity_at ?? item.ends_at ?? item.matures_at ?? item.maturity_date ?? item.end_date).filter(Boolean)
+  const live = investments.filter(
+    (item) => !/settled|completed|closed|paid|matured|refunded|cancelled/.test(String(item.status ?? '').toLowerCase()),
+  )
+  const principal = live.reduce((sum, item) => sum + Number(item.principal ?? 0), 0)
+  const accrued = live.reduce((sum, item) => sum + Number(item.net_accrued_total ?? item.accrued_total ?? 0), 0)
+  const dates = live.map((item) => item.maturity_at ?? item.ends_at ?? item.matures_at ?? item.maturity_date ?? item.end_date).filter(Boolean)
   const nextMaturity = dates.map((value) => toMs(value, 0)).filter((value) => value > 0).sort((a, b) => a - b)[0]
-  const nextPayouts = investments.map((item) => (item as any).next_payout_at ?? (item as any).next_payout_date).filter(Boolean)
+  const nextPayouts = live.map((item) => (item as any).next_payout_at ?? (item as any).next_payout_date).filter(Boolean)
   const nextPayout = nextPayouts.map((value) => toMs(value, 0)).filter((value) => value > 0).sort((a, b) => a - b)[0]
-  const weightedApy = investments.reduce((sum, item) => {
+  const weightedApy = live.reduce((sum, item) => {
     const itemPrincipal = Number(item.principal ?? 0)
     const dailyPercent = item.daily_rate_bps != null ? Number(item.daily_rate_bps) / 100 : planDailyRate(item.plan)
     if (itemPrincipal <= 0 || dailyPercent <= 0 || !Number.isFinite(dailyPercent)) return sum
@@ -1695,15 +2000,15 @@ export function PortfolioSummary({ investments }: { investments: Investment[] })
     const apy = (compounds ? Math.pow(1 + dailyRate, 365) - 1 : dailyRate * 365) * 100
     return Number.isFinite(apy) ? sum + apy * itemPrincipal : sum
   }, 0)
-  const rateWeightedPrincipal = investments.reduce((sum, item) => {
+  const rateWeightedPrincipal = live.reduce((sum, item) => {
     const dailyPercent = item.daily_rate_bps != null ? Number(item.daily_rate_bps) / 100 : planDailyRate(item.plan)
     return Number.isFinite(dailyPercent) && dailyPercent > 0 ? sum + Number(item.principal ?? 0) : sum
   }, 0)
   const effectiveApy = rateWeightedPrincipal > 0 ? weightedApy / rateWeightedPrincipal : null
   return (
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Portfolio summary">
-      <SummaryMetric label="Principal" numeric={principal} format={money} />
-      <SummaryMetric label="Accrued to date · ledger" numeric={accrued} format={money} />
+      <SummaryMetric label="Principal held" numeric={principal} format={money} />
+      <SummaryMetric label="Accrued · unpaid" numeric={accrued} format={money} />
       <SummaryMetric label="Next payout" value={nextPayout ? date(nextPayout) : 'Not scheduled'} />
       <SummaryMetric label="Next maturity" value={nextMaturity ? date(nextMaturity) : 'Not scheduled'} />
       <SummaryMetric

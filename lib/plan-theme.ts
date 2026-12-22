@@ -122,23 +122,6 @@ const themes: Record<string, PlanTheme> = {
     shadow: '0 30px 70px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.08)',
     glow: 'rgba(214,226,231,.14)',
   },
-  trial: {
-    key: 'trial',
-    accent: '#f2d7a0',
-    accentContrast: '#1b1408',
-    surface: 'linear-gradient(145deg, #17352d 0%, #0d241d 58%, #071712 100%)',
-    border: 'rgba(242,215,160,.34)',
-    text: '#f8f4e8',
-    muted: '#c3b89e',
-    inset: 'rgba(255,255,255,.05)',
-    insetBorder: 'rgba(255,255,255,.12)',
-    rule: 'rgba(255,255,255,.12)',
-    ctaBg: 'linear-gradient(145deg, #ffe9b8 0%, #f2d7a0 55%, #d2b273 100%)',
-    ctaText: '#1b1408',
-    ctaShadow: '0 12px 28px rgba(242,215,160,.2), inset 0 1px 0 rgba(255,255,255,.55)',
-    shadow: '0 30px 70px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.08)',
-    glow: 'rgba(242,215,160,.18)',
-  },
   platinum: {
     key: 'platinum',
     accent: '#e3e1f0',
@@ -175,10 +158,9 @@ const themes: Record<string, PlanTheme> = {
   },
 }
 
-const order = ['emerald', 'gold', 'steel', 'jade', 'bronze', 'silver', 'trial', 'platinum', 'diamond']
+const order = ['emerald', 'gold', 'steel', 'jade', 'bronze', 'silver', 'platinum', 'diamond']
 
 const named: Array<[RegExp, keyof typeof themes]> = [
-  [/trial|trail|tester/i, 'trial'],
   [/starter|start/i, 'emerald'],
   [/gold/i, 'gold'],
   [/diamond/i, 'diamond'],

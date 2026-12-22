@@ -115,8 +115,28 @@ export function tierCapBoundary(
 export function findPlansForAmount(plans: Plan[], amount: number, excludePlanId?: number): Plan[] {
   return plans
     .filter((plan) => planIsAvailable(plan) && plan.id !== excludePlanId && planFitsAmount(plan, amount))
-    // Shared boundaries belong to the higher tier: 50 selects Starter, not Trial.
+    // Shared boundaries belong to the higher tier: 500 selects Silver, not Bronze.
     .sort((a, b) => planMinimum(b) - planMinimum(a) || comparableMaximum(b) - comparableMaximum(a))
+}
+
+/** Immediate higher tier that accepts the full amount, used when an amount exceeds the current tier cap. */
+export function nextPlanForAmount(
+  plans: Plan[],
+  amount: number,
+  currentPlan: Partial<Plan> | null | undefined,
+): Plan | null {
+  const currentMinimum = planMinimum(currentPlan)
+  return (
+    plans
+      .filter(
+        (plan) =>
+          plan.id !== currentPlan?.id &&
+          planIsAvailable(plan) &&
+          planMinimum(plan) > currentMinimum &&
+          planFitsAmount(plan, amount),
+      )
+      .sort((a, b) => planMinimum(a) - planMinimum(b) || comparableMaximum(a) - comparableMaximum(b))[0] ?? null
+  )
 }
 
 export function nextPlanForValue(

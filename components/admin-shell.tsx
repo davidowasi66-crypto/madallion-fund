@@ -17,6 +17,7 @@ import {
   Handshake,
   Landmark,
   LayoutDashboard,
+  LogOut,
   Menu,
   Network,
   Package,
@@ -35,9 +36,10 @@ import {
   X,
 } from 'lucide-react'
 import { clearXanoSession } from '@/lib/xano-auth'
+import { useDialogBehavior } from '@/lib/use-dialog-behavior'
 import { getAdminDashboard } from '@/lib/xano-admin'
 
-async function fetchAdminSession(): Promise<{ role: string }> {
+async function fetchAdminSession(): Promise<{ role: string; environment: string }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 10_000)
   try {
@@ -50,7 +52,10 @@ async function fetchAdminSession(): Promise<{ role: string }> {
     if (response.status === 401 || response.status === 403) throw new Error(String(response.status))
     if (!response.ok) throw new Error(payload?.error ?? 'Unable to verify administrator access.')
     if (!payload?.admin) throw new Error('403')
-    return { role: String(payload.role ?? 'admin').toLowerCase() }
+    return {
+      role: String(payload.role ?? 'admin').toLowerCase(),
+      environment: String(payload.environment ?? 'Unknown'),
+    }
   } finally {
     clearTimeout(timer)
   }
@@ -103,15 +108,6 @@ function pendingBadge(href: string, counts?: { total_pending_approvals: number; 
   return 0
 }
 
-const ENVIRONMENT =
-  process.env.NEXT_PUBLIC_VERCEL_ENV === 'production'
-    ? 'Production'
-    : process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview'
-      ? 'Preview'
-      : process.env.NODE_ENV === 'production'
-        ? 'Production'
-        : 'Development'
-
 export function AdminShell({ children, title, eyebrow }: { children: React.ReactNode; title: string; eyebrow: string }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -119,6 +115,7 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
   const [checking, setChecking] = useState(true)
   const [allowed, setAllowed] = useState(false)
   const [role, setRole] = useState('')
+  const [environment, setEnvironment] = useState('Unknown')
   const [checkError, setCheckError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const { data: dashboard } = useSWR(allowed ? 'admin-dashboard' : null, getAdminDashboard, {
@@ -128,6 +125,11 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
     dedupingInterval: 60_000,
   })
   const counts = dashboard?.counts
+  useDialogBehavior(open, () => setOpen(false))
+
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname])
 
   useEffect(() => {
     let active = true
@@ -137,6 +139,7 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
       .then((session) => {
         if (!active) return
         setRole(session.role)
+        setEnvironment(session.environment)
         setAllowed(true)
       })
       .catch((error) => {
@@ -175,10 +178,10 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
 
   return <div className="min-h-screen bg-[#0a111c] text-slate-100">
     {open && <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
-    <aside className={`fixed inset-y-0 left-0 z-50 w-60 overflow-y-auto border-r border-slate-800 bg-[#0d1522] p-4 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-      <div className="flex items-center justify-between"><Link href="/" className="flex items-center gap-2 font-semibold text-white"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-300">M</span> Madallion</Link><button className="rounded-lg border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X size={16} /></button></div>
-      <div className="mt-7 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2"><p className="text-[9px] uppercase tracking-[.18em] text-slate-500">Environment</p><p className="mt-1 text-sm font-medium text-slate-200">{ENVIRONMENT}</p></div>
-      <nav className="mt-7 space-y-6" aria-label="Admin navigation">
+    <aside className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col overflow-y-auto border-r border-slate-800 bg-[#0d1522] p-4 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="flex items-center justify-between"><Link href="/" className="flex items-center gap-2 font-semibold text-white"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-300">M</span> Madallion</Link><button type="button" className="rounded-lg border border-slate-700 p-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X size={16} /></button></div>
+      <div className="mt-7 rounded-lg border border-slate-700 bg-slate-800/50 px-3 py-2"><p className="text-[9px] uppercase tracking-[.18em] text-slate-500">Environment</p><p className="mt-1 text-sm font-medium text-slate-200">{environment}</p></div>
+      <nav className="mt-7 flex-1 space-y-6" aria-label="Admin navigation">
         {groups.map((group) => (
           <div key={group.label}>
             <p className="mb-2 px-2 text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
@@ -216,10 +219,10 @@ export function AdminShell({ children, title, eyebrow }: { children: React.React
         <p className="mt-1 text-sm text-white">{role}</p>
         <button
           type="button"
-          onClick={() => { clearXanoSession(); router.replace('/login') }}
-          className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+          onClick={() => { setOpen(false); clearXanoSession(); router.replace('/login') }}
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
         >
-          Log out
+          <LogOut size={14} aria-hidden="true" /> Log out
         </button>
       </div>
     </aside>

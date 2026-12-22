@@ -5,7 +5,7 @@ import { LockKeyhole } from 'lucide-react'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { PlanSubscribe } from '@/components/plan-subscribe'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, planPayoutMode } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel, firstPayoutLabel, payoutSummary, planPayoutMode } from '@/lib/payout-cadence'
 import { formatUsdt } from '@/lib/fee-schedule'
 import { usePublicFees } from '@/lib/use-public-fees'
 import { formatPercent } from '@/lib/format'
@@ -20,14 +20,17 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
   const limits = plan.soft_limits ?? []
   const theme = planTheme(plan)
   const payoutDescription = cadenceDescription(plan)
+  const payoutCadence = cadenceLabel(plan)
+  const payoutSummaryText = payoutSummary(plan)
+  const firstPayout = firstPayoutLabel(plan)
   const earlyExitPct = fees.early_exit_pct
   const earlyExit = plan.early_exit_allowed === false
     ? 'Not available'
     : `30% once after day 7 · ${formatPercent(earlyExitPct)}% penalty`
   const settlementFloor = fees.settlement_accrual_floor_usdt
-  const settlementText = cadenceLabel(plan) === 'Daily' && settlementFloor > 0
-    ? `Settles daily once ${formatUsdt(settlementFloor)} accrues.`
-    : cadenceLabel(plan)
+  const settlementText = payoutCadence === 'Daily' && settlementFloor > 0
+    ? `Daily once ${formatUsdt(settlementFloor)} accrues`
+    : payoutCadence
   const settlementFeeLabel = planPayoutMode(plan) === 'upfront'
     ? `${formatPercent(fees.maturity_principal.rate_pct)}% at deposit`
     : `${formatPercent(fees.scheduled_settlement.rate_pct)}% · payouts from ${fees.scheduled_settlement.min_usdt} USDT`
@@ -66,7 +69,9 @@ export function PlanCard({ plan, className = '' }: { plan: Plan; className?: str
           <div className="flex justify-between gap-4"><dt className="plan-muted">Duration</dt><dd className="font-semibold">{plan.duration_days} days</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Investment range</dt><dd className="text-right font-semibold">{plan.min_amount ? money(Number(plan.min_amount)) : 'Minimum not specified'}{plan.max_amount ? ` – ${money(Number(plan.max_amount))}` : ' · no maximum specified'}</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Principal lock</dt><dd className="font-semibold">Until maturity ({plan.lock_period_days ?? plan.duration_days} days)</dd></div>
-          <div className="flex justify-between gap-4"><dt className="plan-muted">Settlement</dt><dd className="max-w-[65%] text-right font-semibold">{settlementText}<span className="mt-0.5 block text-[10px] font-normal leading-4 plan-muted">{payoutDescription}</span></dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Accrual</dt><dd className="font-semibold">Daily</dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">Payout cadence</dt><dd className="max-w-[65%] text-right font-semibold">{settlementText}<span className="mt-0.5 block text-[10px] font-normal leading-4 plan-muted">{payoutSummaryText}</span></dd></div>
+          <div className="flex justify-between gap-4"><dt className="plan-muted">First payout</dt><dd className="font-semibold">{firstPayout}</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Payout fee</dt><dd className="max-w-[65%] text-right font-semibold">{settlementFeeLabel}</dd></div>
           <div className="flex justify-between gap-4"><dt className="plan-muted">Early exit</dt><dd className="max-w-[65%] text-right font-semibold">{earlyExit}</dd></div>
           {Number(plan.referral_reward ?? 0) > 0 && <div className="flex justify-between gap-4"><dt className="plan-muted">Invite bonus</dt><dd className="font-semibold">{money(Number(plan.referral_reward))}</dd></div>}

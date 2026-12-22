@@ -7,7 +7,7 @@ import { getReferralCredits } from '@/lib/member-routes'
 import {
   REFERRAL_CLAWBACK_DAYS,
   REFERRAL_DAILY_CREDITED_LIMIT,
-  TRIAL_DEVICE_FINGERPRINT_LIMIT,
+  ONE_TIME_DEVICE_FINGERPRINT_LIMIT,
   referralRewardRangeLabel,
 } from '@/lib/referral-rewards'
 import { useFeeSchedule } from '@/lib/use-fee-schedule'
@@ -64,7 +64,7 @@ export function ReferralPaymentCard({
         top.
       </p>
       <p className="mt-1 text-[11px] leading-5 text-[#94A69D]">
-        One-time plans are limited to {TRIAL_DEVICE_FINGERPRINT_LIMIT} per device fingerprint. More than {REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day
+        One-time plans are limited to {ONE_TIME_DEVICE_FINGERPRINT_LIMIT} per device fingerprint. More than {REFERRAL_DAILY_CREDITED_LIMIT} new credited referrals in a day
         triggers manual review.
       </p>
 

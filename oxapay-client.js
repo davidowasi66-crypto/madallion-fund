@@ -20,7 +20,9 @@ const MULTI_COINS = Object.freeze([
   { coin: 'DASH', label: 'Dash', networks: [{ id: 'DASH', label: 'Dash' }] },
 ])
 
-const PAID_STATUSES = new Set(['paid', 'confirmed', 'finished', 'completed'])
+// Only final settlement states credit the wallet. OxaPay may emit `confirmed`
+// and `sending` before funds are actually settled to the merchant.
+const PAID_STATUSES = new Set(['paid', 'finished', 'completed'])
 
 function clean(value) {
   return String(value ?? '').trim().replace(/^Bearer\s+/i, '')

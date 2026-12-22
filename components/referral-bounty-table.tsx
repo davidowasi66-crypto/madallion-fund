@@ -71,7 +71,7 @@ export function ReferralBountyTable({ plans, loading }: { plans?: Plan[] | null;
                 <th scope="row" className="px-2 py-3 font-semibold">
                   <span className="flex flex-wrap items-center gap-1.5">
                     {plan.name}
-                    {plan.one_time || plan.is_trial ? (
+                    {plan.one_time ? (
                       <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-medium uppercase tracking-[.08em] text-[#A8C7B8]">
                         One-time
                       </span>
@@ -95,8 +95,8 @@ export function ReferralBountyTable({ plans, loading }: { plans?: Plan[] | null;
       </table>
     </div>
     <p className="mt-2 rounded-xl bg-white/[.035] px-3 py-2 text-[10px] leading-4 text-[#A8C7B8]">
-      Tier 1 is the 0-bounty entry tier: it qualifies your invitee for the platform, but referral commissions start on
-      Starter ({amount(starterMinimum)} USDT+).
+      Bounties follow the live plan catalogue and pay once per referred user per tier. Starter is the entry tier
+      at {amount(starterMinimum)} USDT+.
     </p>
     </div>
   )

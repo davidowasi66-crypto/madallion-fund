@@ -8,7 +8,7 @@ import { getPlans, planDailyRate, PLANS_KEY, type Plan } from '@/lib/investment-
 import { PlanPayoutChart } from '@/components/plan-payout-chart'
 import { planDepositHref } from '@/lib/plan-links'
 import { planTheme, planThemeStyle } from '@/lib/plan-theme'
-import { cadenceDescription, cadenceLabel, firstSettlementDay, planPayoutMode, settlementDayShortLabel } from '@/lib/payout-cadence'
+import { cadenceDescription, cadenceLabel, firstPayoutLabel, payoutSummary, planPayoutMode } from '@/lib/payout-cadence'
 import { usePublicFees } from '@/lib/use-public-fees'
 import { formatPercent } from '@/lib/format'
 
@@ -89,21 +89,18 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
     : principalReturned
       ? 'Illustrative total at maturity'
       : 'Illustrative income'
-  const firstDay = firstSettlementDay(plan)
   const firstCreditLabel = upfrontPayout
     ? 'Interest payout'
-    : payoutMode === 'weekly' || payoutMode === 'biweekly'
-      ? 'First settlement'
-      : payoutMode === 'monthly'
-        ? 'First monthly settlement'
-        : 'Settlement'
+    : payoutMode === 'monthly'
+      ? 'First monthly payout'
+      : payoutMode === 'semiannual'
+        ? 'First semiannual payout'
+        : 'First payout'
   const firstCreditValue = upfrontPayout
     ? 'At investment start'
-    : payoutMode === 'weekly' || payoutMode === 'biweekly'
-      ? firstDay ? `Day ${firstDay}` : 'Per plan terms'
-      : payoutMode === 'monthly'
-        ? settlementDayShortLabel(plan)
-        : maturity
+    : payoutMode === 'at_maturity'
+      ? maturity
+      : firstPayoutLabel(plan)
   const [openedLabel, setOpenedLabel] = useState('')
   useEffect(() => {
     setOpenedLabel(new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }))
@@ -114,6 +111,7 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
       : `First Polygon withdrawal fee is ${formatPercent(fees.first_withdrawal_polygon.rate_pct)}% from ${fees.first_withdrawal_polygon.min_usdt} USDT.`
   const cadenceLabelText = cadenceLabel(plan)
   const cadenceDescriptionText = cadenceDescription(plan)
+  const payoutSummaryText = payoutSummary(plan)
   const earlyExitText =
     plan?.early_exit_allowed === false
       ? `Early exit is not available on this plan. ${firstPolygonFeeText}`
@@ -373,9 +371,9 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
 
           <dl className="mt-4 grid grid-cols-2 gap-1.5">
             {[
-              ['Per day', amountIsValid ? money(amount * dayGrowth) : '—'],
-              ['Per week', amountIsValid ? money(amount * weekGrowth) : '—'],
-              ['Per month', amountIsValid ? money(amount * monthGrowth) : '—'],
+              ['Accrues per day', amountIsValid ? money(amount * dayGrowth) : '—'],
+              ['Accrues per week', amountIsValid ? money(amount * weekGrowth) : '—'],
+              ['Accrues per month', amountIsValid ? money(amount * monthGrowth) : '—'],
               [upfrontPayout ? 'Interest paid upfront' : 'Term income', amountIsValid ? money(termInterest) : '—'],
               ['Principal locked until maturity', amountIsValid ? money(amount) : '—'],
               [
@@ -389,6 +387,12 @@ export function PlanCalculator({ plans: plansProp, sourceNote }: { plans?: Plan[
               </div>
             ))}
           </dl>
+
+          <div className="plan-inset mt-4 rounded-xl border px-3 py-2.5">
+            <p className="plan-muted text-[10px] font-bold uppercase tracking-[.12em]">Accrual vs payout</p>
+            <p className="mt-1 text-sm font-semibold">{payoutSummaryText}</p>
+            <p className="plan-muted mt-1 text-[10px] leading-4">{cadenceDescriptionText}</p>
+          </div>
 
           <div className="grid grid-cols-3 gap-1.5 text-[10px] leading-4">
             <p><span className="plan-muted block">Plan opens</span>{openedLabel}</p>

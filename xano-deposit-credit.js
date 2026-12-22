@@ -32,12 +32,23 @@ function authOrigin() {
   return originOf('XANO_AUTH_URL')
 }
 
+function tokenExpired(token) {
+  const parts = String(token ?? '').split('.')
+  if (parts.length !== 3) return false
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    return Number.isFinite(payload?.exp) && payload.exp * 1000 <= Date.now()
+  } catch {
+    return false
+  }
+}
+
 function isXanoAdminConfigured() {
   const direct = firstEnv('XANO_ADMIN_TOKEN', 'XANO_CRON_TOKEN')
   const login =
     firstEnv('XANO_ADMIN_EMAIL', 'XANO_CRON_EMAIL') &&
     firstEnv('XANO_ADMIN_PASSWORD', 'XANO_CRON_PASSWORD')
-  return Boolean(adminOrigin() && (direct || login))
+  return Boolean(adminOrigin() && ((direct && !tokenExpired(direct)) || login))
 }
 
 function findToken(value) {
@@ -57,8 +68,8 @@ function findToken(value) {
 }
 
 async function getAdminToken(fetchImpl = fetch) {
-  const direct = firstEnv('XANO_ADMIN_TOKEN', 'XANO_CRON_TOKEN')
-  if (direct) return direct.replace(/^Bearer\s+/i, '')
+  const direct = firstEnv('XANO_ADMIN_TOKEN', 'XANO_CRON_TOKEN').replace(/^Bearer\s+/i, '')
+  if (direct && !tokenExpired(direct)) return direct
 
   const email = firstEnv('XANO_ADMIN_EMAIL', 'XANO_CRON_EMAIL')
   const password = firstEnv('XANO_ADMIN_PASSWORD', 'XANO_CRON_PASSWORD')
@@ -157,11 +168,32 @@ function explorerUrl(network, txid) {
   return undefined
 }
 
+const APPROVED_DEPOSIT_STATUSES = new Set(['approved', 'credited', 'settled', 'completed', 'paid'])
+const REJECTED_DEPOSIT_STATUSES = new Set(['rejected', 'failed', 'cancelled', 'canceled', 'expired'])
+
+async function findDepositByTxid(adminGet, txid, statuses = ['pending']) {
+  if (!txid) return null
+  for (const status of statuses) {
+    const page = await adminGet(`/fn_admin_pending?p_kind=deposits&p_status=${status}&per_page=100`)
+    const found = rowsFrom(page).find((row) => {
+      const reference = row.partner_reference ?? row.tx_hash ?? row.gateway_ref ?? row.txid
+      return reference != null && String(reference) === String(txid)
+    })
+    if (found) return found
+  }
+  return null
+}
+
+function isDuplicateReferenceError(cause) {
+  const text = `${cause?.message ?? ''} ${JSON.stringify(cause?.payload ?? '')}`
+  return cause?.status === 409 || /duplicate|unique constraint|already exists/i.test(text)
+}
+
 /**
- * Record a confirmed CryptAPI deposit in Xano and approve it so the ledger and
- * member wallet are credited. Uses the existing admin functions:
- *   POST /api:yYNRHo4K/fn_admin_record_deposit
- *   POST /api:yYNRHo4K/fn_approval_decision
+ * Record a confirmed deposit in Xano and approve it so the ledger and member
+ * wallet are credited. The caller should persist the returned deposit_id and
+ * pass it back on retries so a failure between record and approve cannot create
+ * a second deposit.
  */
 async function creditConfirmedDeposit(input, deps = {}) {
   const adminRequest = deps.adminRequest ?? defaultAdminRequest
@@ -171,9 +203,13 @@ async function creditConfirmedDeposit(input, deps = {}) {
   if (!Number.isFinite(userId) || userId <= 0) throw new Error(`invalid user id: ${input.userId}`)
   const amount = round6(input.amount)
   if (!(amount > 0)) throw new Error('deposit amount must be positive')
+  const asset = String(input.asset ?? 'USDT').trim().toUpperCase() || 'USDT'
+  // Ledger wallets are USD-denominated; the original stablecoin stays in the note.
+  const currency = asset === 'USDT' || asset === 'USDC' ? 'USD' : asset
+  const partnerName = deps.partnerName ?? 'CryptAPI'
 
   const note = [
-    `CryptAPI ${input.asset ?? 'USDT'} ${input.network ?? ''} deposit`.replace(/\s+/g, ' ').trim(),
+    `${partnerName} ${asset} ${input.network ?? ''} deposit`.replace(/\s+/g, ' ').trim(),
     input.orderId ? `order ${input.orderId}` : '',
     input.maturityAt ? `plan maturity ${input.maturityAt}` : '',
   ]
@@ -182,25 +218,33 @@ async function creditConfirmedDeposit(input, deps = {}) {
 
   const proofUrl = input.proofUrl ?? explorerUrl(input.network, input.txid)
   const channel = deps.channel ?? (firstEnv('CRYPTAPI_DEPOSIT_CHANNEL') || 'other')
+  const remember = async (id, record) => {
+    if (deps.onRecorded) await deps.onRecorded(id, record)
+  }
 
-  let depositId = deps.depositId
+  let depositId = deps.depositId ?? input.depositId
   let existingStatus = ''
+  let recorded = {}
+
   if (!depositId && input.txid) {
+    let existing
     try {
-      const pending = await adminGet('/fn_admin_pending?p_kind=deposits&per_page=100')
-      const existing = rowsFrom(pending).find((row) => {
-        const reference = row.partner_reference ?? row.tx_hash ?? row.gateway_ref ?? row.txid
-        return reference != null && String(reference) === String(input.txid)
-      })
-      if (existing?.id != null) {
-        depositId = existing.id
-        existingStatus = String(existing.status ?? '').toLowerCase()
-      }
-    } catch {
-      // Fall through to recording if the lookup is unavailable.
+      existing = await findDepositByTxid(adminGet, input.txid)
+    } catch (cause) {
+      const error = new Error('Unable to check for an existing deposit; refusing to record a duplicate.')
+      error.status = 503
+      error.cause = cause
+      throw error
+    }
+    if (existing?.id != null) {
+      depositId = existing.id
+      existingStatus = String(existing.status ?? '').toLowerCase()
+      recorded = existing
+      await remember(depositId, recorded)
     }
   }
-  if (depositId && /approved|credited|settled|completed|paid/.test(existingStatus)) {
+
+  if (depositId && APPROVED_DEPOSIT_STATUSES.has(existingStatus)) {
     return {
       deposit_id: depositId,
       reference: input.txid,
@@ -208,26 +252,56 @@ async function creditConfirmedDeposit(input, deps = {}) {
       already_processed: true,
     }
   }
-  if (depositId && /rejected|failed|cancelled|canceled|expired/.test(existingStatus)) {
+  if (depositId && REJECTED_DEPOSIT_STATUSES.has(existingStatus)) {
     throw new Error(`deposit ${depositId} is ${existingStatus}`)
   }
 
-  let recorded = {}
   if (!depositId) {
-    recorded = unwrap(
-      await adminRequest('/fn_admin_record_deposit', {
-        p_user_id: userId,
-        p_amount: amount,
-        p_channel: channel,
-        p_partner_name: deps.partnerName ?? 'CryptAPI',
-        ...(input.txid ? { p_partner_reference: input.txid } : {}),
-        ...(proofUrl ? { p_proof_url: proofUrl } : {}),
-        p_note: note,
-      }),
-    )
-    depositId = recorded.deposit_id ?? recorded.id
+    try {
+      recorded = unwrap(
+        await adminRequest('/fn_admin_record_deposit', {
+          p_user_id: userId,
+          p_amount: amount,
+          p_currency: currency,
+          p_channel: channel,
+          p_partner_name: partnerName,
+          ...(input.txid ? { p_partner_reference: input.txid } : {}),
+          ...(proofUrl ? { p_proof_url: proofUrl } : {}),
+          p_note: note,
+        }),
+      )
+      depositId = recorded.deposit_id ?? recorded.id
+    } catch (cause) {
+      if (!isDuplicateReferenceError(cause)) throw cause
+      let existing = null
+      try {
+        existing = await findDepositByTxid(adminGet, input.txid, ['pending', 'approved', 'rejected', 'settled'])
+      } catch {}
+      if (existing?.id == null) {
+        const error = new Error('Deposit already exists but could not be resolved; refusing to create a duplicate.')
+        error.status = 409
+        error.cause = cause
+        throw error
+      }
+      depositId = existing.id
+      existingStatus = String(existing.status ?? '').toLowerCase()
+      recorded = existing
+    }
   }
   if (!depositId) throw new Error('Xano did not return a deposit id')
+  await remember(depositId, recorded)
+
+  if (APPROVED_DEPOSIT_STATUSES.has(existingStatus)) {
+    return {
+      deposit_id: depositId,
+      reference: input.txid,
+      status: existingStatus,
+      already_processed: true,
+    }
+  }
+  if (REJECTED_DEPOSIT_STATUSES.has(existingStatus)) {
+    throw new Error(`deposit ${depositId} is ${existingStatus}`)
+  }
 
   if (deps.autoApprove === false) {
     return {
@@ -238,15 +312,39 @@ async function creditConfirmedDeposit(input, deps = {}) {
     }
   }
 
-  const approved = unwrap(
-    await adminRequest('/fn_approval_decision', {
-      p_item_id: Number(depositId),
-      p_kind: 'deposit',
-      p_decision: 'approve',
-      p_reason: deps.reason ?? 'CryptAPI confirmed on-chain deposit',
-      ...(input.txid ? { p_ref: input.txid } : {}),
-    }),
-  )
+  let approved
+  try {
+    approved = unwrap(
+      await adminRequest('/fn_approval_decision', {
+        p_item_id: Number(depositId),
+        p_kind: 'deposit',
+        p_decision: 'approve',
+        p_reason: deps.reason ?? 'CryptAPI confirmed on-chain deposit',
+        ...(input.txid ? { p_ref: input.txid } : {}),
+      }),
+    )
+  } catch (cause) {
+    if (cause && typeof cause === 'object') {
+      cause.deposit_id = depositId
+      cause.recorded = recorded
+    }
+    throw cause
+  }
+
+  const approvalStatus = String(approved.status ?? '').toLowerCase()
+  if (approved.success === false || approvalStatus === 'processing' || approvalStatus === 'failed') {
+    const error = new Error(
+      approvalStatus === 'processing'
+        ? 'Deposit approval is still processing; retry the webhook.'
+        : approved.message || 'Deposit approval did not complete.',
+    )
+    error.status = approvalStatus === 'processing' ? 202 : 409
+    error.retryable = approvalStatus === 'processing'
+    error.deposit_id = depositId
+    error.recorded = recorded
+    error.payload = approved
+    throw error
+  }
 
   return {
     deposit_id: depositId,
@@ -263,4 +361,5 @@ module.exports = {
   getAdminToken,
   isXanoAdminConfigured,
   explorerUrl,
+  tokenExpired,
 }

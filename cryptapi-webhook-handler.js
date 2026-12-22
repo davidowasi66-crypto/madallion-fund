@@ -56,8 +56,28 @@ async function handleCryptApiWebhook({ rawBody, signatureB64, payload, deps = {}
     deps.creditDeps ?? {},
   )
 
+  if (String(credited?.status ?? '').toLowerCase() === 'processing') {
+    const error = new Error('Deposit approval is still processing; retry the webhook.')
+    error.status = 202
+    error.retryable = true
+    throw error
+  }
+
   if (deps.markProcessed) await deps.markProcessed(callback.txidIn, credited)
   return { ok: true, status: 'credited', credited, responseText: '*ok*' }
 }
 
-module.exports = { handleCryptApiWebhook }
+function nonceRecord(order, orderId) {
+  if (!order?.nonce) return null
+  return {
+    user_id: order.user_id,
+    order_id: order.order_id ?? orderId,
+    network: order.network,
+    currency: String(order.currency ?? order.asset ?? 'USDT').trim().toUpperCase() || 'USDT',
+    maturity_at: order.maturity_at,
+    duration_days: order.duration_days,
+    deposit_id: order.deposit_id ?? order.metadata?.deposit_id ?? null,
+  }
+}
+
+module.exports = { handleCryptApiWebhook, nonceRecord }

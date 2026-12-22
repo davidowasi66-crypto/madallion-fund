@@ -95,8 +95,14 @@ npx tsc --noEmit
 ## Member wallet
 
 - Withdrawal minimums in `lib/program-limits.ts`: first withdrawal 5 USDT, standard 10 USDT. Rail minimums are Polygon 5, BEP20 10, TRC20 25; the first Polygon withdrawal is free.
-- Wallet hero order: Available → status strip (locked principal + accrued with dates) → CTAs → stats strip → activity → ledger row.
-- The ledger row opens a sheet ordered Principal held → Accrued interest → Available; it is an internal view, not a set of member-facing balance cards.
+- Wallet hero order: Available → total portfolio → status strip (locked principal + accrued with dates) → CTAs → stats strip → activity → ledger row.
+- The ledger row opens a sheet ordered Total portfolio → Principal held → Accrued interest → Available. Principal held is non-interactive and muted; it says the money is available when the plan finishes. Only Available is withdrawable.
+- `Available` is the ledger wallet balance. `Principal held` comes from active investments. `Accrued interest` is `accrued_total - metadata.settled_interest_total`, so settled interest is not counted twice.
+- `normalizeInvestment` converts `accrued_total`, `settled_interest_total`, and `net_accrued_total` from minor units. The investments list exposes `settled_interest_total` and `net_accrued_total`.
+- Interest is credited into the member wallet on the plan cadence by `ledger/run_daily_accrual`; once there it is Available and can be withdrawn subject to the programme minimum. Unpaid accrued interest is not withdrawable.
+- `lib/payout-cadence.ts#nextSettlementAt` resolves daily, weekly, biweekly, monthly, and at-maturity dates. `currentSettlementCycle` returns the open cycle, including a past end date while the ledger is waiting to credit it.
+- `AccrualCycleMeter` in `investment-widgets.tsx` fills with unpaid interest for the current cycle. It resets when `metadata.last_settlement_at` advances after the ledger credits the cycle. Daily plans use the day clock because their interest is credited in the same run; weekly, biweekly, monthly, and at-maturity plans use accrued interest against the cycle target. The full state pulses and says the ledger credits at the next run, then the amount is withdrawable from Available.
+- New investments default `rollover_enabled=false`: principal returns to Available at maturity unless the member opts in to auto-reinvest. The maturity nudges and notices say whether the principal is returning or rolling over.
 - Certificates live on the investments/profile path, not the wallet.
 
 ## Yield compounding, plan clarity, and statements
@@ -105,14 +111,37 @@ npx tsc --noEmit
 - Top-up metadata timestamps use `"now"|add_secs_to_timestamp:0`. A bare `now` inside a JSON object literal is stored as the string `"now"`.
 - `InvestmentTopUpCard` shows a one-click "Compound accrued yield" action when `net_accrued_total > 0` and tier room exists.
 - Landing plan cards lead with daily rate, total term return, min-max range, payout cadence, and net illustrative return. Fee and early-exit detail sit behind the "View fee & exit terms" disclosure.
+- Plan cards, the comparison table, and the calculator separate daily accrual from payout cadence and show the first payout day. The calculator labels its per-day/week/month figures as accrual, not payout.
 - `PlanPayoutChart` compares standard simple-interest cadence with growth-mode daily compounding in the plan calculator.
 - Dashboard statement downloads use `lib/csv.ts`. The onboarding checklist and portfolio chart are member-only and delayed behind the first ledger paint.
+
+## Interest settlement cycles
+
+- `POST /api:ledger-api/investments/{id}/settle` accepts `mode: "interest"` (default) or `"maturity"`.
+- `interest` settles only a due cycle: daily plans settle daily; weekly, biweekly, and semiannual plans settle after `settlement_interval_days`; monthly plans settle on `settlement_day_of_month` or month-end; at-maturity plans settle at `ends_at`.
+- The endpoint returns HTTP 200 with `status: "not_due"` when the cycle is not complete, `settled_amount` in minor units, and the refreshed wallet balance.
+- `run_daily_accrual` posts the ledger credit; the daily interest idempotency key keeps repeated calls safe. A missing `metadata.settled_interest_total` is treated as 0, so interval and maturity plans catch up on all unpaid interest.
+- The member meter in `components/investment-widgets.tsx` calls the endpoint automatically when the cycle reaches 100% and refreshes the wallet through `refreshWallet`.
+- Use `now|to_seconds` for comparisons and `now|add_secs_to_timestamp:0` when storing `now` inside `var.update` or a JSON object literal. Bare `now` can remain the string `"now"`.
+
+## Standard plan cadence
+
+- Starter accrues daily and pays at maturity.
+- Bronze and Silver settle weekly (`settlement_interval_days: 7`, `first_settlement_day: 7`) until maturity.
+- Gold and Platinum settle monthly (`settlement_interval_days: 30`, `first_settlement_day: 30`, `settlement_day_of_month: 30`).
+- Diamond settles semiannually; see the section below.
+
+## Diamond semiannual payouts
+
+- Plan 7 (Diamond) uses `payout_cadence: "semiannual"`, `settlement_interval_days: 90`, `first_settlement_day: 90`, and `settlement_count: 2`.
+- It pays accrued interest at day 90 and again at day 180; principal returns at maturity on day 180.
+- `run_daily_accrual` treats `semiannual` as a 90-day interval cycle. Do not set Diamond back to `at_maturity`.
 
 ## Early exit
 
 - `POST /api:ledger-api/investments/{investment_id}/early-exit` is a **partial** exit. It does not close the position.
 - `amount` is in minor units. It must be at least 10 USDT and at most 30% of `metadata.original_principal`. Omit it to take the maximum allowed.
-- Partial exits open on day 7 and close 7 days before maturity. Trial positions and positions that already used their one partial exit are rejected.
+- Partial exits open on day 7 and close 7 days before maturity. Positions that already used their one partial exit are rejected.
 - The penalty is fixed at 500 bps = 5% and comes from Xano `payments/resolve_fee` with fee key `early_exit`, applied only to the exited amount. Fee caps are zero; `fee_settings` must hold the early-exit row at 500 bps.
 - Wallet withdrawals use the same rule: `withdrawal/request` sets `is_early` when `now < user.lock_until`, resolves `early_exit`, and stores `fee_amount`/`net_amount` in the transaction metadata. The fee base is locked principal only; balance above active principal is treated as unwithdrawn interest.
 - `fn_approval_decision` settlement debits the member principal for the full requested amount, credits `platform:cash` for the net payout, credits `platform:early_exit_fee:<ledger_id>` for the fee, and increments `account.fee_retained`.
@@ -152,7 +181,7 @@ npx tsc --noEmit
 - Payout: `POST /v1/payout/execute` body `{order_id, amount, network, coin, to_address}`; networks `BSC_MAINNET`, `TRON_MAINNET`, `ETH_MAINNET`, `POLYGON_MAINNET`; coin follows the withdrawal asset (`USDT`/`USDC`).
 - Balance: `POST /v1/blockchain/wallet/balance` body `{chain, addresses:[vault], contracts:[usdt]}`; read `human_value`.
 - Crypto Chief holds the internal hot wallet; CryptAPI deposits land directly in the per-network vault.
-- `crypto-orders.js` uses Xano when `XANO_BASE_URL` and a usable token/login are set, else an in-memory store (not durable/serverless). It normalizes quoted/`Bearer ` values and tries `XANO_SERVICE_TOKEN`, `XANO_ADMIN_TOKEN`, then `XANO_CRON_TOKEN`; on 401 it logs in with `XANO_SERVICE_EMAIL`/`XANO_ADMIN_EMAIL`/`XANO_CRON_EMAIL` plus the matching password and retries. A live Node test returned `mode xano`.
+- `crypto-orders.js` uses Xano when a Xano origin (`XANO_BASE_URL`, `XANO_LEDGER_URL`, or `XANO_ADMIN_URL`) and a usable token/login are set. Outside production it warns and uses an in-memory store; in production it throws unless `ALLOW_IN_MEMORY_ORDER_STORE=true`. It normalizes quoted/`Bearer ` values and tries `XANO_SERVICE_TOKEN`, `XANO_ADMIN_TOKEN`, then `XANO_CRON_TOKEN`; on 401 it logs in with `XANO_SERVICE_EMAIL`/`XANO_ADMIN_EMAIL`/`XANO_CRON_EMAIL` plus the matching password and retries.
 - Xano order endpoints (Ledger group, user auth): `POST /api:ledger-api/crypto-orders`, `GET /api:ledger-api/crypto-orders/{order_id}`, `POST /api:ledger-api/crypto-orders/{order_id}/status`.
 - `XANO_SERVICE_TOKEN` must be a Xano **user login token** from `POST /api:r2YmAApr/auth/login` (or another token carrying a user ID). The Metadata API JWT (`XANO_MCP_TOKEN`, `aud: xano:meta`) and workspace/dev API tokens are rejected by the Ledger API with 401. Login tokens expire; setting `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` lets the order store refresh automatically.
 - Active service admin: `service.agent.<timestamp>@madallion.fund` (user 62, role admin). `XANO_SERVICE_TOKEN` and `XANO_ADMIN_TOKEN` are its login token; `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` let the order store refresh. Rotate by logging in again and replacing the tokens.
@@ -189,12 +218,16 @@ npx tsc --noEmit
 
 ### Xano wallet credit for confirmed deposits
 
-- A confirmed CryptAPI deposit credits the member wallet through the existing admin functions:
+- A confirmed CryptAPI or OxaPay deposit credits the member wallet through the existing admin functions:
   `POST /api:yYNRHo4K/fn_admin_record_deposit` then `POST /api:yYNRHo4K/fn_approval_decision` (`p_kind: "deposit"`, `p_decision: "approve"`).
+- `fn_admin_record_deposit` accepts optional `p_currency` (default `NGN`; crypto uses `USD`, with the original `USDT`/`USDC` asset in the note) and caps USD/stablecoin deposits at 100,000. Ledger accounts are USD-denominated, so posting a USDC transaction currency directly would fail `ledger/record_transaction`.
+- `creditConfirmedDeposit` fails closed when the existing-deposit lookup fails, reuses an existing deposit on a duplicate-reference 409 or a unique-constraint response, and calls `onRecorded(deposit_id)` so webhooks persist the id before approval. Retries pass that id back instead of recording again. The `deposits.partner_reference` unique index is the cross-request race guard; after a duplicate it checks pending, approved, rejected, and settled statuses.
+- `fn_approval_decision` treats `posted` and `completed` idempotency rows as already done, and returns already-approved/already-settled for terminal deposits/withdrawals. A `202 status: processing` response is retryable: `creditConfirmedDeposit` and the CryptAPI webhook throw before marking the order paid.
 - Required: `XANO_ADMIN_URL` plus `XANO_ADMIN_TOKEN` (or `XANO_ADMIN_EMAIL`/`XANO_ADMIN_PASSWORD` + `XANO_AUTH_URL`).
 - `CRYPTAPI_DEPOSIT_CHANNEL` selects the channel code; default `other`.
 - Orders expose `ledger_status`: `credited`, `pending_second_approval`, or `pending_configuration`.
-- If Xano admin is not configured, the webhook marks the order paid with `ledger_status: "pending_configuration"` instead of silently claiming a credit.
+- If Xano admin is not configured, the webhook marks the order paid with `ledger_status: "pending_configuration"` instead of silently claiming a credit. A later webhook retry credits it once Xano is configured.
+- `getAdminToken` ignores expired JWT values in `XANO_ADMIN_TOKEN`/`XANO_CRON_TOKEN` and falls back to the configured admin login.
 - Verified with four test credits to user 58 (`user:58:principal`, ledger 33): 1.00 + 0.50 + 0.25 + 0.10 USD, final balance `185`, `lock_until` 2027-01-11. The composite `account` index was required so `platform:cash` can exist in each ledger.
 
 ## CryptAPI deposit split and Crypto Chief wallets (2026-12-12)
@@ -245,21 +278,24 @@ npx tsc --noEmit
 
 - `tierCapBoundary` returns the exact cap, the closest next plan (a fitting tier, or the smallest top-up/overflow gap), `nextPlanAmount`, and `leftover`. `PlanSubscribe` and `InvestmentTopUpCard` show "Deposit/Top up cap" and "Open next tier with [amount]" buttons; they never silently truncate.
 - `TierMigrationNotice` auto-queues a migration when a position crosses its cap and the next tier can hold it. If the next tier minimum is higher, it shows the top-up gap; if no tier fits, it links to `/plans`.
-- Public plan cards and the calculator advertise the 30% partial early exit (after day 7, before the final 7 days, live penalty) and the free first Polygon withdrawal. `early_exit_allowed` defaults to true when the catalogue omits it, except Trial/Trail, which `normalizePlan` and `normalizeAdminPlan` force to false.
+- Public plan cards and the calculator advertise the 30% partial early exit (after day 7, before the final 7 days, live penalty) and the free first Polygon withdrawal. `early_exit_allowed` defaults to true when the catalogue omits it.
 - `PlanSubscribe` only shows "Early exit: not available" when the plan explicitly sets `early_exit_allowed: false`. The FAQ early-exit penalty is read from the live fee policy via `useFeeSchedule`; do not hardcode a different rate in UI copy. The enforced 500 bps constants live in `lib/fee-schedule.ts`.
 - The member UI no longer blocks a second active position in the same tier. The Xano `POST /api:ledger-api/investments` function still enforces one active position per plan; remove that precondition in Xano to allow staggered maturities.
-- `planPayoutMode` follows the stored Xano cadence for every plan, including Trial. Trial's standard cadence is daily; do not add a name-based override.
+- `planPayoutMode` follows the stored Xano cadence for every plan; do not add a name-based override.
 - `settlementIntervalDays` no longer shifts weekly to 14 days for long terms and no longer caps weekly/biweekly at 25% of term length. `cadenceLabel` reflects an explicit non-standard interval (e.g. "Every 10 days").
 - `firstSettlementDay` honors an explicit `first_settlement_day` (bounded by the term) instead of clamping it to the interval. `settlementDayShortLabel` gives the calculator a compact monthly label.
 - Monthly plans use `settlementDayLabel`, which says "30th/31st ... or the last day when the month is shorter." Xano must apply the same clamp in the monthly settlement scheduler; the frontend only describes it.
 
 ## Plan catalogue and standard preset (2026-12-13)
 
-- Plan 1 is **Trial** (not Trail): 10–50 USDT, 30 days, 40 bps/day, 12% total, daily settlement, one-time, no partial early exit, 0 referral reward.
-- `isTrialPlan` matches `is_trial`, id `-1`, and `/trial|trail|tester/`. `normalizePlan` and `normalizeAdminPlan` force `early_exit_allowed: false` and `one_time: true`; payout cadence still comes from Xano.
-- `lib/plan-template.ts` holds the standard seven tiers. `/admin/plans` → **Apply 7-tier preset** upserts them by name; `Trail` is treated as the legacy alias of `Trial`.
-- `findPlansForAmount` sorts matching tiers by highest minimum first, so shared boundaries resolve upward: 50 → Starter, 500 → Silver, 5,000 → Diamond. `PlanSubscribe` also offers a one-click switch to the higher tier at an exact boundary.
-- `PlanComparisonTable` renders the side-by-side matrix on both `/` and `/plans`. Trial, Platinum, and Diamond have separate palettes in `lib/plan-theme.ts`.
+- Plan 1 (**Trial**) has been deleted. The one legacy Trial investment was migrated to Starter with its original principal and daily rate, so no investment references plan 1.
+- Starter is the entry tier: 50–150 USDT, 30 days, 42 bps/day, 12.6% total, daily accrual, payout at maturity.
+- `POST /api:ledger-api/investments` enforces `plan.metadata.min_deposit_cents` (or `min_amount × 100`) and the max band before debiting the wallet. A sub-minimum deposit stays in Available and returns `ERROR_CODE_INPUT_ERROR`.
+- Republishing `investments` through `updateAPI` rewrites object literals into fenced blocks. Keep the certificate `start_date` in a numeric `$start_at` variable (`now|add_secs_to_timestamp:0`); a literal `"now"|add_secs_to_timestamp:0` inside the fenced certificate object returns `500 A non-numeric value encountered` after the investment is already created.
+- `lib/plan-template.ts` holds the standard six tiers. `/admin/plans` → **Apply 6-tier preset** upserts them by name.
+- `findPlansForAmount` sorts matching tiers by highest minimum first, so shared boundaries resolve upward: 500 → Silver, 5,000 → Diamond. `PlanSubscribe` also offers a one-click switch to the higher tier at an exact boundary.
+- `PlanComparisonTable` renders the side-by-side matrix on both `/` and `/plans`. Platinum and Diamond have separate palettes in `lib/plan-theme.ts`.
+- Amounts above a plan cap suggest the immediate higher tier that accepts the full amount (`nextPlanForAmount`), rather than splitting into the current cap plus a remainder. The split path remains only when no single higher tier can hold the whole amount.
 - Plan cards and the calculator show the referral bounty when it is above zero. Total-return labels use `formatPercent` in `lib/format.ts`, so Bronze renders `20.25%`, not `20.3%`.
 - Member dashboard balances and portfolio summary metrics use `AnimatedNumber` for a short count-up on load and update; reduced-motion users get the final value immediately.
 
@@ -327,7 +363,7 @@ npx tsc --noEmit
 - `app/layout.tsx` points `icons.icon`, `icons.apple`, `openGraph.images`, and `twitter.images` at those files.
 - Home hero uses the backdrop as a low-opacity texture. The `#safety` section renders the vault raster with an `onError` fallback, then the custody-flow SVG.
 - Shareable certificates inline the `madallion-seal.svg` geometry in the header and keep the verified badge on the right.
-- OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.
+- OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Only final `paid`/`finished`/`completed` statuses credit; `confirmed` and `sending` are non-final. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.
 
 
 ## Anti-bot, proxy, and SEO (2026-12-17)
@@ -337,3 +373,17 @@ npx tsc --noEmit
 - `lib/anti-bot.ts` holds shared bot patterns, rate-limit helpers, and honeypot/dwell/Turnstile checks. `components/human-check-fields.tsx` renders the hidden honeypot and optional Turnstile widget on login, registration, and password reset.
 - Turnstile is optional: set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Honeypot and dwell-time checks run without it.
 - `lib/site-url.ts` resolves canonical URLs from `APP_URL`, `NEXT_PUBLIC_APP_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, then `NEXT_PUBLIC_SITE_URL`. `app/robots.ts`, `app/sitemap.ts`, and `app/manifest.ts` are the SEO metadata routes. Root JSON-LD is injected in `app/layout.tsx`.
+
+
+## Ledger idempotency and principal custody (2026-12-22)
+
+- `withdrawal/request` accepts `idempotency_key` and stores `withdrawal_request:<user_id>:<key>` in `idempotency_key`. Completed replays return the original response with `idempotent: true`; a concurrent request returns HTTP 202 with `status: "processing"`. The member UI reuses one key until the request succeeds and resets it when amount, mode, or payout destination changes.
+- `fn_approval_decision` short-circuits completed deposit/withdrawal approvals and reconciles a still-pending deposit/withdrawal status so a ledger post is never repeated. The withdrawal approval patches the original pending transaction to `posted`.
+- `ledger/record_transaction` reopens stale `processing` or `failed` idempotency rows, so a retry after a crash can complete the same key instead of posting a second transaction.
+- `POST /api:ledger-api/investments` now debits the member wallet and credits `platform:cash` for the principal. It requires `wallet.balance >= principal`, accepts `idempotency_key`, and stores `investment_create:<user_id>:<key>` plus `investment_debit:<user_id>:<key>`. The idempotency check runs before the one-active-position rule, so a replay returns the original investment even after the position exists. Insufficient balances fail before any ledger entry.
+- `platform:cash` is the canonical per-ledger cash account. Maturity and partial-exit functions use the same name and filter by `ledger_id`; do not add a ledger suffix.
+- `POST /api:ledger-api/investments/{id}/topup` moves wallet-funded top-ups through `ledger/record_transaction` and uses `investment_topup:<investment_id>:<key>` / `investment_topup_debit:<investment_id>:<key>`.
+- Investment creation completes the idempotency key before the referral payout. A referral failure must not force a retry that debits the wallet again. If a stale `processing` create key already has its deterministic `INV-<user>-<hash>` debit transaction, the API returns `status: "needs_reconciliation"` instead of reopening the key.
+- The wallet is liquid funds only. Locked principal sits in investments, so a wallet withdrawal does not charge the early-exit fee; `investments/{id}/early-exit` charges it when principal leaves a position.
+- Existing positions created before the principal debit (for example investment `11`) are not retroactively funded. Review them before maturity; a maturity return for an unfunded position would create principal.
+- `ledger/process_referral_payout` reads user metadata through `|get:"key"` because an empty metadata object raises on direct property access.

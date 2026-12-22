@@ -18,6 +18,8 @@ export function MaturityActions({ investment }: { investment: Investment }) {
   const matured = maturity != null && maturity <= Date.now()
   const status = String(investment.status ?? '').toLowerCase()
   const settled = /settled|completed|paid|matured/.test(status)
+  const autoReinvest =
+    investment.rollover_enabled === true || investment.metadata?.rollover_enabled === true
 
   return (
     <section id="maturity-actions" className="rounded-2xl border border-[#dfe8e2] bg-white p-4" aria-label="Maturity">
@@ -25,7 +27,17 @@ export function MaturityActions({ investment }: { investment: Investment }) {
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#65a85c]">At maturity</p>
           <h3 className="mt-1 text-sm font-semibold text-[#0b4537]">
-            {settled ? 'Principal returned automatically' : matured ? 'Principal is returning automatically' : 'Principal returns automatically'}
+            {settled
+              ? autoReinvest
+                ? 'Principal rolled into the next term'
+                : 'Principal returned automatically'
+              : matured
+                ? autoReinvest
+                  ? 'Principal is rolling into the next term'
+                  : 'Principal is returning automatically'
+                : autoReinvest
+                  ? 'Principal is set to roll over'
+                  : 'Principal returns automatically'}
           </h3>
           <p className="mt-1 text-xs text-[#708079]">
             {maturity ? `Matures ${formatTimestamp(maturity)} · principal ${money(investment.principal)}` : 'Maturity date not reported by the ledger yet.'}
@@ -42,10 +54,16 @@ export function MaturityActions({ investment }: { investment: Investment }) {
             ? <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[#2f7a4a]" aria-hidden="true" />
             : <Clock3 size={14} className="mt-0.5 shrink-0 text-[#2f7a4a]" aria-hidden="true" />}
           {settled
-            ? 'The ledger has returned the principal to your wallet.'
+            ? autoReinvest
+              ? 'The ledger has renewed the principal for another term.'
+              : 'The ledger has returned the principal to Available.'
             : matured
-              ? 'The ledger is processing the automatic return. No action is needed.'
-              : `No claim step and no expiry. The principal and settled earnings return to your wallet automatically. We will notify you at T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}; auto-rollover can be cancelled any time before then.`}
+              ? autoReinvest
+                ? 'The ledger is renewing the principal for another term. Turn auto-reinvest off if you want it returned instead.'
+                : 'The ledger is processing the automatic return. No action is needed.'
+              : autoReinvest
+                ? `Auto-reinvest is on. The principal will renew for another term at maturity. You can turn it off any time before T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}.`
+                : `No claim step and no expiry. Principal and settled earnings return to Available automatically. We will notify you at T-${AUTO_ROLLOVER_CANCEL_DAYS_BEFORE}; rolling over is optional.`}
         </p>
         <p className="mt-2 text-[11px] leading-4 text-[#829088]">
           {schedule

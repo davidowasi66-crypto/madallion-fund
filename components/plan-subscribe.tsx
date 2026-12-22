@@ -8,7 +8,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
 import { ArrowRight } from 'lucide-react'
 import { createInvestment, getPlans, planDailyRate, PLANS_KEY, type Investment, type Plan } from '@/lib/investment-api'
-import { findPlansForAmount, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
+import { findPlansForAmount, nextPlanForAmount, planFitsAmount, planMaximum, planMinimum, tierCapBoundary } from '@/lib/plan-tiers'
 import { clearPendingPlan, planDepositHref, registerForPlanHref, rememberPendingPlan } from '@/lib/plan-links'
 import { getXanoSession } from '@/lib/xano-auth'
 import { memberSafeError, qualifyReferral } from '@/lib/member-routes'
@@ -112,24 +112,19 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
     )
   }
 
-  function amountError(): string {
-    const value = Number(amount)
-    if (!Number.isFinite(value) || value <= 0) return 'Enter a valid principal amount.'
-    if (minimum && value < minimum) return `The minimum for this plan is ${money(minimum)}.`
-    if (maximum && value > maximum) {
-      return tierCapBoundary(plan, value, planCatalogue?.plans ?? [])?.message ?? `The maximum for this plan is ${money(maximum)}.`
-    }
-    return ''
-  }
-
   const intendedAmount = Number(amount)
-  const capBoundary =
-    Number.isFinite(intendedAmount) && intendedAmount > 0
-      ? tierCapBoundary(plan, intendedAmount, planCatalogue?.plans ?? [])
-      : null
+  const exceedsMaximum = maximum > 0 && Number.isFinite(intendedAmount) && intendedAmount > maximum
   const suggestedPlan =
     Number.isFinite(intendedAmount) && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && planCatalogue?.plans?.length
       ? findPlansForAmount(planCatalogue.plans, intendedAmount, Number(plan.id))[0] ?? null
+      : null
+  const nextPlanSuggestion = exceedsMaximum
+    ? nextPlanForAmount(planCatalogue?.plans ?? [], intendedAmount, plan)
+    : null
+  const suggestionPlan = exceedsMaximum ? nextPlanSuggestion : suggestedPlan
+  const capBoundary =
+    Number.isFinite(intendedAmount) && intendedAmount > 0
+      ? tierCapBoundary(plan, intendedAmount, planCatalogue?.plans ?? [])
       : null
   const boundaryAlternatives =
     Number.isFinite(intendedAmount) && intendedAmount > 0 && planCatalogue?.plans?.length
@@ -137,6 +132,17 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
           (next) => planMinimum(next) === intendedAmount && planMinimum(next) > planMinimum(plan),
         )
       : []
+
+  function amountError(): string {
+    const value = Number(amount)
+    if (!Number.isFinite(value) || value <= 0) return 'Enter a valid principal amount.'
+    if (minimum && value < minimum) return `The minimum for this plan is ${money(minimum)}.`
+    if (maximum && value > maximum) {
+      if (nextPlanSuggestion) return ''
+      return tierCapBoundary(plan, value, planCatalogue?.plans ?? [])?.message ?? `The maximum for this plan is ${money(maximum)}.`
+    }
+    return ''
+  }
 
   function choosePlanAmount(next: Plan, value: number) {
     const nextMinimum = planMinimum(next)
@@ -154,6 +160,10 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
 
   function continueToDeposit(event: React.FormEvent) {
     event.preventDefault()
+    if (nextPlanSuggestion) {
+      chooseSuggestedPlan(nextPlanSuggestion)
+      return
+    }
     const problem = amountError()
     if (problem) {
       setError(problem)
@@ -171,31 +181,32 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
       setError(problem)
       return
     }
+    const targetPlan = nextPlanSuggestion ?? plan
     setSubmitting(true)
     setError('')
     setMessage('')
     try {
       const principalMinor = Math.round(Number(amount) * 100)
       const result = await createInvestment({
-        plan_id: Number(plan.id),
+        plan_id: Number(targetPlan.id),
         principal: principalMinor,
-        ...(plan.currency ? { currency: plan.currency } : {}),
+        ...(targetPlan.currency ? { currency: targetPlan.currency } : {}),
         rollover_enabled: rollover,
         ...(rollover ? { rollover_mode: mode === 'growth' ? 'both' : mode } : {}),
         ...(rollover ? { growth: mode === 'growth' } : {}),
         ...(rollover ? { rollover_terms: 'one_term' } : {}),
-        ...(plan.cancel_before_days != null ? { cancel_before_days: plan.cancel_before_days } : {}),
+        ...(targetPlan.cancel_before_days != null ? { cancel_before_days: targetPlan.cancel_before_days } : {}),
       })
       if (!result) {
         setError('Unable to activate this plan right now. Please verify your balance and try again.')
         return
       }
       clearPendingPlan()
-      const referred = await qualifyReferral({ plan_id: Number(plan.id), amount_invested: principalMinor }).catch(() => null)
+      const referred = await qualifyReferral({ plan_id: Number(targetPlan.id), amount_invested: principalMinor }).catch(() => null)
       await mutate((key) => typeof key === 'string' && key.startsWith('member-investments-'))
       if (referralPayoutFrom(result) || referred) await mutate(isReferralSwrKey)
-      setMessage('Investment created. Your certificate is ready to share.')
-        setShareInvestment(createdInvestment(result, plan, Number(amount)))
+      setMessage(`${targetPlan.name} investment created. Your certificate is ready to share.`)
+      setShareInvestment(createdInvestment(result, targetPlan, Number(amount)))
       setOpen(false)
       setAmount('')
     } catch (cause) {
@@ -241,7 +252,6 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                 required
                 type="number"
                 min={minimum || 0.01}
-                max={maximum || undefined}
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -252,8 +262,13 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             <p className="mt-2 text-[11px] text-[#94A69D]">
               {minimum ? `Minimum ${money(minimum)}` : 'Minimum shown at deposit'}{maximum ? ` · Maximum ${money(maximum)}` : ''}
             </p>
+            {minimum > 0 && (
+              <p className="mt-1 text-[10px] leading-4 text-[#94A69D]">
+                A deposit below the minimum stays in Available and does not activate {plan.name}.
+              </p>
+            )}
 
-            {capBoundary && (
+            {capBoundary && !suggestionPlan && (
               <div className="mt-3 rounded-xl border border-[#E7D3A1]/40 bg-[#E7D3A1]/10 p-3" role="alert">
                 <p className="text-xs leading-5 text-[#F3E4BE]">{capBoundary.message}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -282,23 +297,26 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               </div>
             )}
 
-            {suggestedPlan && (
+            {suggestionPlan && (
               <div className="mt-3 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
-                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">A better-fit tier</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">
+                  {exceedsMaximum ? 'Move to the next tier' : 'A better-fit tier'}
+                </p>
                 <p className="mt-1 text-xs leading-5 text-[#EAF2ED]">
-                  {money(intendedAmount)} is {intendedAmount < planMinimum(plan) ? 'below' : 'above'} {plan.name}. It fits {suggestedPlan.name} ({money(planMinimum(suggestedPlan))}
-                  {planMaximum(suggestedPlan) ? `–${money(planMaximum(suggestedPlan))}` : '+'} · {planDailyRate(suggestedPlan).toFixed(2)}% daily).
+                  {exceedsMaximum
+                    ? `${money(intendedAmount)} is above ${plan.name}'s ${money(maximum)} cap. ${suggestionPlan.name} accepts this amount (${money(planMinimum(suggestionPlan))}${planMaximum(suggestionPlan) ? `–${money(planMaximum(suggestionPlan))}` : '+'} · ${planDailyRate(suggestionPlan).toFixed(2)}% daily).`
+                    : `${money(intendedAmount)} is ${intendedAmount < planMinimum(plan) ? 'below' : 'above'} ${plan.name}. It fits ${suggestionPlan.name} (${money(planMinimum(suggestionPlan))}${planMaximum(suggestionPlan) ? `–${money(planMaximum(suggestionPlan))}` : '+'} · ${planDailyRate(suggestionPlan).toFixed(2)}% daily).`}
                 </p>
                 <button
                   type="button"
-                  onClick={() => chooseSuggestedPlan(suggestedPlan)}
+                  onClick={() => chooseSuggestedPlan(suggestionPlan)}
                   className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C7A566] px-3 text-[11px] font-bold text-[#171208]"
                 >
-                  Continue with {suggestedPlan.name} <ArrowRight size={12} aria-hidden="true" />
+                  {exceedsMaximum ? `Move to ${suggestionPlan.name} with ${money(intendedAmount)}` : `Continue with ${suggestionPlan.name}`} <ArrowRight size={12} aria-hidden="true" />
                 </button>
               </div>
             )}
-            {!suggestedPlan && boundaryAlternatives.length > 0 && (
+            {!suggestionPlan && boundaryAlternatives.length > 0 && (
               <div className="mt-3 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">Higher tier available</p>
                 <p className="mt-1 text-xs leading-5 text-[#EAF2ED]">
@@ -313,7 +331,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
                 </button>
               </div>
             )}
-            {!suggestedPlan && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && (
+            {!suggestionPlan && intendedAmount > 0 && !planFitsAmount(plan, intendedAmount) && (
               <p className="mt-2 text-[11px] leading-5 text-[#E7D3A1]">No active tier fits this amount yet. Adjust the amount or contact support.</p>
             )}
 
@@ -381,7 +399,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
             </div>
 
             <button disabled={submitting || Boolean(amountError())} className="plan-cta mt-5 w-full rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-60">
-              Continue to deposit
+              {nextPlanSuggestion ? `Continue with ${nextPlanSuggestion.name}` : 'Continue to deposit'}
             </button>
             <button
               type="button"
@@ -389,7 +407,7 @@ export function PlanSubscribe({ plan, variant = 'light' }: { plan: Plan; variant
               onClick={() => void investFromWallet()}
               className="plan-inset plan-muted mt-2 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-60"
             >
-              {submitting ? 'Creating investment…' : 'Invest using wallet balance'}
+              {submitting ? 'Creating investment…' : nextPlanSuggestion ? `Move to ${nextPlanSuggestion.name} with ${money(intendedAmount)}` : 'Invest using wallet balance'}
             </button>
 
             {message && (

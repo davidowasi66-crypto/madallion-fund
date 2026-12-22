@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { cadenceLabel } from '@/lib/payout-cadence'
+import { cadenceLabel, firstPayoutLabel } from '@/lib/payout-cadence'
 import { planDailyRate, planIsPaused, type Plan } from '@/lib/investment-api'
 import { formatPercent } from '@/lib/format'
 import { usePublicFees } from '@/lib/use-public-fees'
@@ -32,7 +32,9 @@ const features: Array<{ label: string; render: (plan: Plan) => string; emphasis?
   { label: 'Total received', render: totalReceived, emphasis: true },
   { label: 'Minimum', render: (plan) => (Number(plan.min_amount ?? 0) ? money(Number(plan.min_amount)) : '—') },
   { label: 'Maximum', render: (plan) => (Number(plan.max_amount ?? 0) ? money(Number(plan.max_amount)) : 'No cap') },
+  { label: 'Accrual', render: () => 'Daily' },
   { label: 'Payout', render: cadenceLabel },
+  { label: 'First payout', render: firstPayoutLabel },
   { label: 'Early exit', render: (plan) => (plan.early_exit_allowed === false ? 'No' : 'Yes') },
   { label: 'Referral', render: (plan) => (Number(plan.referral_reward ?? 0) > 0 ? money(Number(plan.referral_reward)) : '—') },
 ]

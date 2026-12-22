@@ -80,7 +80,8 @@ export async function POST(request) {
     oxapay_received_at: new Date().toISOString(),
   }
 
-  if (String(order.status ?? '').toLowerCase() === 'paid') {
+  const ledgerStatus = String(order.ledger_status ?? '').toLowerCase()
+  if (String(order.status ?? '').toLowerCase() === 'paid' && ledgerStatus !== 'pending_configuration') {
     return NextResponse.json({ ok: true, already_processed: true })
   }
 
@@ -125,18 +126,30 @@ export async function POST(request) {
       orderId,
       maturityAt: order.maturity_at,
       proofUrl,
+      depositId: order.deposit_id ?? metadata.deposit_id,
+    }, {
+      partnerName: 'OxaPay',
+      depositId: order.deposit_id ?? metadata.deposit_id,
+      onRecorded: async (depositId) => {
+        await store.updateOrder(orderId, {
+          deposit_id: depositId,
+          metadata: { ...nextMetadata, deposit_id: depositId },
+        })
+      },
     })
   } catch (error) {
     console.error('[crypto/oxapay-webhook] ledger credit failed', error)
     return NextResponse.json({ error: 'ledger credit failed' }, { status: 500 })
   }
 
+  const depositId = credited?.deposit_id ?? order.deposit_id ?? metadata.deposit_id ?? null
   await store.markPaid(orderId, {
     txid_in: txid || null,
     value_coin: payload.pay_amount ?? null,
     value_forwarded_coin: amount,
     ledger_status: credited?.requires_second_approver ? 'pending_second_approval' : 'credited',
-    metadata: nextMetadata,
+    ...(depositId != null ? { deposit_id: depositId } : {}),
+    metadata: { ...nextMetadata, ...(depositId != null ? { deposit_id: depositId } : {}) },
   })
 
   if (process.env.TELEGRAM_POST_DEPOSITS === 'true') {

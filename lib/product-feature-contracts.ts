@@ -153,16 +153,16 @@ export type FeeScheduleEntry = {
 export type FeeSchedule = Record<FeeScheduleChannel, FeeScheduleEntry>
 
 export type ReferralPolicy = {
-  trial_flat_reward: number
+  one_time_flat_reward: number
   tier_rewards: Record<string, number>
   clawback_days: number
   second_level_bps: number
   second_level_min_tier: string
   self_referral_max_linked_accounts: number
-  trial_device_fingerprint_limit: number
+  one_time_device_fingerprint_limit: number
   daily_credited_referral_limit: number
   cluster_signals: string[]
-  trial_lock_days: number
+  one_time_lock_days: number
   commission_cap_behavior: 'pay_cap_record_shortfall'
   monthly_cap_behavior: 'pro_rata_carry_once_expire'
 }
@@ -295,10 +295,10 @@ export const PRODUCT_FEATURE_BACKEND_STATUS = {
   referralClawback: 'contract-defined',
   referralSecondLevel: 'contract-defined',
   referralCaps: 'contract-defined',
-  trialDeviceLimit: 'contract-defined',
+  oneTimeDeviceLimit: 'contract-defined',
   referralVelocityReview: 'contract-defined',
   linkedAccountClustering: 'contract-defined',
-  trialPrincipalLock: 'contract-defined',
+  oneTimePrincipalLock: 'contract-defined',
   feePosting: 'live',
   planLimits: 'read-only-when-present-in-plan-response',
   planTierCaps: 'metadata-backed',

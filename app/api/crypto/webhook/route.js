@@ -8,7 +8,7 @@ import ordersModule from '../../../../crypto-orders.js'
 
 const { getConfig } = ledgerCore
 const { createCryptApiClient, parseCryptApiCallback } = cryptapiClientModule
-const { handleCryptApiWebhook } = cryptapiWebhookModule
+const { handleCryptApiWebhook, nonceRecord } = cryptapiWebhookModule
 const { isXanoAdminConfigured } = depositCreditModule
 const { createOrderStore } = ordersModule
 
@@ -53,6 +53,7 @@ export async function POST(request) {
   const order = await store.getOrder(orderId)
   if (!order) return new NextResponse('unknown order', { status: 404 })
 
+  const orderMetadata = order.metadata && typeof order.metadata === 'object' ? order.metadata : {}
   const xanoConfigured = isXanoAdminConfigured()
   if (!xanoConfigured) {
     if (callback.confirmed) {
@@ -78,17 +79,19 @@ export async function POST(request) {
         cryptapi: client,
         verifySignature: () => true,
         lookupNonce: async (nonce) =>
-          order.nonce && nonce === order.nonce
-            ? {
-                user_id: order.user_id,
-                order_id: order.order_id ?? orderId,
-                network: order.network,
-                currency: order.currency ?? order.asset ?? 'USDT',
-                maturity_at: order.maturity_at,
-                duration_days: order.duration_days,
-              }
-            : null,
-        wasProcessed: async (txid) => order.status === 'paid' && order.txid_in === txid,
+          order.nonce && nonce === order.nonce ? nonceRecord(order, orderId) : null,
+        wasProcessed: async (txid) =>
+          order.status === 'paid' &&
+          order.txid_in === txid &&
+          String(order.ledger_status ?? '').toLowerCase() !== 'pending_configuration',
+        creditDeps: {
+          onRecorded: async (depositId) => {
+            await store.updateOrder(orderId, {
+              deposit_id: depositId,
+              metadata: { ...orderMetadata, deposit_id: depositId },
+            })
+          },
+        },
         markProcessed: async (txid, credited) =>
           store.markPaid(orderId, {
             txid_in: txid,

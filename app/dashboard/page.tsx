@@ -322,7 +322,7 @@ export default function DashboardPage() {
     },
     {
       title: 'Activate a plan',
-      detail: 'Start with the Trial plan or pick a term that fits your timeline.',
+      detail: 'Pick the plan and term that fit your timeline.',
       href: '/plans',
       done: planDone,
     },
@@ -564,7 +564,7 @@ export default function DashboardPage() {
                     First 60 seconds
                   </p>
                   <h2 id="first-60-title" className="mt-1 text-lg font-semibold text-[#0b4537]">Three steps to your first payout</h2>
-                  <p className="mt-1 text-xs leading-5 text-[#60716b]">Follow the lowest-friction path: deposit, activate the Trial plan, then save where payouts should land.</p>
+                  <p className="mt-1 text-xs leading-5 text-[#60716b]">Follow the lowest-friction path: deposit, activate a plan, then save where payouts should land.</p>
                 </div>
                 <button
                   type="button"

@@ -7,7 +7,7 @@ import { ArrowRight, Check, Copy, Gift, Share2, Sparkles, Users, X } from 'lucid
 import { getXanoSession } from '@/lib/xano-auth'
 import { getReferralMe } from '@/lib/member-routes'
 import { getPlans, PLANS_KEY } from '@/lib/investment-api'
-import { referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
+import { referralRewardForPlan, referralRewardRange, referralRewardRangeLabel, referralRewardTiers } from '@/lib/referral-rewards'
 import { planMinimum } from '@/lib/plan-tiers'
 import { pickReferralCode, referralSiteOrigin } from '@/lib/referral-invite'
 import { antiThrottleSwrConfig } from '@/lib/swr'
@@ -67,11 +67,10 @@ export function InviteEarnPopup() {
   )
   const referralCount = Number(referral?.referrals ?? 0)
   const earned = Number(referral?.lifetime ?? referral?.credits ?? referral?.available ?? 0)
-  const entryPlan = (catalogue?.plans ?? []).find((plan) => /trial|trail/i.test(String(plan.name ?? '')))
   const starterPlan = (catalogue?.plans ?? []).find((plan) => /starter/i.test(String(plan.name ?? '')))
-  const entryName = entryPlan?.name ?? 'Trial'
   const starterName = starterPlan?.name ?? 'Starter'
   const starterMinimum = starterPlan ? planMinimum(starterPlan) : 50
+  const starterReward = starterPlan ? referralRewardForPlan(starterPlan) : 0
   const commissionLabel = range.max > 0 ? rewardLabel : '2–150 USDT'
   const shareText = `I invest with Madallion Fund. ${rewardLabel ? `Earn ${rewardLabel} when you fund and invest.` : 'Referral rewards follow the plan you choose.'}`
 
@@ -180,8 +179,9 @@ export function InviteEarnPopup() {
           </div>
 
           <div className="mt-3 rounded-2xl border border-[#C7A566]/30 bg-[#C7A566]/[.07] px-3 py-2 text-left text-[10px] leading-4 text-[#E5D2A3]">
-            <strong>Tier 1 ({entryName})</strong> has a 0 USDT bounty. It qualifies your invitee for the platform, but
-            referral commissions ({commissionLabel}) start on <strong>{starterName} ({money(starterMinimum)}+)</strong>.
+            <strong>{starterName}</strong> is the entry tier at {money(starterMinimum)}+ and pays{' '}
+            {starterReward > 0 ? money(starterReward) : 'no published bounty'} when your invitee activates it.
+            Referral commissions follow the live plan catalogue ({commissionLabel}).
           </div>
 
           {(referralCount > 0 || earned > 0) && (

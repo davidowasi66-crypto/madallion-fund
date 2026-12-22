@@ -49,7 +49,10 @@ export async function POST(request) {
   if (order.txid_in && String(order.txid_in) !== txHash) {
     return NextResponse.json({ error: 'This order already has a different transaction hash.' }, { status: 409 })
   }
-  if (status === 'paid' || status === 'credited' || ledgerStatus === 'credited' || ledgerStatus === 'pending_second_approval') {
+  if (status === 'credited' || ledgerStatus === 'credited' || ledgerStatus === 'pending_second_approval') {
+    return NextResponse.json({ order_id: orderId, credited: true, already_processed: true })
+  }
+  if (status === 'paid' && !ledgerStatus) {
     return NextResponse.json({ order_id: orderId, credited: true, already_processed: true })
   }
   if (status === 'cancelled' || status === 'failed') {
@@ -112,6 +115,7 @@ export async function POST(request) {
       user_id: order.user_id ?? undefined,
     }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   })
   const text = await response.text()
   let payload = null
@@ -128,7 +132,6 @@ export async function POST(request) {
   const result = payload?.data && typeof payload.data === 'object' ? payload.data : payload
   const credited = Boolean(
     result?.auto_credit?.credited ||
-    result?.verified ||
     result?.auto_credit?.reason === 'already_processed'
   )
 

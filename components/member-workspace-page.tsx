@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import useSWR, { useSWRConfig } from 'swr'
 import { antiThrottleSwrConfig } from '@/lib/swr'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   Activity,
@@ -17,6 +17,8 @@ import {
   Clock3,
   FileText,
   Layers,
+  Loader2,
+  Lock,
   LogOut,
   Menu,
   Settings2,
@@ -47,9 +49,10 @@ import type { PayoutDestination } from '@/lib/payout-destination'
 import { NETWORK_LABELS, type CryptoNetwork, type Stablecoin } from '@/lib/stablecoins'
 import { FeeBreakdown } from '@/components/fee-breakdown'
 import { toTimestamp } from '@/lib/pending-route'
-import { clearPendingPlan, getPendingPlan, type PendingPlan } from '@/lib/plan-links'
+import { currentSettlementCycle, nextSettlementAt } from '@/lib/payout-cadence'
+import { clearPendingPlan, getPendingPlan, planDepositHref, rememberPendingPlan, type PendingPlan } from '@/lib/plan-links'
 import { forgetPendingDeposit, listPendingDeposits, updatePendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
-import { planMaximum, planMinimum } from '@/lib/plan-tiers'
+import { nextPlanForAmount, planMaximum, planMinimum } from '@/lib/plan-tiers'
 import { MaturityActions } from '@/components/maturity-actions'
 import { EarlyExitCard } from '@/components/early-exit-card'
 import { MaturityNudges } from '@/components/maturity-nudges'
@@ -134,6 +137,15 @@ function authFailure(message: string) {
   return /(?:^|\D)401(?:\D|$)|unauthenticated|not authenticated|invalid token|token expired/i.test(message)
 }
 
+function planForInvestment(investment: Investment, plans?: Plan[]): Plan | null {
+  if (investment.plan) return investment.plan
+  return (
+    plans?.find(
+      (plan) => String(plan.id) === String(investment.plan_id) || plan.name === investment.plan_name,
+    ) ?? null
+  )
+}
+
 export default function MemberWorkspacePage({ section }: { section: Section }) {
   const router = useRouter()
   const pathname = usePathname() || ''
@@ -156,8 +168,13 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const [payoutGuard, setPayoutGuard] = useState<AddressGuard | null>(null)
   const [withdrawalConfirmOpen, setWithdrawalConfirmOpen] = useState(false)
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
+  const withdrawalRequestKey = useRef('')
   useDialogBehavior(withdrawalConfirmOpen, () => setWithdrawalConfirmOpen(false))
   useDialogBehavior(ledgerOpen, () => setLedgerOpen(false))
+  useDialogBehavior(menuOpen, () => setMenuOpen(false))
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [pathname])
   const [asset, setAsset] = useState<Stablecoin>('USDT')
   const [network, setNetwork] = useState<CryptoNetwork | ''>('')
   const [depositNetwork, setDepositNetwork] = useState<CryptoNetwork>('BEP20')
@@ -354,13 +371,26 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     return rows[0] ?? null
   }, [walletTransactions])
 
-  /** Unsettled interest: only active positions; settled positions already sit in Available. */
+  /** Unsettled interest: settled slices already sit in Available. */
   const investmentAccrued = useMemo(
     () =>
       activeInvestments.reduce(
-        (sum, investment) => sum + toNumeric(investment.net_accrued_total ?? investment.accrued_total),
+        (sum, investment) =>
+          sum +
+          Math.max(
+            0,
+            toNumeric(
+              investment.net_accrued_total ??
+                toNumeric(investment.accrued_total) - toNumeric(investment.settled_interest_total),
+            ),
+          ),
         0,
       ),
+    [activeInvestments],
+  )
+
+  const lifetimeAccrued = useMemo(
+    () => activeInvestments.reduce((sum, investment) => sum + toNumeric(investment.accrued_total), 0),
     [activeInvestments],
   )
 
@@ -409,8 +439,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       return sum + (value > 0 ? value : 0)
     }, 0)
     if (explicit > 0) return explicit
-    return Math.max(investmentAccrued + settledEarnings, accountEarnings)
-  }, [walletInvestments, investmentAccrued, settledEarnings, accountEarnings])
+    return Math.max(lifetimeAccrued, investmentAccrued + settledEarnings, accountEarnings)
+  }, [walletInvestments, lifetimeAccrued, investmentAccrued, settledEarnings, accountEarnings])
 
   const lockedPrincipal = useMemo(
     () => activeInvestments.reduce((sum, investment) => sum + toNumeric(investment.principal), 0),
@@ -426,17 +456,47 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   }, [activeInvestments])
 
   const nextSettlement = useMemo(() => {
+    const now = Date.now()
     const dates = activeInvestments
-      .map((investment) => toTimestamp(investment.next_payout_at ?? investment.next_payout_date))
+      .map((investment) => {
+        const plan = planForInvestment(investment, catalogue?.plans)
+        const startAt = toTimestamp(
+          investment.started_at ?? investment.start_date ?? investment.created_at,
+        )
+        const maturityAt = toTimestamp(
+          investment.maturity_at ??
+            investment.ends_at ??
+            investment.matures_at ??
+            investment.maturity_date ??
+            investment.end_date,
+        )
+        const lastSettlementAt = toTimestamp(investment.metadata?.last_settlement_at)
+        const cycle = currentSettlementCycle(plan, {
+          startAt,
+          maturityAt,
+          now,
+          lastSettlementAt,
+        })
+        return cycle?.endAt ?? nextSettlementAt(plan, {
+          startAt,
+          maturityAt,
+          now,
+          nextPayoutAt: toTimestamp(investment.next_payout_at ?? investment.next_payout_date),
+        })
+      })
       .filter((value): value is number => value != null)
       .sort((a, b) => a - b)
     return dates[0] ?? earliestMaturity
-  }, [activeInvestments, earliestMaturity])
+  }, [activeInvestments, earliestMaturity, catalogue])
+
+  const totalPortfolio = walletBalance + lockedPrincipal + accruedEarnings
 
   const settlementLabel = nextSettlement
-    ? nextSettlement === earliestMaturity
-      ? `settles at maturity ${shortDate(earliestMaturity)}`
-      : `settles ${settlementDate(nextSettlement)}`
+    ? nextSettlement <= Date.now()
+      ? 'interest settling now'
+      : nextSettlement === earliestMaturity
+        ? `interest settles at maturity ${shortDate(earliestMaturity)}`
+        : `next interest ${settlementDate(nextSettlement)}`
     : 'no settlement scheduled'
 
   const amountNum = Number(String(amount).replace(/[^0-9.]/g, '')) || 0
@@ -459,16 +519,19 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   const planName =
     selectedPlan?.name ??
     (pendingPlan && pendingPlan.plan_id === Number(planContext) ? pendingPlan.plan_name : planContext ? `Plan #${planContext}` : '')
-  const activationPrincipal =
-    depositCredited != null && depositCredited > 0
-      ? depositCredited
-      : amountNum > 0
-        ? amountNum
-        : pendingPlan && pendingPlan.plan_id === Number(planContext)
-          ? pendingPlan.principal
-          : planMinimum(selectedPlan)
   const activationMinimum = planMinimum(selectedPlan)
   const activationMaximum = planMaximum(selectedPlan)
+  const activationTarget = Math.max(
+    activationMinimum,
+    pendingPlan && pendingPlan.plan_id === Number(planContext) ? pendingPlan.principal : 0,
+    depositCredited ?? 0,
+  )
+  const activationPrincipal = Math.min(walletBalance, activationTarget)
+  const activationShortfall = Math.max(0, activationTarget - walletBalance)
+  const activationSuggestedPlan =
+    activationMaximum > 0 && activationTarget > activationMaximum && catalogue?.plans?.length
+      ? nextPlanForAmount(catalogue.plans, activationTarget, selectedPlan ?? { id: Number(activationPlanId ?? 0) })
+      : null
   const planUnavailable = Boolean(
     selectedPlan &&
       (selectedPlan.is_paused || ['paused', 'archived'].includes(String(selectedPlan.status ?? '').toLowerCase())),
@@ -479,15 +542,33 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
       ? 'Loading plan details…'
       : planUnavailable
         ? `${planName} is not accepting new investments right now.`
-        : activationPrincipal <= 0
+        : activationTarget <= 0
           ? 'Enter a principal amount to activate this plan.'
-          : activationMinimum > 0 && activationPrincipal < activationMinimum
+          : activationMinimum > 0 && activationTarget < activationMinimum
             ? `The minimum for ${planName} is ${toMoney(activationMinimum)}.`
-            : activationMaximum > 0 && activationPrincipal > activationMaximum
-              ? `The maximum for ${planName} is ${toMoney(activationMaximum)}.`
-              : walletBalance < activationPrincipal
-                ? `Your available balance is ${toMoney(walletBalance)}. Add ${toMoney(activationPrincipal - walletBalance)} to activate ${planName}.`
-                : ''
+            : activationSuggestedPlan
+              ? `${toMoney(activationTarget)} is above ${planName}'s ${toMoney(activationMaximum)} cap. Move to ${activationSuggestedPlan.name}.`
+              : activationMaximum > 0 && activationTarget > activationMaximum
+                ? `The maximum for ${planName} is ${toMoney(activationMaximum)}.`
+                : activationShortfall > 0
+                  ? `Your available balance is ${toMoney(walletBalance)}. Add ${toMoney(activationShortfall)} to activate ${planName}.`
+                  : ''
+
+  function switchActivationPlan(next: Plan) {
+    const nextMaximum = planMaximum(next)
+    const nextMinimum = planMinimum(next)
+    const target = nextMaximum > 0 ? Math.min(activationTarget, nextMaximum) : activationTarget
+    if (target < nextMinimum || target <= 0) return
+    rememberPendingPlan(next, target, {
+      rollover_enabled: pendingPlan?.rollover_enabled,
+      rollover_mode: pendingPlan?.rollover_mode,
+    })
+    setPendingPlan(getPendingPlan())
+    setPlanContext(String(next.id))
+    setActivationError('')
+    setActionMessage(`${toMoney(target)} fits ${next.name}. Review and activate when ready.`)
+    router.replace(planDepositHref(next, target))
+  }
 
   const refreshWallet = useCallback(async () => {
     const response = await fetch('/api/member/bootstrap?fresh=1', { cache: 'no-store', credentials: 'same-origin' })
@@ -619,6 +700,10 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setWithdrawalConfirmOpen(false)
     setWithdrawalConfirmed(false)
   }
+  useEffect(() => {
+    withdrawalRequestKey.current = ''
+  }, [amount, mode, payoutDestination?.address_masked])
+
   const displayAsset = mode === 'deposit' ? asset : payoutDestination?.asset ?? 'USDT'
   const amountError = !schedule
     ? 'The live fee policy is unavailable. Withdrawals are paused.'
@@ -663,13 +748,21 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
     setSubmitting(true)
     try {
       const minorUnits = Math.round(amountNum * 100)
+      const idempotencyKey =
+        withdrawalRequestKey.current ||
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+      withdrawalRequestKey.current = idempotencyKey
       await requestWithdrawal({
         amount: minorUnits,
         currency: payoutDestination?.asset ?? asset,
         network: payoutDestination?.network ?? (network || undefined),
         withdrawal_type: firstWithdrawal ? 'first' : 'on_demand',
         is_first_withdrawal: firstWithdrawal,
+        idempotency_key: idempotencyKey,
       })
+      withdrawalRequestKey.current = ''
       setRefreshTick((tick) => tick + 1)
       setActionMessage('Withdrawal request submitted. You can follow its status in History.')
       setAmount('')
@@ -682,16 +775,36 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   const activationCard =
     depositCredited != null && planContext ? (
-      <div className="rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
+      <div className="wallet-success-in wallet-success-glow rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
         <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Deposit confirmed</p>
         <p className="mt-1 text-sm font-semibold">Activate {planName} now</p>
         <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
-          Use {toMoney(activationPrincipal)} from your wallet to start this plan. No need to leave the wallet.
+          Use {toMoney(activationTarget)} from your wallet to start this plan. No need to leave the wallet.
         </p>
+        {activationMinimum > 0 && (
+          <p className="mt-1 text-[11px] leading-5 text-[#829088]">
+            Minimum to activate: {toMoney(activationMinimum)}. A smaller deposit stays in Available and does not start {planName}.
+          </p>
+        )}
         {(activationProblem || activationError) && (
           <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
             {activationProblem || activationError}
           </p>
+        )}
+        {activationSuggestedPlan && (
+          <div className="mt-2 rounded-xl border border-[#C7A566]/35 bg-[#C7A566]/10 p-3" role="status">
+            <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E7D3A1]">Next tier suggestion</p>
+            <p className="mt-1 text-xs leading-5 text-[#DDE9E1]">
+              {toMoney(activationTarget)} is above {planName}'s {toMoney(activationMaximum)} cap. {activationSuggestedPlan.name} accepts this amount.
+            </p>
+            <button
+              type="button"
+              onClick={() => switchActivationPlan(activationSuggestedPlan)}
+              className="mt-2 inline-flex min-h-9 items-center rounded-lg bg-[#C7A566] px-3 text-[11px] font-semibold text-[#171208]"
+            >
+              Move to {activationSuggestedPlan.name}
+            </button>
+          </div>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -715,8 +828,15 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
   return (
     <main className="cinematic-page film-grain member-tab-page min-h-screen bg-[#06130F] text-[#eaf2ed]">
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#0a211e] p-5 text-[#edf7f1] transition-transform lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-y-auto border-r border-white/10 bg-[#0a211e] p-5 text-[#edf7f1] transition-transform lg:translate-x-0 ${
           menuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -724,12 +844,12 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           <Link href="/" className="font-semibold tracking-tight">
             Madallion <span className="text-[#b9f47f]">fund</span>
           </Link>
-          <button className="lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+          <button type="button" className="lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
             ×
           </button>
         </div>
         <p className="mt-12 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#6e9183]">Member workspace</p>
-        <nav className="mt-4 space-y-1" aria-label="Account navigation">
+        <nav className="mt-4 flex-1 space-y-1" aria-label="Account navigation">
           {navigation.map((item) => {
             const active =
               item.href === '/dashboard'
@@ -753,23 +873,28 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             )
           })}
         </nav>
-        <button
-          onClick={() => {
-            clearXanoSession()
-            router.replace('/login')
-          }}
-          className="absolute bottom-7 left-5 flex items-center gap-2 text-sm text-[#789589]"
-        >
-          <LogOut size={16} /> Log out
-        </button>
+        <div className="mt-6 border-t border-white/10 pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false)
+              clearXanoSession()
+              router.replace('/login')
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-[#aac1b7] transition hover:bg-white/5 hover:text-white"
+          >
+            <LogOut size={16} aria-hidden="true" /> Log out
+          </button>
+        </div>
       </aside>
 
       <div className="lg:pl-72">
         <ActivityTicker variant="memberHeader" />
         {section === 'wallet' ? (
           <>
-            <header className="rounded-b-[2rem] bg-[radial-gradient(ellipse_at_top_right,_rgba(185,244,127,.16),_transparent_52%),linear-gradient(145deg,#0b4537_0%,#071a18_70%,#0a2b23_100%)] px-5 pb-6 pt-5 text-white shadow-[0_22px_44px_rgba(4,24,20,.24)] sm:mx-4 sm:mt-4 sm:rounded-[2rem] sm:px-8">
-              <div className="mx-auto max-w-5xl">
+            <header className="relative overflow-hidden rounded-b-[2rem] bg-[radial-gradient(ellipse_at_top_right,_rgba(185,244,127,.16),_transparent_52%),linear-gradient(145deg,#0b4537_0%,#071a18_70%,#0a2b23_100%)] px-5 pb-6 pt-5 text-white shadow-[0_22px_44px_rgba(4,24,20,.24)] sm:mx-4 sm:mt-4 sm:rounded-[2rem] sm:px-8">
+              <div className="wallet-aurora" aria-hidden="true" />
+              <div className="relative z-10 mx-auto max-w-5xl">
                 <div className="flex items-center justify-between gap-3">
                   <button className="lg:hidden rounded-full bg-white/10 p-2" onClick={() => setMenuOpen(true)} aria-label="Open menu">
                     <Menu size={18} />
@@ -790,8 +915,8 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 <div className="mt-5 rounded-3xl border border-white/10 bg-black/25 p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available</p>
-                      <p className="mt-2 text-4xl font-semibold tracking-tight">{toMoney(walletBalance)}</p>
+                      <p className="text-xs uppercase tracking-[0.16em] text-[#8eaea0]">Available to withdraw</p>
+                      <p className={`mt-2 text-4xl font-semibold tracking-tight ${depositCredited != null ? 'wallet-success-in' : ''}`}>{toMoney(walletBalance)}</p>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[#b9f47f]">
                       USDT
@@ -802,16 +927,31 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     <p className="mt-3 text-sm leading-6 text-[#a8c7b8]">No balance yet. Deposit USDT to get started.</p>
                   )}
 
-                  <div className="mt-4 space-y-1.5 border-t border-white/10 pt-3 text-[11px] leading-5 text-[#a8c7b8]">
-                    <p>
-                      <span className="font-semibold text-white">{toMoney(lockedPrincipal)}</span> locked across {activeInvestments.length}{' '}
-                      {activeInvestments.length === 1 ? 'plan' : 'plans'}
-                      <span className="text-[#6f8d80]"> · </span>first maturity {shortDate(earliestMaturity)}
+                  <div className="mt-4 border-t border-white/10 pt-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8eaea0]">Total portfolio</p>
+                      <p className="text-base font-semibold text-[#E7D3A1]">{toMoney(totalPortfolio)}</p>
+                    </div>
+                    <p className="mt-1 text-[10px] leading-4 text-[#6f8d80]">
+                      Available + principal held + accrued interest. Only Available can be withdrawn.
+                    </p>
+                  </div>
+
+                  <div className="mt-3 space-y-1.5 text-[11px] leading-5 text-[#a8c7b8]">
+                    <p className="flex items-start gap-1.5">
+                      <Lock size={11} className="mt-0.5 shrink-0 text-[#C7A566]" aria-hidden="true" />
+                      <span>
+                        <span className="font-semibold text-[#E7D3A1]">{toMoney(lockedPrincipal)}</span> principal held across{' '}
+                        {activeInvestments.length} {activeInvestments.length === 1 ? 'plan' : 'plans'}
+                        <span className="text-[#6f8d80]"> · </span>available when your plan finishes
+                        {earliestMaturity ? ` (${shortDate(earliestMaturity)})` : ''}
+                      </span>
                     </p>
                     <p>
-                      <span className="font-semibold text-white">{toMoney(accruedEarnings)}</span> earned so far
+                      <span className="font-semibold text-[#E7D3A1]">{toMoney(accruedEarnings)}</span> accrued and not yet paid
                       <span className="text-[#6f8d80]"> · </span>
                       {settlementLabel}
+                      <span className="text-[#6f8d80]"> · </span>then withdrawable
                     </p>
                   </div>
 
@@ -820,7 +960,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       type="button"
                       aria-pressed={mode === 'deposit'}
                       onClick={() => switchMode('deposit')}
-                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition active:scale-[.98] ${
                         mode === 'deposit' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
                       }`}
                     >
@@ -831,7 +971,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       type="button"
                       aria-pressed={mode === 'withdraw'}
                       onClick={() => switchMode('withdraw')}
-                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition ${
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition active:scale-[.98] ${
                         mode === 'withdraw' ? 'bg-[#b9f47f] text-[#071a18]' : 'border border-white/15 bg-white/5 text-[#dcebe4]'
                       }`}
                     >
@@ -845,14 +985,14 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
             <div className="mx-auto max-w-5xl px-5 pb-8 sm:px-8">
               {(pendingDeposits.length > 0 || pendingWithdrawals.length > 0) && (
-                <div className="mt-4 rounded-2xl border border-[#e7d3a1]/40 bg-[#fbf5e8] p-4 text-[#0b4537]">
+                <div className="wallet-panel-enter mt-4 rounded-2xl border border-[#e7d3a1]/40 bg-[#fbf5e8] p-4 text-[#0b4537]">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#a46b16]">Pending activity</p>
                     <span className="text-[10px] font-medium text-[#60716b]">Live status</span>
                   </div>
                   <div className="mt-3 space-y-2">
-                    {pendingDeposits.map((order) => (
-                      <div key={order.order_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
+                    {pendingDeposits.map((order, index) => (
+                      <div key={order.order_id} style={{ animationDelay: `${Math.min(index * 55, 220)}ms` }} className="wallet-row-in flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <p className="font-semibold">
                             Deposit {order.amount != null ? `${order.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${order.asset}` : order.asset}
@@ -865,7 +1005,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       </div>
                     ))}
                     {pendingWithdrawals.map((row, index) => (
-                      <div key={`withdrawal-${row.id ?? row.reference ?? index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
+                      <div key={`withdrawal-${row.id ?? row.reference ?? index}`} style={{ animationDelay: `${Math.min(index * 55, 220)}ms` }} className="wallet-row-in flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <p className="font-semibold">
                             Withdrawal {Math.abs(toNumeric(row.amount ?? row.total_amount ?? row.value)).toLocaleString('en-US', { maximumFractionDigits: 2 })} {String(row.currency ?? 'USDT')}
@@ -899,6 +1039,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                   {mode === 'withdraw' && (
                     <PayoutDestinationCard onReady={handlePayoutReady} onDestination={handlePayoutDestination} onGuard={handlePayoutGuard} />
                   )}
+              <div key={mode} className="wallet-panel-enter">
               {mode === 'deposit' ? (
                 <section className="mt-4 rounded-3xl border border-white/10 bg-[#081c17]/80 p-5 text-[#EDF5F0] shadow-[0_24px_70px_rgba(0,0,0,.24)]">
                   <div className="flex items-start justify-between gap-3">
@@ -909,7 +1050,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                         Choose an asset, network, and amount. We will show the live order or the configured deposit address.
                       </p>
                     </div>
-                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
+                    <span className="wallet-icon-float inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
                       <ArrowDownLeft size={18} />
                     </span>
                   </div>
@@ -938,7 +1079,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       />
                       {activationCard && !checkoutPaid ? <div className="mt-4">{activationCard}</div> : null}
                       {depositCredited != null && !planContext && (
-                        <div className="mt-4 rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
+                        <div className="wallet-success-in wallet-success-glow mt-4 rounded-2xl border border-[#C7A566]/30 bg-[#0B2B23] p-4 text-white">
                           <p className="text-sm font-semibold">Deposit credited.</p>
                           <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
                             <Link href="/plans" className="font-semibold underline underline-offset-2">Choose a plan</Link> to start earning with this balance.
@@ -960,7 +1101,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <h2 className="mt-1 text-xl font-semibold text-white">Cash out</h2>
                       <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">Request a payout to your saved crypto wallet.</p>
                     </div>
-                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
+                    <span className="wallet-icon-float inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#b9f47f]">
                       <ArrowUpRight size={18} />
                     </span>
                   </div>
@@ -1029,14 +1170,15 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                     className="soft-3d-button mt-4 w-full rounded-2xl py-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => void submitWithdrawal()}
                   >
-                    <ArrowUpRight size={16} />
+                    {submitting ? <Loader2 size={16} className="wallet-spinner" /> : <ArrowUpRight size={16} />}
                     {submitting ? 'Submitting…' : 'Withdraw'}
                   </button>
 
                   {actionMessage && (
-                    <p role="status" className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
-                      {actionMessage}
-                    </p>
+                    <div role="status" className="wallet-success-in mt-4 flex items-start gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
+                      <CheckCircle2 size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>{actionMessage}</span>
+                    </div>
                   )}
 
                   {error && (
@@ -1058,9 +1200,14 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                       <ArrowUpRight size={14} className="text-[#C7A566]" />
                       Amounts subject to available balance and programme limits
                     </li>
+                    <li className="flex items-start gap-2">
+                      <Lock size={14} className="mt-0.5 shrink-0 text-[#C7A566]" />
+                      Accrued interest joins Available on your plan cadence. Locked principal cannot be withdrawn here.
+                    </li>
                   </ul>
                 </section>
               )}
+              </div>
 
                 </div>
 
@@ -1167,7 +1314,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                           className="scroll-mt-24 space-y-3"
                         >
                           <MaturityProgressBar investment={investment} />
-                          <SettlementCalendar investment={investment} />
+                          <SettlementCalendar investment={investment} onSettled={refreshWallet} />
                           <TierLadderCard investment={investment} />
                           <details className="group rounded-2xl border border-white/10 bg-white/[.03]">
                             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#F3F6F2] [&::-webkit-details-marker]:hidden">
@@ -1288,7 +1435,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
 
       {withdrawalConfirmOpen && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="withdraw-confirm-title" onClick={() => setWithdrawalConfirmOpen(false)}>
-          <div className="w-full max-w-md rounded-3xl border border-[#C7A566]/25 bg-[#0B2420] p-5 text-[#EDF5F0] shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="wallet-dialog-in w-full max-w-md rounded-3xl border border-[#C7A566]/25 bg-[#0B2420] p-5 text-[#EDF5F0] shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C7A566]">Final check</p>
             <h2 id="withdraw-confirm-title" className="mt-1 text-xl font-semibold text-white">Confirm network and fee</h2>
             <p className="mt-1 text-xs leading-5 text-[#9EB0A8]">
@@ -1323,7 +1470,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
                 }}
                 className="flex-1 rounded-xl bg-[#C7A566] py-3 text-sm font-semibold text-[#171208] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {submitting ? 'Submitting…' : 'Confirm withdrawal'}
+                {submitting ? <span className="inline-flex items-center gap-2"><Loader2 size={15} className="wallet-spinner" />Submitting…</span> : 'Confirm withdrawal'}
               </button>
             </div>
           </div>
@@ -1339,7 +1486,7 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
           onClick={() => setLedgerOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0a211e] p-5 text-[#eaf2ed] shadow-2xl"
+            className="wallet-dialog-in w-full max-w-md rounded-3xl border border-white/10 bg-[#0a211e] p-5 text-[#eaf2ed] shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -1351,19 +1498,33 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
             </div>
             <div className="mt-4 space-y-2">
               <LedgerViewRow
+                tone="total"
+                label="Total portfolio"
+                detail="Available + principal held + accrued · not all withdrawable"
+                value={toMoney(totalPortfolio)}
+              />
+              <LedgerViewRow
+                tone="locked"
                 label="Principal held"
-                detail={`${activeInvestments.length} active ${activeInvestments.length === 1 ? 'plan' : 'plans'} · first maturity ${shortDate(earliestMaturity)}`}
+                detail={`Locked · available when your plan finishes${earliestMaturity ? ` (${shortDate(earliestMaturity)})` : ''}`}
                 value={toMoney(lockedPrincipal)}
               />
               <LedgerViewRow
+                tone="accrued"
                 label="Accrued interest"
-                detail={settlementLabel}
+                detail={`${settlementLabel} · paid into Available, then withdrawable`}
                 value={toMoney(accruedEarnings)}
               />
-              <LedgerViewRow label="Available" detail="Ready to withdraw" value={toMoney(walletBalance)} />
+              <LedgerViewRow
+                tone="available"
+                label="Available"
+                detail="Ready to withdraw, subject to the programme minimum"
+                value={toMoney(walletBalance)}
+              />
             </div>
             <p className="mt-3 text-[10px] leading-4 text-[#829088]">
-              Internal account view. Principal held comes from active positions; available and accrued reconcile to your account.
+              Principal held is locked and cannot be withdrawn directly. It returns to Available when the plan finishes, or through an eligible early exit.
+              Accrued interest is paid into Available on the plan cadence; only Available can be withdrawn.
             </p>
           </div>
         </div>
@@ -1386,14 +1547,33 @@ export default function MemberWorkspacePage({ section }: { section: Section }) {
   )
 }
 
-function LedgerViewRow({ label, detail, value }: { label: string; detail: string; value: string }) {
+function LedgerViewRow({
+  label,
+  detail,
+  value,
+  tone = 'available',
+}: {
+  label: string
+  detail: string
+  value: string
+  tone?: 'available' | 'locked' | 'accrued' | 'total'
+}) {
+  const valueTone =
+    tone === 'available'
+      ? 'text-[#b9f47f]'
+      : tone === 'total'
+        ? 'text-white'
+        : 'text-[#E7D3A1]'
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[.03] px-3 py-2.5">
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-white">{label}</p>
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-white">
+          {tone === 'locked' && <Lock size={11} className="shrink-0 text-[#C7A566]" aria-hidden="true" />}
+          {label}
+        </p>
         <p className="mt-0.5 text-[10px] leading-4 text-[#94A69D]">{detail}</p>
       </div>
-      <p className="shrink-0 text-xs font-semibold text-[#b9f47f]">{value}</p>
+      <p className={`shrink-0 text-xs font-semibold ${valueTone}`}>{value}</p>
     </div>
   )
 }

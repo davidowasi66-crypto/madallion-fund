@@ -43,6 +43,9 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
 
   const focus = dueSoon[0] ?? next
   const days = focus ? Math.max(1, Math.ceil((focus.maturity - now) / DAY)) : null
+  const autoReinvest = (investment: Investment) =>
+    investment.rollover_enabled === true || investment.metadata?.rollover_enabled === true
+  const reinvestingMatured = matured.filter((item) => autoReinvest(item.investment)).length
   const maturedFirst = matured[0]
   const maturedHref = maturedFirst?.investment.id != null ? `#investment-${maturedFirst.investment.id}` : '#maturity-actions'
   const offerInvestment = focus && rolloverOfferOpen(focus.maturity, now) ? focus.investment : null
@@ -73,12 +76,22 @@ export function MaturityNudges({ investments }: { investments: Investment[] }) {
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#65a85c] lg:text-[#b9f47f]">Maturity watch</p>
           <h2 id="maturity-watch-title" className="mt-1 text-lg font-semibold text-[#0b4537] lg:text-white">
-            {matured.length ? 'Principal is returning automatically' : `${days} days until your next maturity`}
+            {matured.length
+              ? reinvestingMatured === matured.length
+                ? 'Principal is rolling into the next term'
+                : reinvestingMatured > 0
+                  ? 'Maturity is processing'
+                  : 'Principal is returning automatically'
+              : `${days} days until your next maturity`}
           </h2>
           <p className="mt-1 text-xs leading-5 text-[#708079] lg:text-[#a8c7b8]">
             {matured.length
-              ? `${matured.length} matured ${matured.length === 1 ? 'investment is' : 'investments are'} returning to your wallet automatically. No claim step is needed.`
-              : `${focus ? planName(focus.investment) : 'Your investment'} matures ${focus ? formatTimestamp(focus.maturity) : 'soon'}. Principal returns automatically; reinvest only if you want to continue.`}
+              ? reinvestingMatured === matured.length
+                ? `${matured.length} matured ${matured.length === 1 ? 'investment has' : 'investments have'} auto-reinvest on and will renew for another term. Turn it off if you want the principal returned instead.`
+                : reinvestingMatured > 0
+                  ? `${matured.length} matured ${matured.length === 1 ? 'investment is' : 'investments are'} processing. Some renew and some return to Available; check each plan.`
+                  : `${matured.length} matured ${matured.length === 1 ? 'investment is' : 'investments are'} returning to Available automatically. No claim step is needed.`
+              : `${focus ? planName(focus.investment) : 'Your investment'} matures ${focus ? formatTimestamp(focus.maturity) : 'soon'}. ${focus && autoReinvest(focus.investment) ? 'Auto-reinvest is on, so the principal will renew for another term.' : 'Principal returns to Available automatically unless you opt in to rollover.'}`}
           </p>
         </div>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eef7eb] text-[#2f7a4a] lg:bg-[#183e31] lg:text-[#b9f47f]" aria-hidden="true">

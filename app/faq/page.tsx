@@ -36,7 +36,7 @@ const items: Array<{ q: string; a: string; category: Exclude<Category, 'All'> }>
   {
     category: 'Basics',
     q: 'How do payouts work?',
-    a: 'Payout cadence follows the plan. Trial is a one-time entry tier that settles daily and does not allow partial early exit. Starter, Bronze and Silver also settle daily; Gold and Platinum settle monthly; Diamond settles at maturity. Monthly settlements use the configured day, or the last day when the month is shorter. Principal returns automatically at maturity with no claim step.',
+    a: 'Payout cadence follows the plan. Starter accrues daily and pays at maturity; Bronze and Silver settle weekly; Gold and Platinum settle monthly; Diamond settles every 90 days (semiannual). Monthly settlements use the configured day, or the last day when the month is shorter. Principal returns automatically at maturity with no claim step.',
   },
   {
     category: 'Fees & limits',
