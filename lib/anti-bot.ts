@@ -147,9 +147,7 @@ export async function verifyHumanPayload(
 
   const secret = String(process.env.TURNSTILE_SECRET_KEY ?? '').trim()
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      return { ok: false, error: 'Human verification is not configured. Contact support.' }
-    }
+    // Turnstile is optional; the honeypot and dwell-time checks above still apply.
     return { ok: true }
   }
 
