@@ -22,6 +22,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "app/api/cron/settlement-report/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -39,6 +46,11 @@
       "schedule": "20 0 * * *",
       "timezone": "Africa/Lagos",
       "function": "api/cron/payment-ops"
+    },
+    "settlement-report": {
+      "schedule": "0 9 * * 1",
+      "timezone": "Africa/Lagos",
+      "function": "api/cron/settlement-report"
     }
   }
 }

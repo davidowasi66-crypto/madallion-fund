@@ -5,6 +5,7 @@ import { ArrowRight, FileCheck2 } from 'lucide-react'
 import { ActivityTicker } from '@/components/activity-ticker'
 import { PaymentProofGallery } from '@/components/payment-proof-gallery'
 import { PublicProofVerification } from '@/components/public-proof-verification'
+import { PublicSettlementLedger } from '@/components/public-settlement-ledger'
 import { PublicStats } from '@/components/public-stats'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
@@ -49,6 +50,7 @@ export default function ProofPage() {
         <section className="mt-10 overflow-hidden rounded-[2rem] border border-white/10 bg-[#081c17]/70 p-4 shadow-[0_24px_70px_rgba(0,0,0,.24)] sm:p-6" aria-label="Recent ledger activity">
           <ActivityTicker variant="landing" />
         </section>
+        <PublicSettlementLedger />
         <Suspense fallback={null}><PublicProofVerification /></Suspense>
         <PaymentProofGallery />
         <Link href="/register" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#C7A566] px-5 py-3 text-sm font-semibold text-[#171208] transition hover:brightness-105">

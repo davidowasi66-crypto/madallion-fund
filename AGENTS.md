@@ -86,6 +86,14 @@ npx tsc --noEmit
 - Payout: `POST /v1/payout/execute`; balance: `POST /v1/blockchain/wallet/balance`.
 - The earlier 2026-12-01 removal note is obsolete; the integration is back in use.
 
+## Public payout proof
+
+- `GET /api/public/settlements` reads settled withdrawals through `fn_admin_pending` and returns only masked holder names, masked references, timestamps, network, amount, and a validated txid/explorer URL.
+- `/proof` renders `PublicSettlementLedger`: searchable across loaded rows, with a “Load all settlements” control capped at 20 pages.
+- `ActivityTicker` prefers live ledger rows and falls back to synthetic sample rows when the live feed is empty. The public settlement ledger is always live-only.
+- `XANO_SERVICE_TOKEN` can expire. `getXanoLoginToken()` creates a cached admin session from `XANO_SERVICE_EMAIL`/`XANO_SERVICE_PASSWORD` and public/cron callers retry once on a 401.
+- `POST /api/cron/settlement-report` posts the weekly settled-payout count and total to Telegram. `vercel.json` schedules it for Monday 09:00 Africa/Lagos.
+
 ## Admin-only ledger endpoints
 
 - `POST /api:ledger-api/admin/seed`, `POST /api:ledger-api/transactions/{id}/reverse`, `POST /api:ledger-api/accrual/run`, and `POST /api:ledger-api/bank/sync` require a user token and an admin/superadmin role.

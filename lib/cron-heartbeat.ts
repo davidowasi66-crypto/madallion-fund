@@ -1,4 +1,4 @@
-import { getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
+import { getXanoLoginToken, getXanoServiceToken, xanoServerRequest } from '@/lib/xano-server'
 
 const KV_URL = (process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL ?? '').replace(/\/+$/, '')
 const KV_TOKEN = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN ?? ''
@@ -45,21 +45,25 @@ export async function recordCronHeartbeat(input: Omit<CronHeartbeat, 'started_at
       })
     } catch {}
   }
+  const body = JSON.stringify({
+    event_type: `cron.${input.job}`,
+    provider: 'scheduler',
+    reference: heartbeat.finished_at,
+    asset: 'USDT',
+    amount: 0,
+    status: heartbeat.status,
+    message: heartbeat.message,
+    payload: heartbeat,
+  })
   try {
     const token = await getXanoServiceToken()
-    await xanoServerRequest('yYNRHo4K', '/admin/alerts', token, {
-      method: 'POST',
-      body: JSON.stringify({
-        event_type: `cron.${input.job}`,
-        provider: 'scheduler',
-        reference: heartbeat.finished_at,
-        asset: 'USDT',
-        amount: 0,
-        status: heartbeat.status,
-        message: heartbeat.message,
-        payload: heartbeat,
-      }),
-    })
+    try {
+      await xanoServerRequest('yYNRHo4K', '/admin/alerts', token, { method: 'POST', body })
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      if (!/401|expired|unauthorized|token/i.test(message)) throw cause
+      await xanoServerRequest('yYNRHo4K', '/admin/alerts', await getXanoLoginToken(true), { method: 'POST', body })
+    }
   } catch (cause) {
     console.warn('[cron-heartbeat] Xano write failed', cause instanceof Error ? cause.message : cause)
   }

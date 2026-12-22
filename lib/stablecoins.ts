@@ -69,6 +69,30 @@ export const isStablecoin = (value: unknown): value is Stablecoin =>
 export const isCryptoNetwork = (value: unknown): value is CryptoNetwork =>
   typeof value === 'string' && (CRYPTO_NETWORKS as readonly string[]).includes(value.toUpperCase())
 
+const NETWORK_ALIASES: Record<string, CryptoNetwork> = {
+  tron: 'TRC20',
+  trc20: 'TRC20',
+  ethereum: 'ERC20',
+  erc20: 'ERC20',
+  bsc: 'BEP20',
+  bnb: 'BEP20',
+  bep20: 'BEP20',
+  solana: 'SOLANA',
+  sol: 'SOLANA',
+  polygon: 'POLYGON',
+  matic: 'POLYGON',
+  base: 'BASE',
+}
+
+export function resolveCryptoNetwork(value: unknown): CryptoNetwork | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (!raw) return null
+  const upper = raw.toUpperCase()
+  if (isCryptoNetwork(upper)) return upper
+  return NETWORK_ALIASES[raw.toLowerCase()] ?? null
+}
+
 export function networksForAsset(asset: Stablecoin): readonly CryptoNetwork[] {
   return ASSET_NETWORKS[asset]
 }

@@ -51,11 +51,9 @@ async function request<T>(group: string, path: string, token: string | undefined
   }
 }
 
-/** Service token for server-side jobs. Prefer a long-lived admin token. */
-export async function getXanoServiceToken(): Promise<string> {
-  const configured = (process.env.XANO_SERVICE_TOKEN ?? process.env.XANO_CRON_TOKEN ?? process.env.XANO_ADMIN_TOKEN ?? '').trim()
-  if (configured) return configured.replace(/^Bearer\s+/i, '')
+let loginCache: { token: string; at: number } | null = null
 
+async function loginToken(): Promise<string> {
   const email = (process.env.XANO_SERVICE_EMAIL ?? process.env.XANO_CRON_EMAIL ?? process.env.XANO_ADMIN_EMAIL ?? '').trim()
   const password = process.env.XANO_SERVICE_PASSWORD ?? process.env.XANO_CRON_PASSWORD ?? process.env.XANO_ADMIN_PASSWORD ?? ''
   if (!email || !password) {
@@ -68,7 +66,21 @@ export async function getXanoServiceToken(): Promise<string> {
   })
   const token = findToken(payload)
   if (!token) throw new Error('Authentication session could not be created. Please try again.')
+  loginCache = { token, at: Date.now() }
   return token
+}
+
+/** Service token for server-side jobs. Prefer a long-lived admin token. */
+export async function getXanoServiceToken(): Promise<string> {
+  const configured = (process.env.XANO_SERVICE_TOKEN ?? process.env.XANO_CRON_TOKEN ?? process.env.XANO_ADMIN_TOKEN ?? '').trim()
+  if (configured) return configured.replace(/^Bearer\s+/i, '')
+  return getXanoLoginToken()
+}
+
+/** Fresh admin session for callers that recover from an expired configured token. */
+export async function getXanoLoginToken(force = false): Promise<string> {
+  if (!force && loginCache && Date.now() - loginCache.at < 45 * 60_000) return loginCache.token
+  return loginToken()
 }
 
 export function xanoServerRequest<T = any>(group: string, path: string, token: string, init: RequestInit = {}): Promise<T> {

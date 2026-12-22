@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
-import { Check, Copy, Info, Loader2, ShieldCheck } from 'lucide-react'
+import { Check, Copy, ExternalLink, Info, Loader2, ShieldCheck } from 'lucide-react'
 import { verifyCryptoOrder } from '@/lib/payment-operations-api'
-import { NETWORK_LABELS, type CryptoNetwork } from '@/lib/stablecoins'
+import { explorerTxUrl, isCryptoNetwork, NETWORK_LABELS, type CryptoNetwork } from '@/lib/stablecoins'
 import { DEPOSIT_PRESETS, DEPOSIT_RAIL_MINIMUMS, MAX_DEPOSIT_USDT, MIN_DEPOSIT_USDT } from '@/lib/program-limits'
 import { forgetPendingDeposit, rememberPendingDeposit, type PendingDepositOrder } from '@/lib/pending-wallet-activity'
 import { AssetIcon, CoinBadgeIcon } from '@/components/brand-mark'
@@ -35,6 +35,14 @@ const ORDER_TTL_MS = 30 * 60 * 1000
 const DEFAULT_CONFIRMATIONS = 3
 const DIRECT_ASSET = 'USDT'
 const DIRECT_NETWORKS: CryptoNetwork[] = ['BEP20', 'POLYGON', 'TRC20']
+const EXPLORER_LABELS: Record<CryptoNetwork, string> = {
+  TRC20: 'TronScan',
+  ERC20: 'Etherscan',
+  BEP20: 'BscScan',
+  SOLANA: 'Solscan',
+  POLYGON: 'Polygonscan',
+  BASE: 'Basescan',
+}
 
 const statusClass = (status: string) => {
   if (status === 'paid') return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
@@ -341,6 +349,8 @@ export function CryptoCheckout({
       ? `${payment.pay_currency ?? 'Coin'} · ${payment.network}`
       : NETWORK_LABELS[payment.network as CryptoNetwork] ?? payment.network
     : ''
+  const explorerNetwork = payment && payment.provider !== 'oxapay' && isCryptoNetwork(payment.network) ? payment.network : null
+  const explorerUrl = explorerNetwork && txHash.trim() ? explorerTxUrl(explorerNetwork, txHash) : null
   const confirmations = (() => {
     const value = Number(payment?.confirmations ?? DEFAULT_CONFIRMATIONS)
     return Number.isFinite(value) && value > 0 ? value : DEFAULT_CONFIRMATIONS
@@ -527,6 +537,12 @@ export function CryptoCheckout({
               </>
             )}
             {verifyMessage && <p className="wallet-success-in mt-3 rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-slate-200">{verifyMessage}</p>}
+            {explorerUrl && explorerNetwork ? (
+              <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#C7A566] underline-offset-4 transition hover:text-[#E7D3A1] hover:underline">
+                View transaction on {EXPLORER_LABELS[explorerNetwork]}
+                <ExternalLink size={12} aria-hidden="true" />
+              </a>
+            ) : null}
             {status === 'paid' && paidAction ? <div className="mt-3">{paidAction}</div> : null}
           </div>
         </div>

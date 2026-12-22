@@ -1,4 +1,4 @@
-import { explorerTxUrl, isCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
+import { explorerTxUrl, resolveCryptoNetwork, type CryptoNetwork } from '@/lib/stablecoins'
 import { SITE_URL } from '@/lib/site-url'
 
 export type TelegramProofKind = 'withdrawal' | 'deposit' | 'investment'
@@ -72,25 +72,8 @@ function networkLabel(value?: string): string {
   return raw
 }
 
-const NETWORK_ALIASES: Record<string, CryptoNetwork> = {
-  tron: 'TRC20',
-  trc20: 'TRC20',
-  ethereum: 'ERC20',
-  erc20: 'ERC20',
-  bsc: 'BEP20',
-  bep20: 'BEP20',
-  solana: 'SOLANA',
-  sol: 'SOLANA',
-  polygon: 'POLYGON',
-  matic: 'POLYGON',
-  base: 'BASE',
-}
-
 function proofNetwork(value?: string): CryptoNetwork | null {
-  const raw = String(value ?? '').trim()
-  const upper = raw.toUpperCase()
-  if (isCryptoNetwork(upper)) return upper
-  return NETWORK_ALIASES[raw.toLowerCase()] ?? null
+  return resolveCryptoNetwork(value)
 }
 
 function txUrl(network?: string, txHash?: string): string | null {

@@ -12,6 +12,7 @@ export const RATE_LIMITED_PATHS: Record<string, { limit: number; windowMs: numbe
   '/api/plans': { limit: 30, windowMs: 60_000 },
   '/api/stats': { limit: 30, windowMs: 60_000 },
   '/api/fee-policy': { limit: 30, windowMs: 60_000 },
+  '/api/public/settlements': { limit: 30, windowMs: 60_000 },
 }
 
 export const PRIVATE_PATH_PREFIXES = [
