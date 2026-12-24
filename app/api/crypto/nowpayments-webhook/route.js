@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
-import oxapayModule from '../../../../oxapay-client.js'
+import nowpaymentsModule from '../../../../nowpayments-client.js'
 import ordersModule from '../../../../crypto-orders.js'
 import depositCreditModule from '../../../../xano-deposit-credit.js'
 
-const { getConfig, isPaidStatus, orderSecret, verifyWebhookSignature } = oxapayModule
+const { getConfig, isPaidStatus, orderSecret, verifyWebhookSignature } = nowpaymentsModule
 const { createOrderStore } = ordersModule
 const { creditConfirmedDeposit, isXanoAdminConfigured } = depositCreditModule
 
@@ -24,11 +24,11 @@ export async function POST(request) {
   if (!cfg.configured) {
     return NextResponse.json({ error: 'Multi-coin checkout is not configured' }, { status: 503 })
   }
+  if (!cfg.webhookSecret) {
+    return NextResponse.json({ error: 'NOWPAYMENTS_IPN_SECRET is not configured' }, { status: 503 })
+  }
 
-  const signature =
-    request.headers.get('hmac') ||
-    request.headers.get('x-oxapay-hmac') ||
-    request.headers.get('x-hmac')
+  const signature = request.headers.get('x-nowpayments-sig') || request.headers.get('x-nowpayments-signature')
   if (!verifyWebhookSignature(rawBody, signature, cfg.webhookSecret)) {
     return NextResponse.json({ error: 'invalid signature' }, { status: 401 })
   }
@@ -63,21 +63,23 @@ export async function POST(request) {
   if (!order) return NextResponse.json({ error: 'unknown order' }, { status: 404 })
 
   const metadata = metadataOf(order)
-  if (String(metadata.provider ?? '').toLowerCase() !== 'oxapay') {
+  if (String(metadata.provider ?? '').toLowerCase() !== 'nowpayments') {
     return NextResponse.json({ error: 'order is not a multi-coin order' }, { status: 409 })
   }
 
-  const status = String(payload.status ?? payload.payment_status ?? '').toLowerCase()
+  const status = String(payload.payment_status ?? payload.status ?? '').toLowerCase()
+  const paymentId = payload.payment_id != null ? String(payload.payment_id) : metadata.payment_id
   const txid = String(
-    payload.txid ?? payload.tx_hash ?? payload.transaction_id ?? payload.track_id ?? metadata.track_id ?? '',
+    payload.payin_hash ?? payload.txid ?? payload.tx_hash ?? payload.payment_id ?? metadata.payment_id ?? '',
   ).trim()
   const nextMetadata = {
     ...metadata,
-    oxapay_status: status || null,
-    oxapay_track_id: payload.track_id ?? metadata.track_id ?? null,
-    oxapay_pay_amount: payload.pay_amount ?? metadata.pay_amount ?? null,
-    oxapay_pay_currency: payload.pay_currency ?? metadata.pay_currency ?? null,
-    oxapay_received_at: new Date().toISOString(),
+    nowpayments_status: status || null,
+    nowpayments_payment_id: paymentId ?? null,
+    nowpayments_pay_amount: payload.pay_amount ?? metadata.pay_amount ?? null,
+    nowpayments_actually_paid: payload.actually_paid ?? null,
+    nowpayments_pay_currency: payload.pay_currency ?? metadata.pay_currency_code ?? null,
+    nowpayments_received_at: new Date().toISOString(),
   }
 
   const ledgerStatus = String(order.ledger_status ?? '').toLowerCase()
@@ -95,14 +97,14 @@ export async function POST(request) {
   }
 
   const expected = Number(order.expected_amount ?? order.amount ?? 0)
-  const reported = Number(payload.amount ?? payload.to_amount ?? payload.value ?? 0)
+  const reported = Number(payload.price_amount ?? payload.actually_paid ?? payload.pay_amount ?? 0)
   const amount = expected > 0 ? expected : reported
   if (!(amount > 0)) {
     return NextResponse.json({ error: 'invalid settlement amount' }, { status: 400 })
   }
 
   const network = String(metadata.coin_network ?? order.network ?? '').toUpperCase()
-  const proofUrl = payload.explorer_url ?? payload.explorerUrl ?? undefined
+  const proofUrl = paymentId ? `https://nowpayments.io/payment/?iid=${encodeURIComponent(paymentId)}` : undefined
 
   if (!isXanoAdminConfigured()) {
     await store.markPaid(orderId, {
@@ -128,7 +130,7 @@ export async function POST(request) {
       proofUrl,
       depositId: order.deposit_id ?? metadata.deposit_id,
     }, {
-      partnerName: 'OxaPay',
+      partnerName: 'NOWPayments',
       depositId: order.deposit_id ?? metadata.deposit_id,
       onRecorded: async (depositId) => {
         await store.updateOrder(orderId, {
@@ -138,7 +140,7 @@ export async function POST(request) {
       },
     })
   } catch (error) {
-    console.error('[crypto/oxapay-webhook] ledger credit failed', error)
+    console.error('[crypto/nowpayments-webhook] ledger credit failed', error)
     return NextResponse.json({ error: 'ledger credit failed' }, { status: 500 })
   }
 
@@ -168,7 +170,7 @@ export async function POST(request) {
         })
       }
     } catch (error) {
-      console.error('[crypto/oxapay-webhook] telegram broadcast failed', error)
+      console.error('[crypto/nowpayments-webhook] telegram broadcast failed', error)
     }
   }
 

@@ -4,13 +4,13 @@ import ledgerCore from '../../../../ledger-core.js'
 import { xanoGroupBase } from '../../../../lib/xano-server'
 import cryptapiClientModule from '../../../../cryptapi-client.js'
 import ordersModule from '../../../../crypto-orders.js'
-import oxapayModule from '../../../../oxapay-client.js'
+import nowpaymentsModule from '../../../../nowpayments-client.js'
 import { getXanoSessionUser, isAdminRole } from '../../../../lib/xano-session'
 
 const { getConfig, cryptapiPayoutAddress, cryptapiTickerFor } = ledgerCore
 const { createCryptApiClient } = cryptapiClientModule
 const { createOrderStore } = ordersModule
-const { createOxaPayClient, orderSecret } = oxapayModule
+const { createNowPaymentsClient, orderSecret } = nowpaymentsModule
 
 const NETWORKS = new Set(['BSC', 'BEP20', 'BNB', 'TRON', 'TRC20', 'ERC20', 'POLYGON', 'MATIC', 'POL'])
 const ASSETS = new Set(['USDT', 'USDC'])
@@ -102,39 +102,41 @@ export async function POST(request) {
     const durationDays = body.durationDays ?? body.duration_days ?? null
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS).toISOString()
 
-    if (provider !== 'oxapay' && !NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
+    const multiProvider = ['nowpayments', 'nowpay', 'multi', 'multi-coin'].includes(provider)
+    if (!multiProvider && !NETWORKS.has(network)) return NextResponse.json({ error: 'unsupported network' }, { status: 400 })
     if (!ASSETS.has(asset)) return NextResponse.json({ error: 'unsupported asset' }, { status: 400 })
     if (amount != null && !(amount > 0)) {
       return NextResponse.json({ error: 'amount must be positive' }, { status: 400 })
     }
 
     const cfg = getConfig()
-    if (provider === 'oxapay') {
-      const oxapay = createOxaPayClient()
-      if (!oxapay.configured) {
+    if (multiProvider) {
+      const nowpayments = createNowPaymentsClient()
+      if (!nowpayments.configured) {
         return NextResponse.json({ error: 'Multi-coin checkout is not configured yet.' }, { status: 503 })
       }
       if (!(Number(amount) > 0)) {
         return NextResponse.json({ error: 'amount must be positive' }, { status: 400 })
       }
-      const payCurrency = String(body.coin ?? body.payCurrency ?? body.pay_currency ?? 'USDC').toUpperCase()
+      const payCurrency = body.payCurrency ?? body.pay_currency ?? null
+      const coin = body.coin ?? body.payCurrency ?? 'USDC'
       const requestedNetwork = body.network != null ? String(body.network).toUpperCase() : null
       const coinNetwork = body.coinNetwork ?? body.coin_network ?? body.payNetwork ?? body.pay_network ?? requestedNetwork
       const origin = new URL(request.url).origin
-      const callbackBase = process.env.OXAPAY_CALLBACK_URL || `${origin}/api/crypto/oxapay-webhook`
+      const callbackBase = process.env.NOWPAYMENTS_CALLBACK_URL || `${origin}/api/crypto/nowpayments-webhook`
       const secret = orderSecret(orderId)
       const callbackUrl = `${callbackBase}${callbackBase.includes('?') ? '&' : '?'}order_id=${encodeURIComponent(orderId)}&secret=${secret}`
       const store = createOrderStore()
       const baseMetadata = {
-        provider: 'oxapay',
-        pay_currency: payCurrency,
+        provider: 'nowpayments',
+        coin,
         coin_network: coinNetwork,
         expires_at: expiresAt,
       }
       await store.createOrder({
         order_id: orderId,
         user_id: String(userId),
-        network: String(coinNetwork ?? payCurrency).toUpperCase(),
+        network: String(coinNetwork ?? coin).toUpperCase(),
         currency: 'USDT',
         asset: 'USDT',
         expected_amount: amount,
@@ -144,47 +146,51 @@ export async function POST(request) {
       })
 
       try {
-        const created = await oxapay.createWhiteLabelPayment({
+        const created = await nowpayments.createPayment({
           amount,
-          payCurrency,
+          coin,
           network: coinNetwork,
+          payCurrency,
           orderId,
           callbackUrl,
           description: `Madallion deposit ${orderId}`,
-          email: body.email ?? undefined,
         })
-        const expiryMs = created.expiredAt != null ? Number(created.expiredAt) * 1000 : NaN
+        const expiryRaw = created.expiredAt
+        const expiryNumber = Number(expiryRaw)
+        const expiryMs = Number.isFinite(expiryNumber)
+          ? expiryNumber > 1e12 ? expiryNumber : expiryNumber * 1000
+          : expiryRaw != null ? Date.parse(String(expiryRaw)) : NaN
         const expires = Number.isFinite(expiryMs) && expiryMs > Date.now() ? new Date(expiryMs).toISOString() : expiresAt
         const metadata = {
           ...baseMetadata,
-          track_id: created.trackId,
+          payment_id: created.paymentId,
           address_in: created.address,
           pay_amount: created.payAmount,
           pay_currency: created.payCurrency,
+          pay_currency_code: created.payCurrencyCode,
           network: created.network,
+          coin_network: created.coinNetwork,
           rate: created.rate,
-          qr_code: created.qrCode,
           expires_at: expires,
         }
         await store.updateOrder(orderId, {
           address_in: created.address,
-          minimum: created.payAmount,
           metadata,
         })
         return NextResponse.json({
           order_id: orderId,
           network: created.network,
-          coin_network: created.network,
+          coin_network: created.coinNetwork,
           currency: 'USDT',
           pay_currency: created.payCurrency,
+          pay_currency_code: created.payCurrencyCode,
           pay_amount: created.payAmount,
           rate: created.rate,
           address_in: created.address,
           amount,
           order_status: 'pending',
-          provider: 'oxapay',
-          track_id: created.trackId,
-          qr_code: created.qrCode,
+          provider: 'nowpayments',
+          track_id: created.paymentId,
           expires_at: expires,
         })
       } catch (error) {

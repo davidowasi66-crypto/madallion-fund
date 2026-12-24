@@ -16,7 +16,7 @@ Next.js 16 frontend with a Xano backend and double-entry ledger.
 - `user.lock_until` (timestamp) holds the wallet lock. Deposit credit sets it to `now + LOCK_PERIOD_DAYS` (default 30); the plan maturity can override it.
 - `account.fee_retained` (int, minor units) tracks cumulative early-exit fees retained on `platform:early_exit_fee:<ledger_id>`.
 - `account` has a composite unique index on `(account_number, ledger_id)` so each ledger can hold its own `platform:cash` account.
-- `crypto_orders` table (id `921685`) stores CryptAPI checkout orders: `order_id` (unique), `user_id`, `network`, `asset`, `amount`, `address_in`, `nonce`, `status`, `txid_in`, `value_coin`, `value_forwarded_coin`, `ledger_status`, `paid_at`, `metadata`.
+- `crypto_orders` table (id `921685`) stores CryptAPI, NOWPayments, and static checkout orders: `order_id` (unique), `user_id`, `network`, `asset`, `amount`, `address_in`, `nonce`, `status`, `txid_in`, `value_coin`, `value_forwarded_coin`, `ledger_status`, `paid_at`, `metadata`.
 
 ## Payment rails
 
@@ -26,7 +26,7 @@ Next.js 16 frontend with a Xano backend and double-entry ledger.
 - `admin/payment-endpoints` lists, creates, updates, and archives deposit points.
 - `payments/verify-deposit` verifies TRC20 and EVM deposits against public chain RPCs.
 - `admin/payment-events` and `admin/reconciliation` power the admin operations pages.
-- OxaPay is an internal multi-coin provider only. Member and admin UI call the lane `auto-convert` or `multi-coin` and never show the provider name.
+- NOWPayments is an internal multi-coin provider only. Member and admin UI call the lane `auto-convert` or `multi-coin` and never show the provider name.
 
 ## Commands
 
@@ -226,7 +226,7 @@ npx tsc --noEmit
 
 ### Xano wallet credit for confirmed deposits
 
-- A confirmed CryptAPI or OxaPay deposit credits the member wallet through the existing admin functions:
+- A confirmed CryptAPI or NOWPayments deposit credits the member wallet through the existing admin functions:
   `POST /api:yYNRHo4K/fn_admin_record_deposit` then `POST /api:yYNRHo4K/fn_approval_decision` (`p_kind: "deposit"`, `p_decision: "approve"`).
 - `fn_admin_record_deposit` accepts optional `p_currency` (default `NGN`; crypto uses `USD`, with the original `USDT`/`USDC` asset in the note) and caps USD/stablecoin deposits at 100,000. Ledger accounts are USD-denominated, so posting a USDC transaction currency directly would fail `ledger/record_transaction`.
 - `creditConfirmedDeposit` fails closed when the existing-deposit lookup fails, reuses an existing deposit on a duplicate-reference 409 or a unique-constraint response, and calls `onRecorded(deposit_id)` so webhooks persist the id before approval. Retries pass that id back instead of recording again. The `deposits.partner_reference` unique index is the cross-request race guard; after a duplicate it checks pending, approved, rejected, and settled statuses.
@@ -272,7 +272,7 @@ npx tsc --noEmit
 - `lib/telegram-broadcast.ts` masks holder names and references, adds explorer links, and builds inline buttons: Verify Proof (`/proof?withdrawal_id=...`) and Start Earning (`/plans`).
 - `POST /api/telegram/broadcast` accepts `x-telegram-broadcast-secret: $TELEGRAM_BROADCAST_SECRET` or an admin session.
 - A successful Crypto Chief payout posts the withdrawal automatically from `/api/admin/withdrawals/pay`. A non-crypto withdrawal approved in the admin queue also posts after the approval settles. Telegram failures are logged and never fail the payout.
-- Deposit posts are on by default for CryptAPI, OxaPay, admin on-chain verification, and approved manual/OTC deposits. Set `TELEGRAM_POST_DEPOSITS=false` to disable them.
+- Deposit posts are on by default for CryptAPI, NOWPayments, admin on-chain verification, and approved manual/OTC deposits. Set `TELEGRAM_POST_DEPOSITS=false` to disable them.
 - `/api/admin/certificates/broadcast` powers the admin buttons on `/admin/certificates` and `/admin/withdrawals`.
 - `SettledWithdrawalPrompt` opens the withdrawal certificate after a payout settles. Wallet activation opens `InvestmentShareDialog` immediately after a successful investment. Withdrawal share popups require a verified certificate; pending withdrawals do not prompt.
 
@@ -363,7 +363,7 @@ npx tsc --noEmit
 - Crypto Chief must have payout liquidity on the target chain/asset. If the API returns `NO_AVAILABLE_WALLETS`, top up/enable that rail before retrying the payout; the route will not fall back to a different chain.
 
 
-## Brand assets and OxaPay (2026-12-17)
+## Brand assets and NOWPayments (2026-12-17)
 
 - Brand SVGs: `public/icon.svg`, `public/images/madallion-seal.svg`, and `public/images/madallion-custody-flow.svg`. Coin/network icons live in `public/icons/` (`usdt`, `usdc`, `bep20`, `polygon`, `trc20`, `btc`, `eth`, `sol`, `ton`).
 - Raster art: `public/images/madallion-hero-backdrop.jpg` (1600×900), `public/images/madallion-vault-custody.jpg` (1600×900), and `public/images/madallion-og-share.jpg` (1200×675).
@@ -371,7 +371,7 @@ npx tsc --noEmit
 - `app/layout.tsx` points `icons.icon`, `icons.apple`, `openGraph.images`, and `twitter.images` at those files.
 - Home hero uses the backdrop as a low-opacity texture. The `#safety` section renders the vault raster with an `onError` fallback, then the custody-flow SVG.
 - Shareable certificates inline the `madallion-seal.svg` geometry in the header and keep the verified badge on the right.
-- OxaPay is the second checkout provider: `POST /api/crypto/create-payment` accepts OxaPay pairs outside the CryptAPI network allow-list, and `POST /api/crypto/oxapay-webhook` verifies the HMAC-SHA512 signature. Only final `paid`/`finished`/`completed` statuses credit; `confirmed` and `sending` are non-final. Configure with `OXAPAY_MERCHANT_API_KEY`, `OXAPAY_CALLBACK_URL`, and `OXAPAY_WEBHOOK_SECRET`; see `.env.example`.
+- NOWPayments is the second checkout provider: `POST /api/crypto/create-payment` accepts `nowpayments` pairs outside the CryptAPI network allow-list, and `POST /api/crypto/nowpayments-webhook` verifies the `x-nowpayments-sig` HMAC-SHA512 signature over sorted JSON. Only `finished` credits; `waiting`, `confirming`, `confirmed`, `sending`, and `partially_paid` are non-final. Configure with `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, and `NOWPAYMENTS_CALLBACK_URL`; see `.env.example`.
 
 
 ## Anti-bot, proxy, and SEO (2026-12-17)

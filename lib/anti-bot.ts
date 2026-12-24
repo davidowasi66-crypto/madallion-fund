@@ -29,7 +29,7 @@ export const PRIVATE_PATH_PREFIXES = [
 
 export const RATE_LIMIT_BYPASS_PREFIXES = [
   '/api/crypto/webhook',
-  '/api/crypto/oxapay-webhook',
+  '/api/crypto/nowpayments-webhook',
   '/api/cron/',
   '/api/admin/alerts/',
   '/api/telegram/broadcast',

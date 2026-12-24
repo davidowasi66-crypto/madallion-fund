@@ -11,7 +11,7 @@ import { AssetIcon, CoinBadgeIcon } from '@/components/brand-mark'
 
 type Lane = 'direct' | 'multi'
 type MultiCoin = { coin: string; label: string; networks: Array<{ id: string; label: string }> }
-type ProviderInfo = { cryptapiNetworks: Array<{ asset: string; network: string; ticker: string }>; oxapayEnabled: boolean; multiCoins: MultiCoin[] }
+type ProviderInfo = { cryptapiNetworks: Array<{ asset: string; network: string; ticker: string }>; nowpaymentsEnabled: boolean; multiCoins: MultiCoin[] }
 type Payment = {
   order_id: string
   network: string
@@ -227,7 +227,7 @@ export function CryptoCheckout({
       const res = await fetch('/api/crypto/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, provider: 'oxapay', coin: selectedCoin.coin, coinNetwork: multiNetwork, amount: value }),
+        body: JSON.stringify({ userId, provider: 'nowpayments', coin: selectedCoin.coin, coinNetwork: multiNetwork, amount: value }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Unable to create the multi-coin payment')
@@ -240,7 +240,7 @@ export function CryptoCheckout({
         address_in: data.address_in,
         amount: value,
         order_status: data.order_status ?? 'pending',
-        provider: 'oxapay',
+        provider: 'nowpayments',
         pay_currency: data.pay_currency ?? selectedCoin.coin,
         pay_amount: data.pay_amount ?? null,
         rate: data.rate ?? null,
@@ -251,7 +251,7 @@ export function CryptoCheckout({
       setStatus(next.order_status ?? 'pending')
       setExpiresAt(Number.isFinite(expiry) ? expiry : Date.now() + ORDER_TTL_MS)
       setQr(await QRCode.toDataURL(data.address_in, { margin: 1, width: 240 }))
-      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: String(next.network), asset: 'USDT', amount: value, status: next.order_status ?? 'pending', provider: 'oxapay', user_id: userId }))
+      onOrderCreated?.(rememberPendingDeposit({ order_id: String(data.order_id), network: String(next.network), asset: 'USDT', amount: value, status: next.order_status ?? 'pending', provider: 'nowpayments', user_id: userId }))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Something went wrong')
     } finally {
@@ -314,7 +314,7 @@ export function CryptoCheckout({
 
   async function verifyPayment() {
     if (!payment) return
-    if (payment.provider === 'oxapay') {
+    if (payment.provider === 'nowpayments') {
       setVerifying(true)
       setVerifyMessage('Checking the server for payment confirmation…')
       const data = await refreshStatus()
@@ -345,11 +345,11 @@ export function CryptoCheckout({
   }
 
   const networkShort = payment
-    ? payment.provider === 'oxapay'
+    ? payment.provider === 'nowpayments'
       ? `${payment.pay_currency ?? 'Coin'} · ${payment.network}`
       : NETWORK_LABELS[payment.network as CryptoNetwork] ?? payment.network
     : ''
-  const explorerNetwork = payment && payment.provider !== 'oxapay' && isCryptoNetwork(payment.network) ? payment.network : null
+  const explorerNetwork = payment && payment.provider !== 'nowpayments' && isCryptoNetwork(payment.network) ? payment.network : null
   const explorerUrl = explorerNetwork && txHash.trim() ? explorerTxUrl(explorerNetwork, txHash) : null
   const confirmations = (() => {
     const value = Number(payment?.confirmations ?? DEFAULT_CONFIRMATIONS)
@@ -421,7 +421,7 @@ export function CryptoCheckout({
         <div className="mt-5 space-y-4">
           {!providers ? (
             <p className="rounded-xl border border-white/10 bg-white/[.03] p-4 text-sm text-[#9EB0A8]">Loading multi-coin options…</p>
-          ) : !providers.oxapayEnabled ? (
+          ) : !providers.nowpaymentsEnabled ? (
             <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">Multi-coin checkout is not configured on this deployment yet. Direct USDT deposits are available.</p>
           ) : (
             <>
@@ -484,18 +484,18 @@ export function CryptoCheckout({
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(status)}`}>{status === 'pending_review' ? 'Pending review' : status || 'pending'}</span>
                 <span className="text-xs text-[#9EB0A8]">{networkShort}</span>
-                {payment.provider === 'oxapay' ? <span className="text-xs text-[#9EB0A8]">Auto-convert</span> : null}
+                {payment.provider === 'nowpayments' ? <span className="text-xs text-[#9EB0A8]">Auto-convert</span> : null}
                 {status !== 'paid' ? (
                   <button type="button" onClick={() => void refreshStatus()} className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-medium text-[#D9E2DE] hover:border-[#C7A566]/50">Refresh status</button>
                 ) : null}
               </div>
-              {payment.minimum ? <p className="mb-3 text-xs text-[#9EB0A8]">Minimum: {payment.minimum} {payment.provider === 'oxapay' ? payment.pay_currency ?? payment.currency : payment.currency}.</p> : null}
+              {payment.minimum ? <p className="mb-3 text-xs text-[#9EB0A8]">Minimum: {payment.minimum} {payment.provider === 'nowpayments' ? payment.pay_currency ?? payment.currency : payment.currency}.</p> : null}
               {status !== 'paid' && remainingMs != null && (
                 <div className={`mb-3 flex flex-wrap items-center gap-2 text-xs ${quoteExpired ? 'text-rose-300' : 'text-[#9EB0A8]'}`}>
                   <span className={`rounded-full border px-2 py-0.5 font-semibold ${quoteExpired ? 'border-rose-400/40 bg-rose-400/10' : 'border-white/10 bg-white/5'}`}>
                     {quoteExpired ? 'Quote expired' : `Quote expires in ${formatCountdown(remainingMs)}`}
                   </span>
-                  {quoteExpired && <button type="button" onClick={payment.provider === 'oxapay' ? createMultiPayment : createDirectPayment} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">Generate fresh address</button>}
+                  {quoteExpired && <button type="button" onClick={payment.provider === 'nowpayments' ? createMultiPayment : createDirectPayment} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">Generate fresh address</button>}
                 </div>
               )}
               <p className="text-xs text-[#9EB0A8]">{status === 'paid' ? 'Payment confirmed.' : `Estimated confirmation: ${confirmations >= 20 ? '~2–5 min' : '~1–3 min'} · ${confirmations} confirmations`}</p>
@@ -506,7 +506,7 @@ export function CryptoCheckout({
                   {copiedAmount ? <Check size={13} /> : <Copy size={13} />}{copiedAmount ? 'Copied' : 'Copy amount'}
                 </button>
               </div>
-              {payment.provider === 'oxapay' && payment.amount != null ? <p className="mb-3 text-xs text-[#9EB0A8]">Settles to {payment.amount} USDT in your Madallion wallet.</p> : null}
+              {payment.provider === 'nowpayments' && payment.amount != null ? <p className="mb-3 text-xs text-[#9EB0A8]">Settles to {payment.amount} USDT in your Madallion wallet.</p> : null}
               <p className="text-xs uppercase tracking-wide text-[#72857C]">Deposit address</p>
               <div className="mt-1 flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-[#06130f] px-3 py-2 font-mono text-sm">{payment.address_in}</code>
@@ -522,7 +522,7 @@ export function CryptoCheckout({
 
           <div className="rounded-xl border border-white/10 bg-black/20 p-4">
             <p className="inline-flex items-center gap-2 text-sm font-medium text-slate-200"><ShieldCheck size={15} className="text-[#C7A566]" /> Already sent?</p>
-            {payment.provider === 'oxapay' ? (
+            {payment.provider === 'nowpayments' ? (
               <>
                 <p className="mt-1 text-xs text-[#9EB0A8]">The multi-coin checkout confirms and credits the wallet automatically. You can also check the server now.</p>
                 <button onClick={() => void verifyPayment()} disabled={verifying} className="mt-3 rounded-lg bg-[#C7A566] px-4 py-2 text-sm font-semibold text-[#171208] disabled:opacity-50">{verifying ? 'Checking…' : 'Check status'}</button>

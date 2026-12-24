@@ -5,7 +5,7 @@ const crypto = require('node:crypto')
 const { getConfig, coldWalletAddressFor, hotWalletAddressFor, cryptapiPayoutAddress, cryptapiTickerFor, cryptoChiefNetworkFor, tokenContractFor, vaultAddressFor } = require('./ledger-core')
 const { createCryptApiClient } = require('./cryptapi-client')
 const { createOrderStore } = require('./crypto-orders')
-const { MULTI_COINS, isPaidStatus, verifyWebhookSignature } = require('./oxapay-client')
+const { MULTI_COINS, findPayCurrency, isPaidStatus, verifyWebhookSignature } = require('./nowpayments-client')
 
 async function main() {
 const baseEnv = {
@@ -76,16 +76,20 @@ assert.equal(hotWalletAddressFor(noPolygonHot, 'POLYGON'), null)
 assert.equal(cryptapiPayoutAddress(noPolygonHot, 'POLYGON'), '0xCOLDPOLY')
 console.log('PASS TRON and Polygon refuse generic hot-wallet fallbacks')
 
-const oxaRaw = JSON.stringify({ status: 'paid', order_id: 'oxa_test' })
-const oxaSecret = 'test-secret'
-const oxaSignature = crypto.createHmac('sha512', oxaSecret).update(oxaRaw).digest('hex')
-assert.equal(verifyWebhookSignature(oxaRaw, oxaSignature, oxaSecret), true)
-assert.equal(verifyWebhookSignature(`${oxaRaw} `, oxaSignature, oxaSecret), false)
+const npPayload = { payment_status: 'finished', order_id: 'np_test', payment_id: '123' }
+const npRaw = JSON.stringify(npPayload)
+const npSecret = 'test-secret'
+const npSorted = Object.keys(npPayload).sort().reduce((acc, key) => { acc[key] = npPayload[key]; return acc }, {})
+const npSignature = crypto.createHmac('sha512', npSecret).update(JSON.stringify(npSorted)).digest('hex')
+assert.equal(verifyWebhookSignature(npRaw, npSignature, npSecret), true)
+assert.equal(verifyWebhookSignature(JSON.stringify({ ...npPayload, payment_status: 'confirmed' }), npSignature, npSecret), false)
+assert.equal(findPayCurrency('USDT', 'TRC20').network.pay_currency, 'usdttrc20')
+assert.equal(findPayCurrency('USDC', 'POL').network.pay_currency, 'usdcpolygon')
 assert.ok(MULTI_COINS.length >= 15)
 assert.equal(isPaidStatus('sending'), false)
 assert.equal(isPaidStatus('confirmed'), false)
-assert.equal(isPaidStatus('paid'), true)
-console.log('PASS OxaPay HMAC-SHA512, final-status gating, and 15+ coin catalogue')
+assert.equal(isPaidStatus('finished'), true)
+console.log('PASS NOWPayments IPN HMAC-SHA512, final-status gating, and 15+ coin catalogue')
 
 const noCold = getConfig({ ...baseEnv, CRYPTAPI_COLD_WALLET_BSC: '', CRYPTAPI_COLD_WALLET_TRON: '' })
 assert.equal(cryptapiPayoutAddress(noCold, 'BEP20'), '0xHOTBSC')

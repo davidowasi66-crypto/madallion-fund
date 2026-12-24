@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import ledgerCore from '../../../../ledger-core.js'
-import oxapayModule from '../../../../oxapay-client.js'
+import nowpaymentsModule from '../../../../nowpayments-client.js'
 
 const { getConfig } = ledgerCore
-const { createOxaPayClient, MULTI_COINS } = oxapayModule
+const { createNowPaymentsClient, MULTI_COINS } = nowpaymentsModule
 
 export async function GET() {
   const cfg = getConfig()
-  const oxapay = createOxaPayClient()
+  const nowpayments = createNowPaymentsClient()
   const cryptapiTickers = cfg.cryptapi.tickerByAssetNetwork ?? {}
   const cryptapiNetworks = Object.entries(cryptapiTickers)
     .map(([key, ticker]) => {
@@ -20,7 +20,7 @@ export async function GET() {
     {
       directDefaultNetwork: 'BEP20',
       cryptapiNetworks,
-      oxapayEnabled: oxapay.configured,
+      nowpaymentsEnabled: nowpayments.configured,
       multiCoins: MULTI_COINS,
     },
     { headers: { 'Cache-Control': 'no-store' } },
