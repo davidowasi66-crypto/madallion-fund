@@ -167,7 +167,7 @@ function createNowPaymentsClient(env = process.env) {
       ipn_callback_url: callback,
       order_id: orderId,
       order_description: description || `Madallion deposit ${orderId}`,
-      is_fixed_rate: true,
+      fixed_rate: true,
       is_fee_paid_by_user: false,
     }
 
@@ -194,6 +194,7 @@ function createNowPaymentsClient(env = process.env) {
       payAmount,
       payCurrency: selected.coin.coin,
       payCurrencyCode: selected.network.pay_currency,
+      payinExtraId: payload.payin_extra_id != null ? String(payload.payin_extra_id) : null,
       network: selected.network.label,
       coinNetwork: selected.network.id,
       rate,

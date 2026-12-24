@@ -25,6 +25,8 @@ type Payment = {
   confirmations?: number | null
   expires_at?: string | null
   pay_currency?: string | null
+  pay_currency_code?: string | null
+  payin_extra_id?: string | null
   pay_amount?: number | null
   rate?: number | null
   coin_network?: string | null
@@ -242,6 +244,8 @@ export function CryptoCheckout({
         order_status: data.order_status ?? 'pending',
         provider: 'nowpayments',
         pay_currency: data.pay_currency ?? selectedCoin.coin,
+        pay_currency_code: data.pay_currency_code ?? null,
+        payin_extra_id: data.payin_extra_id ?? null,
         pay_amount: data.pay_amount ?? null,
         rate: data.rate ?? null,
         track_id: data.track_id ?? null,
@@ -506,6 +510,8 @@ export function CryptoCheckout({
                   {copiedAmount ? <Check size={13} /> : <Copy size={13} />}{copiedAmount ? 'Copied' : 'Copy amount'}
                 </button>
               </div>
+              {payment.payin_extra_id ? <p className="mb-3 text-xs text-amber-200">Memo / destination tag: <code className="font-mono">{payment.payin_extra_id}</code></p> : null}
+
               {payment.provider === 'nowpayments' && payment.amount != null ? <p className="mb-3 text-xs text-[#9EB0A8]">Settles to {payment.amount} USDT in your Madallion wallet.</p> : null}
               <p className="text-xs uppercase tracking-wide text-[#72857C]">Deposit address</p>
               <div className="mt-1 flex items-center gap-2">
