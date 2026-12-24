@@ -30,14 +30,17 @@ export async function GET(request: NextRequest) {
   const publicChannelId = env('TELEGRAM_PUBLIC_CHANNEL_ID')
   const channelId = env('TELEGRAM_CHANNEL_ID')
   const chatIdFallback = env('TELEGRAM_CHAT_ID')
-  const chatId = publicChannelId || channelId || chatIdFallback
-  const source = publicChannelId
-    ? 'TELEGRAM_PUBLIC_CHANNEL_ID'
-    : channelId
-      ? 'TELEGRAM_CHANNEL_ID'
-      : chatIdFallback
-        ? 'TELEGRAM_CHAT_ID'
-        : ''
+  const requestedChat = request.nextUrl.searchParams.get('chat')?.trim() ?? ''
+  const chatId = requestedChat || publicChannelId || channelId || chatIdFallback
+  const source = requestedChat
+    ? 'query'
+    : publicChannelId
+      ? 'TELEGRAM_PUBLIC_CHANNEL_ID'
+      : channelId
+        ? 'TELEGRAM_CHANNEL_ID'
+        : chatIdFallback
+          ? 'TELEGRAM_CHAT_ID'
+          : ''
   const missing = [
     ...(token ? [] : ['TELEGRAM_BOT_TOKEN']),
     ...(chatId ? [] : ['TELEGRAM_PUBLIC_CHANNEL_ID']),
