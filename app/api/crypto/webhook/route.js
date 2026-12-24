@@ -116,20 +116,22 @@ export async function POST(request) {
       ledger_status: ledgerStatus,
     })
   }
-  if (result.status === 'credited' && process.env.TELEGRAM_POST_DEPOSITS === 'true') {
+  if (result.status === 'credited' && !result.credited?.requires_second_approver) {
     const amount = Number(callback.valueForwardedCoin ?? callback.valueCoin ?? order.expected_amount ?? 0)
     if (amount > 0) {
       try {
-        const { sendTelegramProof, plansUrl } = await import('../../../../lib/telegram-broadcast')
-        await sendTelegramProof({
-          kind: 'deposit',
-          amount,
-          asset: order.currency ?? 'USDT',
-          network: order.network,
-          reference: orderId,
-          txHash: callback.txidIn,
-          plansUrl: plansUrl(),
-        })
+        const { sendTelegramProof, plansUrl, telegramDepositPostsEnabled } = await import('../../../../lib/telegram-broadcast')
+        if (telegramDepositPostsEnabled()) {
+          await sendTelegramProof({
+            kind: 'deposit',
+            amount,
+            asset: order.currency ?? 'USDT',
+            network: order.network,
+            reference: orderId,
+            txHash: callback.txidIn,
+            plansUrl: plansUrl(),
+          })
+        }
       } catch (error) {
         console.error('[crypto/webhook] telegram broadcast failed', error)
       }

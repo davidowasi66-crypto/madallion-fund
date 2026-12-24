@@ -152,18 +152,21 @@ export async function POST(request) {
     metadata: { ...nextMetadata, ...(depositId != null ? { deposit_id: depositId } : {}) },
   })
 
-  if (process.env.TELEGRAM_POST_DEPOSITS === 'true') {
+  const creditedNow = Boolean(credited?.deposit_id) && !credited?.already_processed && !credited?.requires_second_approver
+  if (creditedNow) {
     try {
-      const { sendTelegramProof, plansUrl } = await import('../../../../lib/telegram-broadcast')
-      await sendTelegramProof({
-        kind: 'deposit',
-        amount,
-        asset: 'USDT',
-        network,
-        reference: orderId,
-        txHash: txid,
-        plansUrl: plansUrl(),
-      })
+      const { sendTelegramProof, plansUrl, telegramDepositPostsEnabled } = await import('../../../../lib/telegram-broadcast')
+      if (telegramDepositPostsEnabled()) {
+        await sendTelegramProof({
+          kind: 'deposit',
+          amount,
+          asset: 'USDT',
+          network,
+          reference: orderId,
+          txHash: txid,
+          plansUrl: plansUrl(),
+        })
+      }
     } catch (error) {
       console.error('[crypto/oxapay-webhook] telegram broadcast failed', error)
     }

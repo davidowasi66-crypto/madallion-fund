@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { APPROVAL_REASONS, approvalErrorMessage, payWithdrawal, submitApprovalDecision, type ApprovalDecision, type ApprovalKind } from '@/lib/approval-review-api'
+import { broadcastTelegramProof } from '@/lib/telegram-client'
 
 type PendingItem = {
   id: string | number
@@ -15,35 +16,25 @@ type PendingItem = {
   user?: { name?: string | null } | null
 }
 
-async function broadcastSettledWithdrawal(item: PendingItem): Promise<'sent' | 'unconfigured' | 'skipped'> {
+function broadcastSettledItem(kind: 'deposit' | 'withdrawal', item: PendingItem) {
   const amount = Number(item.amount ?? 0)
-  if (!(amount > 0)) return 'skipped'
+  if (!(amount > 0)) return Promise.resolve('skipped' as const)
   const origin = window.location.origin
   const id = String(item.id)
   const channel = String(item.channel ?? '').toLowerCase()
-  try {
-    const response = await fetch('/api/telegram/broadcast', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'withdrawal',
-        amount,
-        asset: item.currency ?? 'USDT',
-        network: channel === 'crypto' ? item.partner_name ?? '' : '',
-        member: item.user?.name ?? '',
-        reference: item.reference ?? id,
-        txHash: item.tx_hash ?? '',
-        verifyUrl: `${origin}/proof?withdrawal_id=${encodeURIComponent(id)}`,
-        plansUrl: `${origin}/plans`,
-      }),
-    })
-    const payload = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(payload?.error ?? 'Telegram broadcast failed')
-    return payload?.mode === 'unconfigured' ? 'unconfigured' : 'sent'
-  } catch (cause) {
-    console.warn('[approval-decision] withdrawal broadcast failed', cause)
-    return 'skipped'
-  }
+  return broadcastTelegramProof({
+    kind,
+    amount,
+    asset: item.currency ?? 'USDT',
+    network: channel === 'crypto' ? item.partner_name ?? '' : '',
+    member: item.user?.name ?? '',
+    reference: item.reference ?? id,
+    txHash: item.tx_hash ?? '',
+    ...(kind === 'withdrawal'
+      ? { verifyUrl: `${origin}/proof?withdrawal_id=${encodeURIComponent(id)}` }
+      : {}),
+    plansUrl: `${origin}/plans`,
+  })
 }
 
 export function ApprovalDecisionForm({
@@ -97,8 +88,15 @@ export function ApprovalDecisionForm({
 
       const channel = String(item.channel ?? '').toLowerCase()
       const settled = /approved|paid|settled|completed|posted/i.test(result.status ?? '')
-      if (kind === 'withdrawals' && decision === 'approve' && channel !== 'crypto' && !result.requiresSecondApprover && settled) {
-        const broadcast = await broadcastSettledWithdrawal(item)
+      const shouldBroadcast = decision === 'approve' && !result.requiresSecondApprover && settled
+      const broadcastKind =
+        shouldBroadcast && kind === 'deposits'
+          ? 'deposit'
+          : shouldBroadcast && kind === 'withdrawals' && channel !== 'crypto'
+            ? 'withdrawal'
+            : null
+      if (broadcastKind) {
+        const broadcast = await broadcastSettledItem(broadcastKind, item)
         if (broadcast === 'sent') statusMessage += ' Telegram post sent.'
         if (broadcast === 'unconfigured') statusMessage += ' Telegram bot is not configured.'
       }

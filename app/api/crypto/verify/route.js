@@ -145,20 +145,22 @@ export async function POST(request) {
       paid_at: order.paid_at ?? new Date().toISOString(),
     }).catch(() => {})
 
-    if (process.env.TELEGRAM_POST_DEPOSITS === 'true') {
+    if (result?.auto_credit?.credited && !result?.auto_credit?.requires_second_approver) {
       const amount = Number(order?.expected_amount ?? result?.value_coin ?? result?.amount ?? 0)
       if (amount > 0) {
         try {
-          const { sendTelegramProof, plansUrl } = await import('../../../../lib/telegram-broadcast')
-          await sendTelegramProof({
-            kind: 'deposit',
-            amount,
-            asset: order?.currency ?? asset,
-            network: order?.network ?? '',
-            reference: orderId,
-            txHash,
-            plansUrl: plansUrl(),
-          })
+          const { sendTelegramProof, plansUrl, telegramDepositPostsEnabled } = await import('../../../../lib/telegram-broadcast')
+          if (telegramDepositPostsEnabled()) {
+            await sendTelegramProof({
+              kind: 'deposit',
+              amount,
+              asset: order?.currency ?? asset,
+              network: order?.network ?? '',
+              reference: orderId,
+              txHash,
+              plansUrl: plansUrl(),
+            })
+          }
         } catch (error) {
           console.error('[crypto/verify] telegram broadcast failed', error)
         }

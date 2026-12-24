@@ -88,6 +88,7 @@ export async function GET(request: NextRequest) {
     },
     bot_status: status,
     can_post: canPost,
+    deposit_posts: env('TELEGRAM_POST_DEPOSITS').toLowerCase() !== 'false',
     ...(canPost ? {} : { error: 'The bot must be an administrator in the channel.' }),
     ...(member.ok ? {} : { member_error: member.description }),
   })

@@ -11,6 +11,7 @@ import {
   type DepositVerificationResult,
   type PaymentEventRecord,
 } from '@/lib/payment-operations-api'
+import { broadcastTelegramProof } from '@/lib/telegram-client'
 
 function dateLabel(value?: number | null) {
   if (!value) return '—'
@@ -50,6 +51,17 @@ export default function PaymentEventsPage() {
       const result = await verifyDeposit(reference.trim())
       setVerification(result)
       await mutate()
+      if (result.credited && !result.already_processed) {
+        const amount = Number(result.amount ?? result.value_coin ?? 0)
+        await broadcastTelegramProof({
+          kind: 'deposit',
+          amount,
+          asset: result.asset ?? 'USDT',
+          network: result.network ?? '',
+          reference: reference.trim(),
+          plansUrl: `${window.location.origin}/plans`,
+        })
+      }
     } catch (cause) {
       setFailure(cause instanceof Error ? cause.message : 'Unable to verify this deposit.')
     } finally {

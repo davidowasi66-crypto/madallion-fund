@@ -55,6 +55,10 @@ function channelId(): string {
   )
 }
 
+export function telegramDepositPostsEnabled(): boolean {
+  return env('TELEGRAM_POST_DEPOSITS').toLowerCase() !== 'false'
+}
+
 export function escapeTelegramHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }

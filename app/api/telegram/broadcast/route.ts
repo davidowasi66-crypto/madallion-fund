@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'node:crypto'
-import { sendTelegramProof, type TelegramProofKind } from '@/lib/telegram-broadcast'
+import { sendTelegramProof, telegramDepositPostsEnabled, type TelegramProofKind } from '@/lib/telegram-broadcast'
 import { xanoGroupBase } from '@/lib/xano-server'
 
 const SESSION_COOKIE = 'madallion_xano_session'
@@ -66,6 +66,9 @@ export async function POST(request: NextRequest) {
   const amount = Number(input?.amount ?? 0)
   if (!Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: 'A positive amount is required' }, { status: 400 })
+  }
+  if (kind === 'deposit' && !telegramDepositPostsEnabled()) {
+    return NextResponse.json({ ok: false, mode: 'disabled' })
   }
 
   const result = await sendTelegramProof({
