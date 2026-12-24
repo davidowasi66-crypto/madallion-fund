@@ -27,7 +27,17 @@ export async function GET(request: NextRequest) {
   if (!isAdminRole(session.user.role)) return NextResponse.json({ error: 'Admin role required' }, { status: 403 })
 
   const token = env('TELEGRAM_BOT_TOKEN')
-  const chatId = env('TELEGRAM_PUBLIC_CHANNEL_ID') || env('TELEGRAM_CHANNEL_ID') || env('TELEGRAM_CHAT_ID')
+  const publicChannelId = env('TELEGRAM_PUBLIC_CHANNEL_ID')
+  const channelId = env('TELEGRAM_CHANNEL_ID')
+  const chatIdFallback = env('TELEGRAM_CHAT_ID')
+  const chatId = publicChannelId || channelId || chatIdFallback
+  const source = publicChannelId
+    ? 'TELEGRAM_PUBLIC_CHANNEL_ID'
+    : channelId
+      ? 'TELEGRAM_CHANNEL_ID'
+      : chatIdFallback
+        ? 'TELEGRAM_CHAT_ID'
+        : ''
   const missing = [
     ...(token ? [] : ['TELEGRAM_BOT_TOKEN']),
     ...(chatId ? [] : ['TELEGRAM_PUBLIC_CHANNEL_ID']),
@@ -38,14 +48,16 @@ export async function GET(request: NextRequest) {
 
   const me = await telegram<{ id: number; username?: string; first_name?: string }>(token, 'getMe')
   if (!me.ok) {
-    return NextResponse.json({ ok: false, configured: true, error: me.description }, { status: 502 })
+    return NextResponse.json({ ok: false, configured: true, source, error: me.description }, { status: 502 })
   }
 
-  const chat = await telegram<{ id: number; title?: string; username?: string; type: string }>(token, 'getChat', { chat_id: chatId })
+  const chat = await telegram<{ id: number; title?: string; username?: string; first_name?: string; type: string }>(token, 'getChat', { chat_id: chatId })
   if (!chat.ok) {
     return NextResponse.json({
       ok: false,
       configured: true,
+      source,
+      chat_id: chatId,
       bot: { username: me.result?.username ?? null },
       error: chat.description,
     }, { status: 502 })
@@ -61,8 +73,15 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     ok: canPost,
     configured: true,
+    source,
+    chat_id: chatId,
     bot: { username: me.result?.username ?? null },
-    chat: { title: chat.result?.title ?? chat.result?.username ?? null, type: chat.result?.type ?? null },
+    chat: {
+      id: chat.result?.id ?? null,
+      title: chat.result?.title ?? chat.result?.username ?? chat.result?.first_name ?? null,
+      username: chat.result?.username ?? null,
+      type: chat.result?.type ?? null,
+    },
     bot_status: status,
     can_post: canPost,
     ...(canPost ? {} : { error: 'The bot must be an administrator in the channel.' }),
