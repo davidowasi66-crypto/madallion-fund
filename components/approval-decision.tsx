@@ -4,7 +4,47 @@ import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { APPROVAL_REASONS, approvalErrorMessage, payWithdrawal, submitApprovalDecision, type ApprovalDecision, type ApprovalKind } from '@/lib/approval-review-api'
 
-type PendingItem = { id: string | number; reference?: string; channel?: string | null }
+type PendingItem = {
+  id: string | number
+  reference?: string
+  channel?: string | null
+  amount?: number | string
+  currency?: string | null
+  tx_hash?: string | null
+  partner_name?: string | null
+  user?: { name?: string | null } | null
+}
+
+async function broadcastSettledWithdrawal(item: PendingItem): Promise<'sent' | 'unconfigured' | 'skipped'> {
+  const amount = Number(item.amount ?? 0)
+  if (!(amount > 0)) return 'skipped'
+  const origin = window.location.origin
+  const id = String(item.id)
+  const channel = String(item.channel ?? '').toLowerCase()
+  try {
+    const response = await fetch('/api/telegram/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'withdrawal',
+        amount,
+        asset: item.currency ?? 'USDT',
+        network: channel === 'crypto' ? item.partner_name ?? '' : '',
+        member: item.user?.name ?? '',
+        reference: item.reference ?? id,
+        txHash: item.tx_hash ?? '',
+        verifyUrl: `${origin}/proof?withdrawal_id=${encodeURIComponent(id)}`,
+        plansUrl: `${origin}/plans`,
+      }),
+    })
+    const payload = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(payload?.error ?? 'Telegram broadcast failed')
+    return payload?.mode === 'unconfigured' ? 'unconfigured' : 'sent'
+  } catch (cause) {
+    console.warn('[approval-decision] withdrawal broadcast failed', cause)
+    return 'skipped'
+  }
+}
 
 export function ApprovalDecisionForm({
   kind,
@@ -47,14 +87,23 @@ export function ApprovalDecisionForm({
         setError(approvalErrorMessage(result.message ?? 'The approval service rejected this decision.'))
         return
       }
-      setMessage(
+      let statusMessage =
         result.message ??
-          (result.requiresSecondApprover
-            ? 'Decision recorded. A second approver must confirm before money moves.'
-            : decision === 'approve'
-              ? 'Approved and recorded with a reason.'
-              : 'Rejected and recorded with a reason.'),
-      )
+        (result.requiresSecondApprover
+          ? 'Decision recorded. A second approver must confirm before money moves.'
+          : decision === 'approve'
+            ? 'Approved and recorded with a reason.'
+            : 'Rejected and recorded with a reason.')
+
+      const channel = String(item.channel ?? '').toLowerCase()
+      const settled = /approved|paid|settled|completed|posted/i.test(result.status ?? '')
+      if (kind === 'withdrawals' && decision === 'approve' && channel !== 'crypto' && !result.requiresSecondApprover && settled) {
+        const broadcast = await broadcastSettledWithdrawal(item)
+        if (broadcast === 'sent') statusMessage += ' Telegram post sent.'
+        if (broadcast === 'unconfigured') statusMessage += ' Telegram bot is not configured.'
+      }
+
+      setMessage(statusMessage)
       setReason('')
       setNote('')
       await onRecorded()

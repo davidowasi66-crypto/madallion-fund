@@ -271,7 +271,7 @@ npx tsc --noEmit
 - `TELEGRAM_BOT_TOKEN` plus `TELEGRAM_PUBLIC_CHANNEL_ID` (fallbacks `TELEGRAM_CHANNEL_ID` and `TELEGRAM_CHAT_ID`) power public channel posts. `TELEGRAM_ADMIN_CHAT_ID` is reserved for private ops.
 - `lib/telegram-broadcast.ts` masks holder names and references, adds explorer links, and builds inline buttons: Verify Proof (`/proof?withdrawal_id=...`) and Start Earning (`/plans`).
 - `POST /api/telegram/broadcast` accepts `x-telegram-broadcast-secret: $TELEGRAM_BROADCAST_SECRET` or an admin session.
-- A successful Crypto Chief payout posts the withdrawal automatically from `/api/admin/withdrawals/pay`. Telegram failures are logged and never fail the payout.
+- A successful Crypto Chief payout posts the withdrawal automatically from `/api/admin/withdrawals/pay`. A non-crypto withdrawal approved in the admin queue also posts after the approval settles. Telegram failures are logged and never fail the payout.
 - `TELEGRAM_POST_DEPOSITS=true` enables anonymized deposit milestone posts from the CryptAPI webhook and member verification route; it is off by default.
 - `/api/admin/certificates/broadcast` powers the admin buttons on `/admin/certificates` and `/admin/withdrawals`.
 - `SettledWithdrawalPrompt` opens the withdrawal certificate after a payout settles. Wallet activation opens `InvestmentShareDialog` immediately after a successful investment. Withdrawal share popups require a verified certificate; pending withdrawals do not prompt.
