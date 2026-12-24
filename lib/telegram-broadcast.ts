@@ -36,8 +36,23 @@ function botToken(): string {
   return env('TELEGRAM_BOT_TOKEN')
 }
 
+export function normalizeTelegramChatId(value: string): string {
+  const raw = value.trim()
+  if (!raw) return ''
+  if (/^-?\d+$/.test(raw)) return raw
+  const handle = raw
+    .replace(/^https?:\/\/(?:www\.)?t\.me\//i, '')
+    .replace(/^t\.me\//i, '')
+    .replace(/^@/, '')
+    .split(/[/?#]/)[0]
+    .trim()
+  return handle ? `@${handle}` : raw
+}
+
 function channelId(): string {
-  return env('TELEGRAM_PUBLIC_CHANNEL_ID') || env('TELEGRAM_CHANNEL_ID') || env('TELEGRAM_CHAT_ID')
+  return normalizeTelegramChatId(
+    env('TELEGRAM_PUBLIC_CHANNEL_ID') || env('TELEGRAM_CHANNEL_ID') || env('TELEGRAM_CHAT_ID'),
+  )
 }
 
 export function escapeTelegramHtml(value: string): string {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { normalizeTelegramChatId } from '@/lib/telegram-broadcast'
 import { getXanoSessionUser, isAdminRole } from '@/lib/xano-session'
 
 export const dynamic = 'force-dynamic'
@@ -27,10 +28,10 @@ export async function GET(request: NextRequest) {
   if (!isAdminRole(session.user.role)) return NextResponse.json({ error: 'Admin role required' }, { status: 403 })
 
   const token = env('TELEGRAM_BOT_TOKEN')
-  const publicChannelId = env('TELEGRAM_PUBLIC_CHANNEL_ID')
-  const channelId = env('TELEGRAM_CHANNEL_ID')
-  const chatIdFallback = env('TELEGRAM_CHAT_ID')
-  const requestedChat = request.nextUrl.searchParams.get('chat')?.trim() ?? ''
+  const publicChannelId = normalizeTelegramChatId(env('TELEGRAM_PUBLIC_CHANNEL_ID'))
+  const channelId = normalizeTelegramChatId(env('TELEGRAM_CHANNEL_ID'))
+  const chatIdFallback = normalizeTelegramChatId(env('TELEGRAM_CHAT_ID'))
+  const requestedChat = normalizeTelegramChatId(request.nextUrl.searchParams.get('chat') ?? '')
   const chatId = requestedChat || publicChannelId || channelId || chatIdFallback
   const source = requestedChat
     ? 'query'
